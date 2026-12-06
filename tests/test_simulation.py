@@ -2376,7 +2376,7 @@ on again.down:
                              ("bkcmd=3", ["SIM SEND: 01 ff ff ff"]),
                              ('title.txt="again"', ["SIM SEND: 01 ff ff ff"]),
                              ("sendme", ["SIM SEND: 66 00 ff ff ff (sendme)"]),
-                             ("page second", ["SIM SEND: 4c"])):
+                             ("page second", ["SIM SEND: 01 ff ff ff", "SIM SEND: 4c"])):
             with self.subTest(text=text):
                 before = len(simulation.log)
                 simulation.serial_input(text)
@@ -2557,6 +2557,67 @@ on none.down:
         self.assertIn("SIM RECV: <nothing: instruction 'n=\"Ж\"' incompatible with project "
                       "encoding iso-8859-1>",
                       log)
+
+
+class TypedPageTest(SimulationTestCase):
+    """A `page` instruction from the serial line. The screen sends the
+    instruction's success code when `bkcmd` is 1 or 3, before anything
+    that the events of the page change send. The Nextion Editor's
+    simulator answered in this order (ResearchNotes/simulator-fidelity.md,
+    the success code of a typed `page`)."""
+
+    CODE, UNLOAD, LOAD, LOADEND = (bytes([byte]) + b"\xff\xff\xff"
+                                   for byte in (0x01, 0x40, 0x41, 0x42))
+
+    def setUp(self):
+        super().setUp()
+        self.program("page page0\n")
+        self.page("page0", [placed("go", "button", 0, 0)],
+                  "on go.down:\n  page second\n\non page0.unload:\n  printh 40 ff ff ff\n")
+        self.page("second", [], "on second.load:\n  printh 41 ff ff ff\n\n"
+                                "on second.loadend:\n  printh 42 ff ff ff\n")
+        self.sent = []
+        self.simulation = Simulation(self.root, sending=self.sent.append)
+
+    def typed(self, *lines) -> list:
+        """Types `lines`, and returns what the screen sent for the last one."""
+        for line in lines[:-1]:
+            self.simulation.serial_input(line)
+        self.sent.clear()
+        self.simulation.serial_input(lines[-1])
+        return list(self.sent)
+
+    def test_the_success_code_comes_before_what_the_events_send(self):
+        self.assertEqual(self.typed("bkcmd=3", "page second"),
+                         [self.CODE, self.UNLOAD, self.LOAD, self.LOADEND])
+        self.assertEqual(self.simulation.page, "second")
+
+    def test_a_page_given_by_its_number_and_the_page_already_showing(self):
+        self.assertEqual(self.typed("bkcmd=3", "page 1"),
+                         [self.CODE, self.UNLOAD, self.LOAD, self.LOADEND])
+        self.assertEqual(self.typed("page 1"), [self.CODE, self.LOAD, self.LOADEND])
+
+    def test_bkcmd_chooses_whether_the_code_is_sent(self):
+        for bkcmd, code in ((0, []), (1, [self.CODE]), (2, []), (3, [self.CODE])):
+            with self.subTest(bkcmd=bkcmd):
+                self.simulation.serial_input("page page0")
+                self.assertEqual(self.typed("bkcmd=%d" % bkcmd, "page second"),
+                                 code + [self.UNLOAD, self.LOAD, self.LOADEND])
+
+    def test_a_page_that_an_event_opens_sends_no_code(self):
+        # The one code is the typed click's own.
+        self.assertEqual(self.typed("bkcmd=3", "click go,1"),
+                         [self.CODE, self.UNLOAD, self.LOAD, self.LOADEND])
+
+    def test_a_typed_sleep_0_that_wakes_into_another_page_answers_first(self):
+        # Waking does not run the unload event of the page it leaves.
+        self.assertEqual(self.typed("bkcmd=3", "wup=1", "sleep=1", "sleep=0"),
+                         [self.CODE, self.LOAD, self.LOADEND])
+        self.assertEqual(self.simulation.page, "second")
+
+    def test_a_page_that_does_not_exist_sends_its_failure_alone(self):
+        self.assertEqual(self.typed("bkcmd=3", "page 9"), [b"\x03\xff\xff\xff"])
+        self.assertEqual(self.simulation.page, "page0")
 
 
 class ReparseModeTest(SimulationTestCase):
@@ -3868,7 +3929,8 @@ on b1.down:
         self.write("app.toml", edited_app(self.text("app.toml"),
                                           lambda app: app["pages"].append("page1")))
         simulation, sent = self.answers("page page1")
-        self.assertEqual(sent, ["1a ff ff ff"] * 5)
+        # The typed `page` sends its success code first (TypedPageTest).
+        self.assertEqual(sent, ["01 ff ff ff"] + ["1a ff ff ff"] * 5)
         values = simulation.values()
         self.assertEqual((values["n0.val"], values["t0.txt"], values["n1.val"], values["t1.txt"]),
                          (5, "before", 9, "glob"))

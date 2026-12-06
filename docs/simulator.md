@@ -580,7 +580,7 @@ A simulation takes its port from the first of these that is set:
 
 While a simulation runs, you can send the screen an instruction from the field in the Simulator section. The screen runs it as if it came from the serial line. The log shows what the screen sends back, such as `get`'s reply, or the instruction's return code if `bkcmd` is set to send it ([Return codes](#return-codes)).
 
-An instruction that answers, such as `get` or `sendme`, does not send a code for its success. Neither does one that changes page. A typed `click` answers its success before its event runs, and what the event sends follows.
+An instruction that sends a reply, such as `get` or `sendme`, does not send a success code as well. A typed `click`, or an instruction that changes page, sends its success code before its events run, so the code comes before anything the events send.
 
 A failed instruction has no effect. The screen answers it with one of these codes:
 

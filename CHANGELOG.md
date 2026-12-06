@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.1] - 2026-12-06
+
+- Consisent with a real screen, the simulator now sends the success code of a typed instruction that changes page, when `bkcmd` is 1 or 3.
+
 ### [0.6.0] - 2026-11-25
 
 - nxlang now reports an error for a name after `b[]` that no component type has, as in `b[1].foo`.

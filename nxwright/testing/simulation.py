@@ -787,17 +787,26 @@ class Simulation:
     def serial_input(self, text: str):
         """Runs `text` as an instruction arriving on the serial line, and
         logs what the screen sends back: a reply such as `get`'s, and the
-        instruction's return code, as `bkcmd` asks (0 none, 1 on success, 2 on
-        failure, 3 both), as the Editor's simulator does: 01 for success,
-        but none for an instruction that answers, such as `get` or
-        `sendme`, or changes page; a typed `click`'s success before its
-        event runs (answer_typed_now). A failure answers the code the
-        Editor's simulator answered, and changes nothing: 00 for an
-        instruction it does not know, 02 for a component given by an ID no
-        object of the page has, 03 for a page, 1A for a name; a refusal of
-        the running screen its own code (editor_machine.ScreenRefusal); and
-        one the Editor's compile would make, its code (CompileRefusal). The
-        instruction is no line of a file, so it is no step of a recording;
+        instruction's return code if `bkcmd` is set to send it (0 none, 1 on
+        success, 2 on failure, 3 both). The codes are the ones the Nextion
+        Editor's simulator sent.
+
+        A successful instruction sends 01, unless it is one that sends a
+        reply, such as `get` or `sendme`. A typed `click` sends the 01
+        before its event runs, and an instruction that changes page sends
+        it before the events of the page change run (answer_typed_now).
+
+        A failed instruction changes nothing, and sends one of these codes:
+        - 00 for an instruction the screen does not know;
+        - 02 for a component ID that no object of the page has;
+        - 03 for a page the app does not have;
+        - 1A for a name the screen does not know;
+        - the error code of a line that the running screen ignores
+          (editor_machine.ScreenRefusal);
+        - the code of an instruction that the Nextion Editor would fail to
+          compile (CompileRefusal).
+
+        The instruction is no line of a file, so it is no step of a recording;
         what it changes is, with the next step. It runs while the screen
         sleeps too, and first wakes it when `usup` is 1 (_serial_arrived).
         After `com_stop`, it is held until `com_star` (_take_serial). While
@@ -986,8 +995,11 @@ class Simulation:
         succeeded = code == 0x01
         changed_page = self.page != page
         keep = succeeded or changed_page
-        if succeeded and (self._answered or changed_page):
-            code = None     # the answer, or the new page's events, stand for it
+        if succeeded and self._answered:
+            # The screen already answered the instruction. It sent a reply
+            # of its own, such as `get`'s or a transfer's FE, or its success
+            # code went out before the events it set off (answer_typed_now).
+            code = None
         if succeeded and self._refused is not None:
             code, succeeded = self._refused, False
         return code, succeeded, keep
@@ -1708,6 +1720,12 @@ class Simulation:
         module's docstring says."""
         new = self._page_named(name, machine)
         old = self.page
+        # A typed instruction that changes page sends its success code
+        # first. The Nextion Editor's simulator sent the code before
+        # anything from the old page's unload event or the new page's load
+        # events.
+        if not machine.in_event:
+            self.answer_typed_now()
         # Waking into the page `wup` gives runs no unload event. A page
         # change the wake page's own events make is an ordinary one.
         waking, self._waking = self._waking, False
@@ -2414,9 +2432,12 @@ class Simulation:
         self._start_moves()
 
     def answer_typed_now(self):
-        """Answers the instruction typed with its success now, as `bkcmd`
-        asks, as a typed `click` is answered before its event runs; what the
-        event sends follows. Nothing is answered after it."""
+        """Sends the success code of the typed instruction now, if `bkcmd`
+        is 1 or 3, so that the code comes before anything the instruction's
+        events send. A typed `click` is answered this way before its event
+        runs, and a typed instruction that changes page is answered before
+        the events of the page change run (page_changed). The success code
+        is not sent again when the instruction ends."""
         self._return_code(0x01, True)
         self._answered = True
 
