@@ -11,6 +11,7 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 - nxlang now reports an error when a command cannot store its result, as in `strlen t0.txt,5`.
 - `nxwright compile` now compiles code that reads a component's `drag`, `effect`, `first`, or `time`.
 - `nxwright check` now warns about nxlang code that reads an attribute the screen does not have.
+- nxlang now reports an error for `b[1].id=5`, a write through `b[]` that the screen rejects.
 
 ### [0.5.6] - 2026-11-23
 

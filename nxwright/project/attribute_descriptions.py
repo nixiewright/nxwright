@@ -170,6 +170,17 @@ def some_type_has(name: str) -> bool:
 
 
 @functools.cache
+def no_type_lets_code_change(name: str) -> bool:
+    """Whether a write to the attribute `name` fails on every component,
+    because code cannot change `name` on each type that has it
+    (code_cannot_change). This is true for `id`, and false for a name that
+    no type has. When the result is true, the build can reject the write
+    without knowing the component's type, as in `b[sys0].id=5`."""
+    having = [type_name for type_name in TYPES_BY_NAME if type_has(type_name, name)]
+    return bool(having) and all(code_cannot_change(type_name, name) for type_name in having)
+
+
+@functools.cache
 def _attribute_names(type_name: str):
     """The attributes nxwright's component defaults list for the type, a
     frozenset, or None for a type they do not hold."""

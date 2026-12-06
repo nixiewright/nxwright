@@ -2031,13 +2031,11 @@ class ResultArgumentTest(_CodeOnFirstTestCase):
                             "refused", r"first\.nx:3")
 
     def test_nxlang_compiles_a_result_argument_that_can_take_the_result(self):
-        # An attribute reached through `b[]` is not checked, in a result
-        # argument or in an assignment.
         switch_to_nxlang(self.source)
         self.write_code("strlen t0.txt,n0.val", "strlen t0.txt,sys0", "substr t0.txt,t0.txt,0,1",
                         'findfile "sd0/a.txt",n0.val', "ucopy n0.val,0,2,0", "var length = 0",
                         "strlen t0.txt,length", "strlen t0.txt,second.n9.val",
-                        "strlen t0.txt,b[n0.val].id", "strlen t0.txt,b[%d].id" % self.id_of("n0"))
+                        "strlen t0.txt,b[n0.val].val")
         export_dump(self.source, self.folder / "built")
 
     def test_strict_syntax_compiles_them(self):
@@ -2096,6 +2094,113 @@ class ResultArgumentTest(_CodeOnFirstTestCase):
         self.write_code("strlen t0.txt,n0.id")
         with self.assertRaisesRegex(NxwrightError, r":2: `strlen t0\.txt,n0\.id`: attribute "
                                                    r"`id` cannot be changed in code$"):
+            SourceFolderRunner(self.source).run("first", [("first", "down")])
+
+
+class WriteThroughArrayTest(_CodeOnFirstTestCase):
+    """A line that writes through `b[]` to an attribute that code cannot
+    change. The Nextion Editor compiles the line, so the build does too in
+    strict Nextion syntax. In nxlang the build rejects the line, because a
+    real screen sent the error code 0x1C for it and did not change the
+    attribute (ResearchNotes/writes-through-b-on-a-real-screen.md)."""
+
+    def use_a_basic_screen(self):
+        """Sets the folder's screen to an NX4832T035, and removes d0 from the
+        page `first`, because only the Intelligent series has data records."""
+        edit_text(self.source / "pages" / "first.page.toml",
+                  '\n[[component]]\nname = "d0"\ntype = "data-record"\nx = 0\ny = 40\n'
+                  'w = 200\nh = 100\n', "")
+        app = self.source / "app.toml"
+        data = tomllib.loads(app.read_text(encoding="utf-8"))
+        data["screen"] = "NX4832T035"
+        app.write_text(tomli_w.dumps(data), encoding="utf-8", newline="\n")
+
+    def assert_refused(self, line: str, words: str, built: str):
+        self.write_code(line)
+        with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `.*`: %s$" % re.escape(words)):
+            export_dump(self.source, self.folder / built)
+
+    def test_nxlang_rejects_a_write_to_the_component_of_a_numbered_index(self):
+        # The build finds the component, and checks the write as if the line
+        # gave its name.
+        switch_to_nxlang(self.source)
+        n0, d0 = self.id_of("n0"), self.id_of("d0")
+        first = read_app(self.source)["pages"].index("first")
+        # Code can change the `lenth` attribute of a number, but not of a data
+        # record.
+        lines = [("b[%d].id = 5" % n0, "id"), ("b[%d].id++" % n0, "id"),
+                 ("b[%d].id += 1" % n0, "id"), ("b[%d].endx = 5" % n0, "endx"),
+                 ("b[%d].lenth = 2" % d0, "lenth"), ("p[%d].b[%d].id = 5" % (first, n0), "id"),
+                 ("strlen t0.txt,b[%d].id" % n0, "id"),
+                 ("strlen t0.txt,p[%d].b[%d].id" % (first, n0), "id")]
+        for number, (line, attribute) in enumerate(lines):
+            with self.subTest(line=line):
+                self.assert_refused(line, "attribute `%s` cannot be changed in code" % attribute,
+                                    "refused%d" % number)
+
+    def test_nxlang_rejects_a_write_that_no_component_type_allows(self):
+        # If an index is not a number, or is not the ID of a component, the
+        # build cannot tell which component the line will reach. It still
+        # rejects a write to an id or an endx, because no type lets code
+        # change them.
+        switch_to_nxlang(self.source)
+        lines = ["b[n0.val].id = 5", "b[n0.val + 1].endx = 5", "p[n0.val].b[1].id = 5",
+                 "b[200].id = 5", "strlen t0.txt,b[n0.val].id"]
+        for number, line in enumerate(lines):
+            with self.subTest(line=line):
+                attribute = "endx" if "endx" in line else "id"
+                self.assert_refused(line, "attribute `%s` cannot be changed in code" % attribute,
+                                    "refused%d" % number)
+
+    def test_nxlang_rejects_a_write_that_the_series_does_not_allow(self):
+        # On the Basic series, code cannot change the x of any component.
+        switch_to_nxlang(self.source)
+        self.use_a_basic_screen()
+        for number, line in enumerate(("b[%d].x = 5" % self.id_of("n0"), "b[n0.val].x = 5")):
+            with self.subTest(line=line):
+                self.assert_refused(line, "on the NX4832T035, attribute `x` cannot be changed "
+                                          "in code", "refused%d" % number)
+
+    def test_nxlang_compiles_a_write_that_the_component_allows(self):
+        # A number lets code change its lenth, and some type lets code change
+        # an x. A read is not a write.
+        switch_to_nxlang(self.source)
+        n0 = self.id_of("n0")
+        self.write_code("b[%d].val = 5" % n0, "b[%d].lenth = 2" % n0, "b[n0.val].val = 5",
+                        "b[n0.val].x = 5", "sys0 = b[%d].id" % n0, "sys0 = b[n0.val].id",
+                        "strlen t0.txt,b[%d].val" % n0, "if (b[%d].id == 5) {" % n0, "}")
+        export_dump(self.source, self.folder / "built")
+
+    def test_strict_syntax_compiles_them(self):
+        n0 = self.id_of("n0")
+        self.write_code("b[%d].id=5" % n0, "b[n0.val].id=5", "p[0].b[%d].endx=5" % n0,
+                        "strlen t0.txt,b[%d].id" % n0)
+        export_dump(self.source, self.folder / "built")
+
+    def test_a_switch_to_nxlang_fails_on_them(self):
+        # Each line builds in strict Nextion syntax. The switch fails before
+        # it writes anything, so it never leaves a folder that no longer
+        # builds.
+        n0 = self.id_of("n0")
+        for number, line in enumerate(("b[%d].id=5" % n0, "b[n0.val].id=5",
+                                       "strlen t0.txt,b[%d].id" % n0)):
+            with self.subTest(line=line):
+                self.write_code(line)
+                export_dump(self.source, self.folder / ("strict%d" % number))
+                before = {path: path.read_bytes() for path in self.source.rglob("*")
+                          if path.is_file()}
+                with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `%s`: attribute `id` "
+                                            r"cannot be changed in code$" % re.escape(line)):
+                    switch_to_nxlang(self.source)
+                self.assertEqual({path: path.read_bytes() for path in self.source.rglob("*")
+                                  if path.is_file()}, before)
+
+    def test_the_runner_rejects_them_too(self):
+        # Tests and the simulator run the build's checks on the page too.
+        switch_to_nxlang(self.source)
+        self.write_code("b[n0.val].id = 5")
+        with self.assertRaisesRegex(NxwrightError, r":2: `.*`: attribute `id` cannot be changed "
+                                                   r"in code$"):
             SourceFolderRunner(self.source).run("first", [("first", "down")])
 
 

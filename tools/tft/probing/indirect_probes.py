@@ -52,6 +52,13 @@ PROBES = [
         "b[2].val++", "b[3].val--", "b[1].bco=RED", "b[0].bco=5", 't0.txt="a"+b[1].txt',
         "t0.txt+=b[1].txt", "sys0+=b[2].val", "sys0=b[2].val+b[3].val", "n0.val=n1.val*b[2].val",
         "b[2].val=n1.val*2-1", "b[1].txt=t0.txt+n0.val", 'b[2].val="a"', "b[1].foo=5"]),
+    # Writes to attributes that code cannot change, in an assignment and in
+    # the argument where a command stores its result. The Nextion Editor
+    # compiles each line, and a real screen sent the error code 0x1C when it
+    # ran the line (ResearchNotes/writes-through-b-on-a-real-screen.md).
+    _event_probe("writes-to-attributes-code-cannot-change", [
+        "b[2].id=9", "b[2].endx=55", "b[2].x=55", "b[2].id++", "strlen t0.txt,b[2].id",
+        "b[n0.val].id=9", "p[0].b[2].id=9"]),
     # The first index as a value: a variable, an int variable, a val, an
     # expression, a negative number, a long one, a colour, a hexadecimal
     # number, and spaces, which the Nextion Editor drops.

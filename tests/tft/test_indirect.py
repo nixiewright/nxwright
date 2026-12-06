@@ -31,17 +31,17 @@ def block(line: str) -> str:
 
 
 class PiecesTest(unittest.TestCase):
-    """The blocks the encoder gives each probe's lines, on its page and
-    program.s made in memory, in strict Nextion syntax, against the probe's
-    pieces: page0's Touch Release event's, or program.s's for a probe that
-    keeps those (statement_probes.kept_blocks). Each form in assignments,
-    as indexes, across pages, in conditions, in commands, on K in its EEPROM
-    commands, as components, and in program.s."""
+    """Compares the blocks that the encoder writes for each probe's lines,
+    in strict Nextion syntax, with the blocks that the probe kept as its
+    fixture. The probe's page and program.s are made in memory. The blocks
+    compared are those of page0's Touch Release event, or those of
+    program.s for a probe that keeps them (statement_probes.kept_blocks).
+    See indirect_probes.PROBES for what each probe covers."""
 
     PROBES = indirect_probes.PROBES
 
     def test_each_probe(self):
-        self.assertEqual(len(self.PROBES), 10)
+        self.assertEqual(len(self.PROBES), 11)
         for probe in self.PROBES:
             with self.subTest(probe.name):
                 self.assertEqual(kept_blocks(probe, probe_project(probe)),

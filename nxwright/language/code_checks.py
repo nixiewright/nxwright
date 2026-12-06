@@ -32,14 +32,16 @@ from nxwright.language.code_lines import (ARGUMENT, ASSIGNMENT, ELSE, LABEL, OWN
                                           declared_ints, first_word, goto_label,
                                           holds_own_attribute, is_declaration,
                                           malformed_int_part, minus_is_sign)
-from nxwright.project.attribute_descriptions import code_cannot_change, describe, type_has
+from nxwright.project.attribute_descriptions import (code_cannot_change, describe,
+                                                     no_type_lets_code_change, type_has)
 from nxwright.project.editor_language import (EDITOR_COLOURS, EDITOR_COMMANDS,
                                               EDITOR_PROGRAM_VARIABLES,
                                               EDITOR_SYSTEM_VARIABLES, REFUSED_AS_A_NAME,
                                               SERIES_LACKED_COMMANDS, SERIES_LACKED_VARIABLES,
                                               UNDECLARED_PROGRAM_VARIABLE)
 from nxwright.project.editor_limits import (ATTRIBUTES_CODE_CANNOT_CHANGE_ON_SERIES,
-                                            LONGEST_LINES, code_cannot_change_on_series)
+                                            LONGEST_LINES, code_cannot_change_on_series,
+                                            no_type_lets_code_change_on_series)
 from nxwright.project.object_types import TYPES_BY_NAME
 from nxwright.project.page_text import is_string_attribute
 from nxwright.project.screen_arithmetic import int32
@@ -106,6 +108,15 @@ SCREEN_ARRAY = re.compile(r"(?:p\[%s\]\.)?b\[(%s)\]" % (_INDEX, _INDEX))
 _NUMBER_INDEX = r"\[(0|[1-9][0-9]*)\]"
 _NUMBERED_ATTRIBUTE = re.compile(r"(?<![\w.\]])(?:p%s\.)?b%s\.([A-Za-z_]\w*)"
                                  % (_NUMBER_INDEX, _NUMBER_INDEX))
+# An attribute of a component reached through `b[]`, whatever the index is,
+# as in `p[0].b[n0.val].id`. The groups are the page's index (None if `p[]`
+# is not written), the component's index, and the attribute.
+_ARRAY_ATTRIBUTE = re.compile(r"(?:p\[(%s)\]\.)?b\[(%s)\]\.([A-Za-z_]\w*)" % (_INDEX, _INDEX))
+# An index that is a plain number.
+_PLAIN_NUMBER = re.compile(r"0|[1-9][0-9]*")
+# An operator that sets what is written before it, as in `b[1].id=5` or
+# `b[1].id++`.
+_SETS = re.compile(r"\+\+|--|<<=|>>=|[-+*/%&|^]?=(?!=)")
 _NAME_ONLY = re.compile(r"[A-Za-z_]\w*")
 # The places of commands' arguments that take a number, counted from 0: the
 # Nextion Editor refused a text and a txt in each ("Invalid variable
@@ -333,10 +344,13 @@ def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: fr
     project's TextCodec, counts the line's bytes for `screen`'s series
     (_check_length). If `suggest_nxlang` is true and the line starts with a
     word that only nxlang has, the error says that the word is nxlang's. If
-    `nxlang` is true, the line was compiled from nxlang, and the argument
-    in which a command stores its result is checked too
-    (_check_result_argument). The other check that applies to nxlang alone
-    needs no flag, because it is made when `objects` has `ids`."""
+    `nxlang` is true, the line was compiled from nxlang, and check_line
+    also checks the argument in which a command stores its result
+    (_check_result_argument) and a write through `b[]`
+    (_check_array_write). A third check applies to nxlang alone, the check
+    of an attribute after a numbered index, as in `b[1].hig`. It does not
+    depend on `nxlang`, because check_line makes it whenever `objects` has
+    `ids`, and a caller gives `ids` only for nxlang code (ObjectNames)."""
     if _TAB_AFTER_INT.match(code):
         # The Nextion Editor read `int`, the tab, and the name as one name.
         raise NxwrightError("`int` must be followed by a space, not a tab", line=number,
@@ -406,6 +420,7 @@ def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: fr
     _check_assignment_kinds(code, variables, number)
     if nxlang:
         _check_result_argument(code, objects, screen, program_pages, number)
+        _check_array_write(code, objects, screen, number)
 
 
 def _check_length(code: str, codec, longest: int, number: int):
@@ -1657,7 +1672,9 @@ def check_nxlang_only(code: str, objects: ObjectNames, screen: ScreenModel, numb
         of that ID lacks the attribute, as in `b[1].hig` when that component
         is a text (ObjectNames.ids);
       - the argument in which a command stores its result cannot take the
-        result, as in `strlen t0.txt,5` (_check_result_argument).
+        result, as in `strlen t0.txt,5` (_check_result_argument);
+      - the line uses `b[]` to set an attribute that code cannot change,
+        as in `b[1].id=5` (_check_array_write).
     check_line runs these checks along with its others. The switch to
     nxlang calls this function directly, because it does not run
     check_line's other checks. `objects`, `screen`, and `program_pages` are
@@ -1668,6 +1685,58 @@ def check_nxlang_only(code: str, objects: ObjectNames, screen: ScreenModel, numb
         _check_type_names(code, objects, number, found)
         _check_absent_attributes(code, objects, number, found)
     _check_result_argument(code, objects, screen, program_pages, number)
+    _check_array_write(code, objects, screen, number)
+
+
+def _check_array_write(code: str, objects: ObjectNames, screen: ScreenModel, number: int):
+    """Raises NxwrightError if the line `code` uses `b[]` to set an
+    attribute that code cannot change, as in `b[1].id=5` or
+    `p[0].b[n0.val].id++` (_refuse_array_write). The Nextion Editor
+    compiles such a line, so only nxlang's build makes this check. When the
+    screen runs the line, it sends the error code 0x1C (failed assignment)
+    and does not change the attribute."""
+    target = _ARRAY_ATTRIBUTE.match(code)
+    if target is not None and _SETS.match(code, target.end()):
+        _refuse_array_write(code, target[0], objects, screen, number)
+
+
+def _refuse_array_write(code: str, written: str, objects: ObjectNames, screen: ScreenModel,
+                        number: int):
+    """Raises NxwrightError if the line `code` writes through `b[]` to an
+    attribute that code cannot change. `written` is the part of the line
+    that is written to, such as `b[1].id`. If `written` is not an attribute
+    reached through `b[]`, as in `t0.id` or `sys0`, the function does
+    nothing.
+
+    If every index is a number, as in `b[1].id` or `p[0].b[1].id`, and
+    `objects` gives the component of that ID (ObjectNames.ids), the write
+    is checked as if the line gave the component's name. Otherwise the
+    build cannot tell which component the line will reach, so it rejects
+    the write only if no component type lets code change the attribute.
+    That is true of `id` on every series, and of `x` on some series, such
+    as the Basic series, so this check uses the series of `screen`."""
+    found = _ARRAY_ATTRIBUTE.fullmatch(written)
+    if found is None:
+        return
+    page_index, index, attribute = found.groups()
+    type_name = None
+    numbered = _PLAIN_NUMBER.fullmatch(index) and (page_index is None
+                                                  or _PLAIN_NUMBER.fullmatch(page_index))
+    if objects is not None and numbered:
+        component = _numbered_component(objects, page_index, int(index))
+        if component is not None:
+            type_name = (objects.pages.get(component[0]) or {}).get(component[1])
+    if type_name is not None:
+        _refuse_fixed_attribute(code, type_name, attribute, number)
+        if screen is not None:
+            _refuse_attribute_fixed_on_series(code, type_name, attribute, screen, number)
+        return
+    if no_type_lets_code_change(attribute):
+        raise NxwrightError("`%s`: attribute `%s` cannot be changed in code"
+                            % (code, attribute), line=number)
+    if screen is not None and no_type_lets_code_change_on_series(attribute, screen.series):
+        raise NxwrightError("`%s`: on the %s, attribute `%s` cannot be changed in code"
+                            % (code, screen.name, attribute), line=number)
 
 
 def _check_result_argument(code: str, objects: ObjectNames, screen: ScreenModel,
@@ -1676,12 +1745,13 @@ def _check_result_argument(code: str, objects: ObjectNames, screen: ScreenModel,
     result (RESULT_PLACES) cannot take the result:
       - a number or a quoted text, as in `strlen t0.txt,5`. The command
         then has nowhere to store its result.
-      - an attribute that code cannot change, as in `strlen t0.txt,t0.id`.
-        The error is the one for an assignment to that attribute
-        (_refuse_fixed_attribute, _refuse_attribute_fixed_on_series).
+      - an attribute that code cannot change, as in `strlen t0.txt,t0.id`
+        or `strlen t0.txt,b[1].id`. The error is the one for an assignment
+        to that attribute (_refuse_fixed_attribute,
+        _refuse_attribute_fixed_on_series, _refuse_array_write).
     The Nextion Editor compiles each of these lines, so only nxlang's build
-    makes this check. An attribute is left alone if the type of its
-    component is unknown."""
+    makes this check. An attribute written after a component's name is left
+    alone if the type of that component is unknown."""
     word = command_word(code)
     place = RESULT_PLACES.get(word)
     if place is None:
@@ -1696,6 +1766,7 @@ def _check_result_argument(code: str, objects: ObjectNames, screen: ScreenModel,
                             "variable or an attribute, not %s"
                             % (code, word, place + 1, "text" if quoted else "a number"),
                             line=number)
+    _refuse_array_write(code, argument, objects, screen, number)
     found = _attribute_in_argument(argument, objects, program_pages)
     if found is None:
         return
@@ -1708,9 +1779,8 @@ def _attribute_in_argument(argument: str, objects: ObjectNames, program_pages: d
     """Returns (type name, attribute) if `argument` is an attribute of a
     component whose type is known, as in `t0.id` or `second.t1.id`. Returns
     None for any other argument, and for an attribute reached through
-    `b[]`, as in `b[1].id`. The build does not check whether code can
-    change `b[1].id`, in a result argument or in an assignment
-    (_assigned_attribute). In program.nx, `objects` is None and
+    `b[]`, as in `b[1].id`, which has a check of its own
+    (_refuse_array_write). In program.nx, `objects` is None and
     `program_pages` gives each page's objects, so only an attribute written
     with its page's name, as in `second.t1.id`, is found."""
     named = _DOTTED.fullmatch(argument)

@@ -376,11 +376,17 @@ In either language, the build refuses a line assigning to an attribute that code
 - A component's `id`, `type`, and `objname` are refused too, on every type, and its `endx` and `endy`, on a type with a place on the screen.
 - Every form of assignment counts: `=`, `+=` and the others, `++`, and `--`.
 - Code in a file that multiple pages include is checked within the context of each page in which it appears: a line may fail to build for only one page, for instance if that page has a component with the same name but of an incompatible type.
-- A component the build cannot identify, such as `b[1]`, is left to the Nextion Editor.
 - The Basic (T), Enhanced (K), and Discovery (F) series also refuse code setting some attributes. Reading them is fine. The list is `ATTRIBUTES_CODE_CANNOT_CHANGE_ON_SERIES` in `nxwright/project/editor_limits.py`:
   - `x`, `y`, `aph`, `drag`, `effect`, `first`, and `time`, on every type that has them, the page's too;
   - `borderc`, `borderw`, `spax`, and `spay`, on a button, a dual-state button, and a text;
   - `vvs0` and `vvs1`, on a crop.
+
+In strict Nextion syntax, the build does not check an assignment through `b[]`, because the Nextion Editor compiles `b[1].id=5` ([NEXTION_BUGS.md](../NEXTION_BUGS.md)). When the screen runs the line, it sends the error code 0x1C (failed assignment) and does not change the `id`.
+
+In nxlang, the build checks the assignment where it can:
+
+- If the index is a number, as in `b[1].id=5`, the build finds the component with that ID, and checks the line as if it gave that component's name.
+- If the index is anything else, as in `b[sys0].id=5`, the build cannot tell which component the line will reach, so it fails only if no component type lets code change the attribute.
 
 ### Characters the encoding cannot store
 

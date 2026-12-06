@@ -371,6 +371,15 @@ ATTRIBUTES_CODE_CANNOT_CHANGE_ON_SERIES = {series: _CANNOT_CHANGE_ON_THE_OTHERS
                                            for series in ("T", "K", "F")}
 
 
+def no_type_lets_code_change_on_series(attribute: str, series: str) -> bool:
+    """Returns whether code cannot change the attribute `attribute` on a
+    screen of the series `series`, such as "T", whatever the component's
+    type is (ATTRIBUTES_CODE_CANNOT_CHANGE_ON_SERIES). This is true of `x`
+    on the Basic series, for example."""
+    by_type = ATTRIBUTES_CODE_CANNOT_CHANGE_ON_SERIES.get(series, {})
+    return attribute in by_type.get(EVERY_TYPE, frozenset())
+
+
 def code_cannot_change_on_series(type_name: str, attribute: str, series: str) -> bool:
     """Returns whether code cannot change the attribute `attribute` of a
     component of the type `type_name`, as page files name types, on a screen

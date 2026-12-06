@@ -82,15 +82,20 @@ BUGS = [
     EditorBug(
         title="An attribute reached through `b[]` is not checked",
         what="The Nextion Editor does not check the name or the kind of an attribute reached "
-             "through `b[]`. `b[1].foo=5` compiles although no component has a "
-             "`foo` attribute, and `b[2].val=\"a\"` compiles although it puts text in a number.",
+             "through `b[]`, or whether code can change it. `b[1].foo=5` compiles although no "
+             "component has a `foo` attribute, `b[2].val=\"a\"` compiles although it puts text "
+             "in a number, and `b[1].id=5` compiles although code cannot change an `id`.",
         in_nxlang="When the index is a number, as in `b[1].hig=5`, the build fails if the "
                   "component of that ID has no `hig` attribute. If the index is anything else, "
-                  "as in `b[sys0].foo=5`, the build fails only if no component type has the "
-                  "attribute. The build also fails if the line puts text in a number, as in "
-                  "`b[2].val=\"a\"`.",
+                  "as in `b[sys0].foo=5`, the build cannot tell which component the line will "
+                  "reach, so it fails only if no component type has the attribute. The build "
+                  "also fails if the line puts text in a number, as in "
+                  "`b[2].val=\"a\"`, or sets an attribute that code cannot change, as in "
+                  "`b[1].id=5`.",
         matched_in=(("nxwright/tft/statements.py", "indirect_covered"),),
-        probes=("indirect-assignments",)),
+        probes=("indirect-assignments", "indirect-writes-to-attributes-code-cannot-change",
+                "k-indirect-writes-to-attributes-code-cannot-change",
+                "f-indirect-writes-to-attributes-code-cannot-change")),
     EditorBug(
         title="A number past 32 bits is cut without an error",
         what="The Nextion Editor writes only the low 32 bits of a number that does not fit "

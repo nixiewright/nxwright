@@ -29,9 +29,9 @@ The Nextion Editor does not clear the bytes kept for a text in a page's memory. 
 
 ### An attribute reached through `b[]` is not checked
 
-The Nextion Editor does not check the name or the kind of an attribute reached through `b[]`. `b[1].foo=5` compiles although no component has a `foo` attribute, and `b[2].val="a"` compiles although it puts text in a number.
+The Nextion Editor does not check the name or the kind of an attribute reached through `b[]`, or whether code can change it. `b[1].foo=5` compiles although no component has a `foo` attribute, `b[2].val="a"` compiles although it puts text in a number, and `b[1].id=5` compiles although code cannot change an `id`.
 
-**In nxlang:** When the index is a number, as in `b[1].hig=5`, the build fails if the component of that ID has no `hig` attribute. If the index is anything else, as in `b[sys0].foo=5`, the build fails only if no component type has the attribute. The build also fails if the line puts text in a number, as in `b[2].val="a"`.
+**In nxlang:** When the index is a number, as in `b[1].hig=5`, the build fails if the component of that ID has no `hig` attribute. If the index is anything else, as in `b[sys0].foo=5`, the build cannot tell which component the line will reach, so it fails only if no component type has the attribute. The build also fails if the line puts text in a number, as in `b[2].val="a"`, or sets an attribute that code cannot change, as in `b[1].id=5`.
 
 ### A number past 32 bits is cut without an error
 
