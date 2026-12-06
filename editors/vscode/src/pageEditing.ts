@@ -19,7 +19,7 @@ import { clearEventsQuestion, nothingToClearNote } from "./componentEvents";
 import { DONT_WARN_AGAIN, Question, deleteQuestion, moveQuestion, shiftedByDeleting }
   from "./componentIds";
 import { KeyBinding, keyChange, makeKeyChange } from "./keyBinding";
-import { PageObject, PREVIEW_VIEW_TYPE } from "./pages";
+import { PageObject, PREVIEW_VIEW_TYPE, tableUri } from "./pages";
 import {
   NO_COMPONENTS,
   ONE_COMPONENT,
@@ -101,6 +101,8 @@ interface AddedKeyboard {
 // The server's reply to nxwright/componentProperties (page_editing.py).
 export interface Properties {
   name: string;
+  // The file holding its table. An older toolchain does not give it.
+  uri?: string;
   firstLine: number;
   lastLine: number;
   nameLine: number;
@@ -684,7 +686,7 @@ export class PageEditing {
         return;
       }
       const start = new vscode.Position(found.firstLine, 0);
-      await vscode.window.showTextDocument(toml, {
+      await vscode.window.showTextDocument(vscode.Uri.parse(tableUri(found, toml)), {
         viewColumn: this.otherGroup(toml),
         selection: new vscode.Range(start, start),
       });

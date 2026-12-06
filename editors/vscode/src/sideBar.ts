@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 import { LanguageClient } from "vscode-languageclient/node";
 import { itemContextValue } from "./eventMenu";
 import { PageEditing, Properties } from "./pageEditing";
-import { PageObject, Pages, PREVIEW_VIEW_TYPE } from "./pages";
+import { PageObject, Pages, PREVIEW_VIEW_TYPE, tableUri } from "./pages";
 import { chooseTab, PageTab, PageView } from "./pageTabChoice";
 import { errorText } from "./userMessages";
 import { webviewPage } from "./webviewPage";
@@ -119,7 +119,7 @@ export class ComponentsView implements vscode.TreeDataProvider<PageObject> {
       }
     }
     const start = new vscode.Position(entry.firstLine, 0);
-    await vscode.window.showTextDocument(toml, {
+    await vscode.window.showTextDocument(vscode.Uri.parse(tableUri(entry, toml)), {
       viewColumn: tab?.group.viewColumn,
       preserveFocus: true,
       selection: new vscode.Range(start, start),
@@ -301,7 +301,7 @@ export class PropertiesView implements vscode.WebviewViewProvider {
       void this.view.webview.postMessage({ type: "properties", error: error ?? "" });
       return;
     }
-    const problems = vscode.languages.getDiagnostics(toml)
+    const problems = vscode.languages.getDiagnostics(vscode.Uri.parse(tableUri(properties, toml)))
       .filter((problem) => problem.range.start.line >= properties.firstLine &&
                            problem.range.start.line <= properties.lastLine)
       .map((problem) => ({ line: problem.range.start.line, message: problem.message }));

@@ -64,6 +64,7 @@ from nxwright.project.page_block import HEADER_SIZE, Attribute, Event, Marker, P
 from nxwright.project.page_header import (HEADER_21, NO_LOCK_PASSWORD, SYSTEM_PAGES, PageHeader,
                                          header_16, header_40, page_header_of)
 from nxwright.source.defines import filled
+from nxwright.source.page_includes import place_of, with_includes
 from nxwright.source.content_sorts import CANNOT_BE_KEPT, KEPT, MAY_BE_LOST, WRITTEN_OTHERWISE
 from nxwright.source.nx_files import (CODE_INDENT, EVENT_COMMENT_MARKER, EventBlock, PageFiles,
                                       blank_lines_dropped, event_blocks, event_heading,
@@ -292,7 +293,7 @@ def place_in_page_file(error: NxwrightError, page_name: str, text: str):
         line = error.line
         if line is None and error.table is not None:
             line = table_line(text, error.table) or None
-        error.at_place(page_toml_path(page_name), line)
+        error.at_place(*place_of(text, page_toml_path(page_name), line))
 
 
 def page_toml_error(error: tomllib.TOMLDecodeError, page_name: str) -> NxwrightError:
@@ -300,6 +301,15 @@ def page_toml_error(error: tomllib.TOMLDecodeError, page_name: str) -> NxwrightE
     from the TOML reader's `error`. Its place is the file of the page
     `page_name`, at the line where Python's TOML reader stopped."""
     return NxwrightError(str(error), file=page_toml_path(page_name), line=error_line(error))
+
+
+def page_text(read, page_name: str) -> str:
+    """Returns the text of the page file of `page_name`, read through
+    `read(path)`, with the files it includes in place (page_includes.py).
+    Every reader of a page file's tables reads it through this function.
+    Raises NxwrightError for a file that cannot be read."""
+    path = page_toml_path(page_name)
+    return with_includes(read, path, read(path))
 
 
 # The keys that identify a page file's table. They cannot be placeholders,
@@ -404,8 +414,11 @@ def _page_from_source(source: PageSource, page_name: str, names: ResourceNames, 
     # 255 fails.
     check_component_count(object_names, len(tables) - page_file_tables, "")
     if len(set(object_names)) != len(object_names):
-        raise NxwrightError("two objects are named %s" % next(
-            name for name in object_names if object_names.count(name) > 1))
+        again = next(index for index, name in enumerate(object_names)
+                     if name in object_names[:index])
+        error = NxwrightError("two objects are named %s" % object_names[again])
+        error.table = again
+        raise error
     objects = []
     for index, table in enumerate(tables):
         try:

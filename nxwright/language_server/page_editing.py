@@ -31,14 +31,15 @@ from nxwright.source.nx_files import event_heading, with_code_added
 from nxwright.source.page_edits import ComponentTable
 from nxwright.source.page_source import (COLOUR_ATTRIBUTES, RAW_KEY, attribute_value,
                                          page_data, page_header_of_text, page_nx_path,
-                                         page_toml_path, reference_kind)
+                                         page_text, reference_kind)
 from nxwright.source.source_folder import folder_defines
 
 
 def properties(index, read, page: str, name: str) -> dict:
     """Returns what the properties panel shows of the object `name` of
     `page`: its "name", "type", whether its table is marked defaults = false
-    ("defaultsFalse"), its table's "firstLine" and "lastLine", the place of
+    ("defaultsFalse"), the "path" of the file holding its table, the
+    table's "firstLine" and "lastLine", the place of
     its name ("nameLine", "nameCharacter"), and its "attributes", each with
     its "name", "value", "default", whether the table gives it ("given"),
     its "kind" (text, colour, picture, font, animation, video, sound, or
@@ -82,7 +83,7 @@ def properties(index, read, page: str, name: str) -> dict:
                            "treatment": VALUE_ONLY if fixed else
                            described.properties if described else SHOWN})
     place = table.object.place
-    return {"name": name, "type": table.type, "defaultsFalse": table.full,
+    return {"name": name, "type": table.type, "defaultsFalse": table.full, "path": table.path,
             "firstLine": table.object.first_line, "lastLine": table.object.last_line,
             "nameLine": place.line, "nameCharacter": place.start, "attributes": attributes,
             "pageLocked": _page_locked(table.page_toml.text, page,
@@ -241,7 +242,7 @@ def _locks(read, page: str) -> tuple:
     read, or is not valid TOML, no object counts as locked, because adding
     an event then fails anyway, with the build's error."""
     try:
-        text = read(page_toml_path(page))
+        text = page_text(read, page)
         defines = folder_defines(read)
         data = page_data(text, page, defines)
     except (NxwrightError, tomllib.TOMLDecodeError):

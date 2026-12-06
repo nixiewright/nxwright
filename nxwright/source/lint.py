@@ -86,7 +86,7 @@ from nxwright.project.toml_lines import key_line
 from nxwright.source.nx_files import (FUNCTION_HEADING, PageFiles, event_blocks,
                                       read_event_heading, read_nx_file, read_page_files)
 from nxwright.source.device_keys import settings_from_keys
-from nxwright.source.page_source import page_data, page_nx_path, page_toml_path
+from nxwright.source.page_source import page_data, page_nx_path, page_text, page_toml_path
 from nxwright.source.source_folder import (check_picture_file, check_picture_source, code_files,
                                            is_svg_picture, line_naming, page_code_files,
                                            picture_file, picture_source_file, reads_picture,
@@ -407,8 +407,7 @@ def _events_never_run_on_page(app: dict, read, page: str, defaults: dict) -> lis
     (_events_never_run). `defaults` are nxwright's own component defaults."""
     path = page_nx_path(page)
     try:
-        text = read(page_toml_path(page))
-        types = types_in_page_data(tomllib.loads(text))
+        types = types_in_page_data(tomllib.loads(page_text(read, page)))
         if app["language"] == "nxlang":
             homes = read_page_files(path, read(path), read).homes
             blocks = [(key, home.path, home.blocks[key]) for key, home in homes.items()
@@ -477,7 +476,7 @@ def _left_out_events(app: dict, read) -> list:
     try:
         pages = []
         for page in app["pages"]:
-            data = page_data(read(page_toml_path(page)), page, app["defines"])
+            data = page_data(page_text(read, page), page, app["defines"])
             tables = [data.get("page")] + data.get("component", [])
             pages.append(_IncludingPage(
                 page, frozenset(table.get("name") for table in tables

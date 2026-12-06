@@ -1,7 +1,7 @@
 """The names of a source folder, and where each one is, read for a code editor.
 
 The index reads a source folder's app.toml, its page files
-(`pages/<page>.page.toml`), and its .nx files: each page's own file, the files it
+(`pages/<page>.page.toml`) with the `.components.toml` files they include, and its .nx files: each page's own file, the files it
 includes, and program.nx with the files it includes. It reads them line by
 line and skips what it cannot read, so a half-typed file keeps the rest of
 its names. The build, by contrast, stops at the first mistake.
@@ -27,6 +27,7 @@ from nxwright.source.macros_source import MACROS_PATH
 from nxwright.source.nx_files import (FUNCTION_HEADING, INCLUDE, MACRO_HEADING,
                                       read_event_heading, resolve)
 from nxwright.project.toml_lines import KEY_LINE
+from nxwright.source.page_includes import FOLLOW_PAGE_LOCK_KEY, INCLUDE_KEY, INCLUDED_SUFFIX
 from nxwright.source.page_source import page_nx_path, page_toml_path
 from nxwright.source.source_folder import (NXLANG, RESOURCE_FILES, language_of_value,
                                            picture_file)
@@ -77,14 +78,25 @@ def picture_of(path: str):
 
 
 @dataclass
+class Include:
+    """A table of a page file that includes a .components.toml file."""
+    path: str               # the included file
+    place: Place            # of the path, in the table's `include = "..."` line
+    first_line: int = 0     # the table's header line, in the page file
+    last_line: int = 0      # the table's last line
+    follows_page_lock: bool = True  # whether the page's lock covers the included tables
+
+
+@dataclass
 class PageObject:
     """The page itself, or one of its components, as its table in the page
-    file gives it."""
+    file, or in a file the page file includes, gives it."""
     name: str
     place: Place            # of the name, in the table's `name = "..."` line
     type: str = ""          # its type, such as "text", from the `type = "..."` line
-    first_line: int = 0     # the table's header line
+    first_line: int = 0     # the table's header line, in the file of `place`
     last_line: int = 0      # the table's last line
+    include: Include = None  # the include table that brings it, for a component of another file
 
 
 @dataclass
@@ -183,6 +195,7 @@ class FolderIndex:
       - app_entries: {(list, name): Place} of each name in app.toml's lists,
         `list` being one of APP_LISTS.
       - page_objects: {page: [PageObject]}, the page first, then its components.
+      - page_includes: {page: [Include]}, the include tables of each page file.
       - page_files: {page: [path]}, each page's .nx files: its own and those it
         includes, directly or not.
       - program_files: program.nx and the files it includes.
@@ -197,6 +210,7 @@ class FolderIndex:
         (self.pages, self.pictures, self.fonts, self.animations, self.videos,
          self.sounds) = ([name for (list_name, name) in self.app_entries if list_name == kind]
                          for kind in APP_LISTS)
+        self.page_includes = {}
         self.page_objects = {page: self._read_page_objects(page) for page in self.pages}
         self.page_files = {page: self._closure(page_nx_path(page)) for page in self.pages}
         self.program_files = self._closure(PROGRAM_FILE)
@@ -313,11 +327,29 @@ class FolderIndex:
         PICTURE (resource_names.py), in order."""
         return getattr(self, LISTS[kind])
 
-    def type_at(self, page: str, line: int):
-        """Returns the type of the table of `page`'s page file that holds
-        `line`, such as "text", or None outside a named table."""
+    def type_at(self, page: str, line: int, path: str = None):
+        """Returns the type of the table of `page` that holds `line` of the
+        file `path`, its page file by default, such as "text", or None
+        outside a named table."""
+        path = path or page_toml_path(page)
         return next((page_object.type for page_object in self.page_objects.get(page, [])
-                     if page_object.first_line <= line <= page_object.last_line), None)
+                     if page_object.place.path == path
+                     and page_object.first_line <= line <= page_object.last_line), None)
+
+    def pages_including(self, path: str) -> list:
+        """Returns the pages whose page files include the file `path`."""
+        return [page for page, includes in self.page_includes.items()
+                if any(include.path == path for include in includes)]
+
+    def page_at(self, path: str):
+        """Returns the page whose page file is `path`, or the first page
+        whose page file includes it, or None."""
+        return page_of(path) or next(iter(self.pages_including(path)), None)
+
+    def component_files(self) -> list:
+        """Returns the files the page files include, each once."""
+        return list(dict.fromkeys(include.path for includes in self.page_includes.values()
+                                  for include in includes))
 
     def objects_named(self, name: str, pages) -> list:
         """Returns the places of the objects called `name` on `pages`."""
@@ -354,27 +386,21 @@ class FolderIndex:
         return entries
 
     def _read_page_objects(self, page: str) -> list:
-        """Reads each table of a page file that has a `name = "..."` line."""
+        """Reads each table of a page file that has a `name = "..."` line,
+        with those of the files it includes in place of their include
+        tables (page_includes.py)."""
         path = page_toml_path(page)
-        lines = self.lines(path) or []
-        objects, table = [], None
-        for number, line in enumerate(lines + ["["]):    # "[" ends the last table
-            if _TABLE_HEADER.match(line):
-                if table is not None and table.place is not None:
-                    table.last_line = number - 1
-                    objects.append(table)
-                table = PageObject("", None, first_line=number)
+        objects, includes = [], []
+        for found in _read_tables(path, self.lines(path) or []):
+            if isinstance(found, PageObject):
+                objects.append(found)
                 continue
-            match = KEY_LINE.match(line)
-            string = _PLAIN_STRING.match(match[2].strip()) if match else None
-            if table is None or string is None:
-                continue
-            if match[1] == "name":
-                start = line.index('"', match.start(2)) + 1
-                table.name = string[1]
-                table.place = Place(path, number, start, start + len(string[1]))
-            elif match[1] == "type":
-                table.type = string[1]
+            includes.append(found)
+            for included in _read_tables(found.path, self.lines(found.path) or []):
+                if isinstance(included, PageObject):
+                    included.include = found
+                    objects.append(included)
+        self.page_includes[page] = includes
         return objects
 
     def unread_code_files(self, page: str) -> list:
@@ -403,6 +429,43 @@ class FolderIndex:
                 visit(included)
         visit(path)
         return found
+
+
+def _read_tables(path: str, lines: list) -> list:
+    """Returns a PageObject for each table of the TOML file `path` that has
+    a `name = "..."` line, and an Include for each that has an `include =
+    "..."` line whose path is a .components.toml file of the folder, in
+    file order."""
+    found, table, follows = [], None, True
+    for number, line in enumerate(lines + ["["]):    # "[" ends the last table
+        if _TABLE_HEADER.match(line):
+            if table is not None and table.place is not None:
+                table.last_line = number - 1
+                found.append(table)
+            table, follows = PageObject("", None, first_line=number), True
+            continue
+        match = KEY_LINE.match(line)
+        if match and match[1] == FOLLOW_PAGE_LOCK_KEY:
+            follows = match[2].split("#")[0].strip() != "false"
+            if isinstance(table, Include):
+                table.follows_page_lock = follows
+            continue
+        string = _PLAIN_STRING.match(match[2].strip()) if match else None
+        if not isinstance(table, PageObject) or string is None:
+            continue
+        start = line.index('"', match.start(2)) + 1
+        place = Place(path, number, start, start + len(string[1]))
+        if match[1] == "name":
+            table.name, table.place = string[1], place
+        elif match[1] == "type":
+            table.type = string[1]
+        elif match[1] == INCLUDE_KEY:
+            try:
+                included = resolve(path, string[1], number + 1, INCLUDED_SUFFIX)
+            except NxwrightError:
+                continue
+            table = Include(included, place, table.first_line, follows_page_lock=follows)
+    return found
 
 
 def _read_nx_file(path: str, lines: list) -> NxFileNames:

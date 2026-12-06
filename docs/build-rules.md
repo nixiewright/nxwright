@@ -22,6 +22,12 @@ Most sections below are lists of what the build refuses. A quoted message in par
   - The build refuses a data record's `format` or `dir` longer than its bound, although the Nextion Editor compiles one up to 3 bytes longer.
   - A sliding text's `path_m` sets aside room for the text's lines, and does not limit its `path`.
 
+### Includes
+
+- An include table with any key other than `include` and `follow_page_lock`, or a `follow_page_lock` that is not `true` or `false` ([Shared components](source-folder.md#shared-components)).
+- An included file that is missing, is not a `.components.toml` file, lies outside the source folder, or holds anything other than `[[component]]` tables.
+- An included file that includes another file.
+
 ### Values the Nextion Editor refuses
 
 - a text's `style` past 3. A `style` of 4, 3D auto, is for buttons.

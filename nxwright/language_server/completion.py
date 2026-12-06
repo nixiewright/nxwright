@@ -32,7 +32,7 @@ from nxwright.language.resource_names import NOUNS
 from nxwright.language_server.attributes import attribute_markdown, type_defaults
 from nxwright.project.editor_language import EDITOR_SYSTEM_VARIABLES, SERIES_LACKED_VARIABLES
 from nxwright.project.object_types import TYPES_BY_NAME
-from nxwright.source.folder_index import FolderIndex, Place, line_tokens, page_of
+from nxwright.source.folder_index import FolderIndex, Place, line_tokens
 from nxwright.source.macros_source import MACROS_PATH
 from nxwright.source.page_source import reference_kind
 
@@ -82,7 +82,7 @@ def completions(index: FolderIndex, path: str, line: int, column: int) -> list:
     """Returns the Items to offer at a place, without repeats."""
     lines = index.lines(path) or []
     before = lines[line][:column] if line < len(lines) else ""
-    if page_of(path):
+    if index.page_at(path):
         found = _in_page_file(index, path, line, before)
     elif not path.endswith(".nx") or not index.nx_file(path):
         found = []
@@ -101,7 +101,7 @@ def _in_page_file(index: FolderIndex, path: str, line: int, before: str) -> list
     value = _OPEN_VALUE.fullmatch(before)
     if value is None:
         return []
-    kind = reference_kind(TYPES_BY_NAME.get(index.type_at(page_of(path), line)), value[1])
+    kind = reference_kind(TYPES_BY_NAME.get(index.type_at(index.page_at(path), line, path)), value[1])
     return [Item(name, FILE, NOUNS[kind]) for name in index.names_of(kind)] if kind else []
 
 

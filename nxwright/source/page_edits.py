@@ -3,7 +3,8 @@ the edits that lock or unlock the page, and applying such edits to a text.
 The Attributes section makes the attribute edits
 (language_server/page_editing.py), and so does a change of the folder's
 screen (device_change.py). The commands Lock page, Lock page with password,
-and Unlock page make the lock edits (language_server/server.py).
+and Unlock page make the lock edits (language_server/server.py). A
+component of a file that the page file includes is edited in that file.
 
 Every change is an edit of the file's text, a TextEdit of the editor's
 protocol, so that an editor applies it and its undo works. A page file's
@@ -31,18 +32,19 @@ from nxwright.source.page_source import (COLOUR_ATTRIBUTES, attribute_value,
                                          component_properties, page_data, page_header_of_text,
                                          page_toml_error, page_toml_path, stored_value)
 from nxwright.source.defines import placeholder_name
-from nxwright.source.source_folder import read_page_toml
+from nxwright.source.source_folder import folder_defines, read_page_toml
 
 
 class ComponentTable:
-    """One table of a page file: the object it describes, its ID, its lines,
-    the line of each of its keys, and its placeholders, {key: "%NAME%"}, for
-    the keys whose values come from app.toml's defines. `index` is the source folder's
+    """One table of a page file, or of a file it includes: the object it
+    describes, its ID, the file holding it (`path`), its lines, the line of
+    each of its keys, and its placeholders, {key: "%NAME%"}, for the keys
+    whose values come from app.toml's defines. `index` is the source folder's
     FolderIndex (folder_index.py), and `read` reads a file of it, as the
     editor has it."""
 
     def __init__(self, index, read, page: str, name: str):
-        self.page, self.name, self.path = page, name, page_toml_path(page)
+        self.page, self.name = page, name
         self.page_toml = read_page_toml(read, page)
         try:
             data = page_data(self.page_toml.text, page, self.page_toml.app.get("defines"))
@@ -54,6 +56,7 @@ class ComponentTable:
         if not ids or not found:
             raise NxwrightError("page %s has no object %s" % (page, name))
         self.table, self.object_id, self.object = tables[ids[0]], ids[0], found[0]
+        self.path = self.object.place.path
         self.placeholders = _placeholders(self.page_toml, self.object_id)
         self.where = "%s, %s" % (self.path, name)
         self.type, self.full, self.properties = component_properties(
@@ -86,14 +89,44 @@ def _placeholders(page_toml, table_id: int) -> dict:
     return {key: value for key, value in table.items() if placeholder_name(value) is not None}
 
 
+def component_file(index, page: str, name: str) -> str:
+    """Returns the path of the file holding the table of the object `name`
+    of `page`: its page file, or a file the page file includes."""
+    found = [entry for entry in index.page_objects.get(page, []) if entry.name == name]
+    return found[0].place.path if found else page_toml_path(page)
+
+
+def refuse_under_page_lock(index, read, page: str, name: str):
+    """Raises NxwrightError when the component `name` of `page` is in a file
+    that another page includes, and that page is locked, its include
+    following its lock (`follow_page_lock`, true unless set false)."""
+    path = component_file(index, page, name)
+    if path == page_toml_path(page):
+        return
+    defines = folder_defines(read)
+    for other in index.pages_including(path):
+        if other == page or not any(include.path == path and include.follows_page_lock
+                                    for include in index.page_includes.get(other, [])):
+            continue
+        try:
+            locked = page_header_of_text(read(page_toml_path(other)), other, defines).locked
+        except NxwrightError:
+            continue
+        if locked:
+            raise NxwrightError("%s is in %s, which the locked page %s includes"
+                                % (name, path, other))
+
+
 def attribute_edits(index, read, page: str, name: str, values: dict,
                     nearest_colours: bool = False) -> list:
-    """Returns the protocol's TextEdits of the page file setting attributes of
-    the object `name`, {attribute: its value as typed}. With
+    """Returns the protocol's TextEdits setting attributes of the object
+    `name`, {attribute: its value as typed}, in the file holding its table
+    (component_file). With
     `nearest_colours`, as for a colour picked rather than typed, a colour is
     set to the nearest the screen holds (screen_colours.nearest_screen_colour).
     Raises NxwrightError, as the build would, for a value the attribute
     cannot hold."""
+    refuse_under_page_lock(index, read, page, name)
     table = ComponentTable(index, read, page, name)
     toml = table.page_toml
     order = [entry.attribute for entry in table.properties]

@@ -18,8 +18,9 @@ In a .nx file:
   - the name a `call` gives, as `my name` in `call my name`, is defined by
     its macro's heading in macros.nx. In macros.nx, Editor code in either
     language, no constant or function of nxlang defines a name.
-In a page's .page.toml file, a resource attribute's value opens the same:
-a picture or font attribute's, or a `vid`, by its component's type.
+In a page's .page.toml file, or a .components.toml file it includes, a
+resource attribute's value opens the same: a picture or font attribute's, or
+a `vid`, by its component's type. An include's path opens the file.
 In app.toml, a name in the `pages` or `pictures` list opens its file.
 
 A name chosen at run time, as `b` in `b[3].txt`, has no definition, nor has
@@ -31,8 +32,7 @@ from nxwright import NxwrightError
 from nxwright.language.code_lines import command_word, split_line
 from nxwright.language.resource_names import LISTS, PICTURE, REFERENCE
 from nxwright.project.object_types import TYPES_BY_NAME
-from nxwright.source.folder_index import (APP_FILE, FolderIndex, file_start, line_tokens,
-                                          page_of)
+from nxwright.source.folder_index import APP_FILE, FolderIndex, file_start, line_tokens
 from nxwright.source.macros_source import MACROS_PATH
 from nxwright.source.nx_files import read_event_heading
 from nxwright.source.page_source import page_nx_path, page_toml_path, reference_kind
@@ -47,7 +47,7 @@ def definitions(index: FolderIndex, path: str, line: int, column: int) -> list:
     name, or nothing in the folder defines it."""
     if path == APP_FILE:
         found = _in_app(index, line, column)
-    elif page_of(path):
+    elif index.page_at(path):
         found = _in_page_file(index, path, line, column)
     elif path.endswith(".nx"):
         found = _in_code(index, path, line, column)
@@ -68,12 +68,17 @@ def _in_app(index: FolderIndex, line: int, column: int) -> list:
 
 
 def _in_page_file(index: FolderIndex, path: str, line: int, column: int) -> list:
-    """Returns the definitions of a resource attribute's value in a page file."""
+    """Returns the definitions of a resource attribute's value, or of an
+    include's path, in a page file or a file it includes."""
+    page = index.page_at(path)
+    for include in index.page_includes.get(page, []):
+        if include.place.path == path and include.place.holds(line, column):
+            return [file_start(include.path)]
     lines = index.lines(path) or []
     match = _STRING_VALUE.match(lines[line]) if line < len(lines) else None
     if match is None or not match.start(2) <= column <= match.end(2):
         return []
-    object_type = TYPES_BY_NAME.get(index.type_at(page_of(path), line))
+    object_type = TYPES_BY_NAME.get(index.type_at(page, line, path))
     return _resource(index, reference_kind(object_type, match[1]), match[2])
 
 

@@ -43,6 +43,7 @@ The rest of this page describes the folder's files. See [commands.md](commands.m
 | `macros.nx` | The project's macros, if it has any ([Macros](#macros)). |
 | `pages/<page>.page.toml` | The page and its components, in ID order. The `.page.toml` ending marks a page file, so VS Code opens it in the page preview. |
 | `pages/<page>.nx` | The page's event code. |
+| `<name>.components.toml` | Components that page files include, such as a header bar several pages share ([Shared components](#shared-components)). |
 | `pictures/<name>.png`, or `.jpg`, `.jpeg`, `.bmp`, `.gif` | A picture. `nxwright picture` adds one ([commands.md](commands.md#picture)). |
 | `pictures/<name>.svg` | A picture that nxwright draws from an SVG file ([SVG pictures](#svg-pictures)). |
 | `pictures/<name>.source.png`, or `.jpg`, `.jpeg`, `.bmp`, `.gif` | The file a picture had before you resized it in the Nextion Editor's picture viewer. Only a resized picture has one. |
@@ -265,6 +266,41 @@ When a page header has a value that nxwright has not seen, the page file keeps i
 The build writes the rest of the page's header in the Nextion Editor's current form, including the folder's encoding ([format.md](format.md)). If a page's header is in a form nxwright has not seen, extracting warns you, and the build still writes the current form.
 
 For what the build refuses in page files, such as names, lengths, and values, see [build-rules.md](build-rules.md#page-files).
+
+### Shared components
+
+Components that several pages share, such as a header bar, can live in one file. Put their tables in a `.components.toml` file, and include that file from each page file with a `[[component]]` table that holds `include`, and optionally `follow_page_lock`:
+
+```
+[[component]]
+name = "title"
+type = "text"
+x = 20
+y = 60
+w = 300
+h = 40
+
+[[component]]
+include = "header.components.toml"
+
+[[component]]
+name = "popup"
+type = "text"
+x = 100
+y = 100
+w = 400
+h = 200
+```
+
+- The included tables take the place of the include table, as if you had written them there. Their IDs, and the order the screen draws them in, follow from that place. So an include can go anywhere among the components, and a page file can have several.
+- The path is relative to the page file, ends in `.components.toml`, and stays inside the source folder.
+- An included file holds only `[[component]]` tables. It cannot include another file.
+- An error in an included table gives the included file and its line.
+- The page preview and the Attributes section change an included component in its own file, so the change shows on every page that includes it. Deleting such a component is refused while other pages include its file too.
+- A locked page's lock also covers the components it includes, so they cannot be changed from another page either. To let them change, write `follow_page_lock = false` in that page's include table.
+- The page preview groups an included component with a group number that no page including its file uses.
+- Bringing a component forward or sending it backward moves an include table as one table. To move an included component, move its include table in the page file.
+- Extracting writes every component in its page file ([extract](commands.md#extract)).
 
 ## Code files
 

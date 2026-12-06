@@ -34,8 +34,7 @@ import re
 from nxwright import NxwrightError
 from nxwright.language.code_lines import outside_strings, program_int_variables
 from nxwright.language_server.page_editing import properties
-from nxwright.source.page_edits import attribute_edits
-from nxwright.testing.preview import page_of_file
+from nxwright.source.page_edits import attribute_edits, component_file
 from nxwright.project.editor_limits import LEAST_SIDE
 from nxwright.project.page_header import SYSTEM_PAGES
 
@@ -145,10 +144,11 @@ def _declaration(read, variable: str):
 
 
 def _page_file_fix(index, read, path: str, kind: str, component: str):
-    """Returns the fix of the component `component` of the page file `path`:
-    made global for its keyboard, or each side under LEAST_SIDE made it."""
-    page = page_of_file(path)
-    if page is None or not path.endswith(".page.toml"):
+    """Returns the fix of the component `component` of the page file `path`,
+    or of a file a page file includes: made global for its keyboard, or each
+    side under LEAST_SIDE made it."""
+    page = index.page_at(path)
+    if page is None:
         return None
     values = {attribute["name"]: attribute["value"]
               for attribute in properties(index, read, page, component)["attributes"]}
@@ -164,7 +164,8 @@ def _page_file_fix(index, read, path: str, kind: str, component: str):
         title = "Make %s %s" % (component, " and ".join(
             {"w": "%d pixels wide", "h": "%d pixels high"}[side] % LEAST_SIDE
             for side in changes))
-    return title, {path: attribute_edits(index, read, page, component, changes)}
+    return title, {component_file(index, page, component):
+                   attribute_edits(index, read, page, component, changes)}
 
 
 def _edit(line: int, start: int, end_line: int, end: int, text: str) -> dict:

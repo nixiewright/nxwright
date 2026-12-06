@@ -36,6 +36,7 @@ from nxwright.source.asset_names_in_code import line_with_asset_names
 from nxwright.source.folder_index import PROGRAM_FILE, FolderIndex, Place
 from nxwright.source.macros_source import MACROS_PATH
 from nxwright.source.nx_files import read_event_label
+from nxwright.source.page_includes import INCLUDED_SUFFIX
 from nxwright.source.page_source import page_toml_path, reference_kind
 
 # The ID of no resource, as a picture attribute holds it when it shows none.
@@ -73,6 +74,8 @@ PAGE = "page"
 # A page file's attribute given a number: its name, then the number.
 _PAGE_FILE_NUMBER = re.compile(r"\s*([A-Za-z_]\w*)\s*=\s*(\d+)\s*(?:#.*)?$")
 PAGE_FILE_SUFFIX = ".page.toml"
+# The files of components' tables: page files, and the files they include.
+TABLE_FILE_SUFFIXES = (PAGE_FILE_SUFFIX, INCLUDED_SUFFIX)
 
 
 class _NamesStandingForNone(ResourceNames):
@@ -177,14 +180,14 @@ def resource_numbers(page_objects: dict, page, code: str) -> list:
 
 
 def placed_numbers(folder, index: FolderIndex, path: str) -> list:
-    """Returns the PlacedNumbers of the folder's file `path`, a page file or a
-    .nx file, in their order. In code, a number is found only where its text
+    """Returns the PlacedNumbers of the folder's file `path`, a page file, a
+    file page files include, or a .nx file, in their order. In code, a number is found only where its text
     appears once in its line, as a whole word, outside quoted texts and
     comments, so that an edit can replace it at one exact place. A number that
     nxlang gives through a constant, or whose text appears twice in the line,
     is left out. In a page file, each attribute written there with a number is
     placed. Code that does not compile gives none."""
-    if path.endswith(PAGE_FILE_SUFFIX):
+    if path.endswith(TABLE_FILE_SUFFIXES):
         return _placed_in_page_file(index, path)
     try:
         places = code_lines(folder, index, path)
@@ -200,7 +203,7 @@ def placed_numbers_in_steps(folder, index: FolderIndex, path: str):
     when it ends. The language server reads the editor's messages at each
     yield. For a page file, which needs no compile, the generator returns
     the PlacedNumbers without yielding."""
-    if path.endswith(PAGE_FILE_SUFFIX):
+    if path.endswith(TABLE_FILE_SUFFIXES):
         return _placed_in_page_file(index, path)
     try:
         places = yield from _code_lines_in_steps(folder, index, path)
@@ -238,7 +241,7 @@ def as_name(folder, index: FolderIndex, placed: PlacedNumber):
     if not 0 <= placed.id < len(names):
         return None
     name = names[placed.id]
-    if placed.place.path.endswith(PAGE_FILE_SUFFIX):
+    if placed.place.path.endswith(TABLE_FILE_SUFFIXES):
         return '"%s"' % name
     line = index.lines(placed.place.path)[placed.place.line]
     reference = "@%s(%s)" % (placed.kind, name)
@@ -299,12 +302,12 @@ def page_number_as_name(folder, placed: PlacedNumber):
 
 def number_files(index: FolderIndex, app: dict) -> list:
     """Returns the folder's files that may hold numbers standing for
-    resources: each page's file, then its code files, then program.nx's,
-    and macros.nx, each once."""
+    resources: each page's file, then its code files, then the files the
+    page files include, program.nx's, and macros.nx, each once."""
     files = []
     for page in app["pages"]:
         files += [page_toml_path(page)] + index.page_files.get(page, [])
-    files += index.program_files + ([MACROS_PATH] if index.lines(MACROS_PATH) is not None else [])
+    files += index.component_files() + index.program_files + ([MACROS_PATH] if index.lines(MACROS_PATH) is not None else [])
     return list(dict.fromkeys(files))
 
 

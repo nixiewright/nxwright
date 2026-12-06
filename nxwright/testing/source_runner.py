@@ -40,7 +40,7 @@ from nxwright.source.nx_files import event_blocks, read_page_files
 from nxwright.source.page_source import (code_text_limits, compile_nxlang_page,
                                          compile_page_files, events_of_page_tables,
                                          file_at_fault, generated_table, page_nx_path,
-                                         page_toml_path, table_limits, table_types)
+                                         page_text, table_limits, table_types)
 from nxwright.testing.editor_machine import EditorMachine
 from nxwright.testing.folder_resources import FolderResources
 from nxwright.testing.pinyin_table import pinyin_table_of
@@ -344,7 +344,7 @@ def _read_page_tables(source_folder: Path, read) -> FolderPageTables:
     absent_attributes, events = {}, {}
     screen = screen_model(app)
     for page in app["pages"]:
-        texts[page] = read(page_toml_path(page))
+        texts[page] = page_text(read, page)
         data = folders.parsed_page_toml(texts[page], page, app["defines"])
         names[page] = folders.names_in_page_data(data)
         page_table = data.get("page", {})

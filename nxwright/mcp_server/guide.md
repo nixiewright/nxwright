@@ -10,7 +10,7 @@ The app is a source folder: the folder that contains `app.toml`. The files you w
 | --- | --- |
 | `app.toml` | The language of the code, the screen's model, and the lists of pages, pictures, and fonts, by name. |
 | `program.nx` | The code that runs when the screen starts, and the `int` variables that every page shares. |
-| `pages/<page>.page.toml` | A page and its components. Each has a table with its name, type, position and size (`x`, `y`, `w`, `h`), and the attributes that differ from its type's defaults, such as a text's `txt`. |
+| `pages/<page>.page.toml` | A page and its components. Each has a table with its name, type, position and size (`x`, `y`, `w`, `h`), and the attributes that differ from its type's defaults, such as a text's `txt`. A `[[component]]` table holding only `include = "<file>.components.toml"` puts that file's component tables in its place. |
 | `pages/<page>.nx` | The page's event code. |
 | `macros.nx` | Macros, if the app has any, run with `call`. |
 

@@ -92,9 +92,9 @@ from nxwright.source.macros_source import (MACROS_PATH, block_of_compiled, calla
                                            read_macros_text)
 from nxwright.source.page_source import (PageSource, code_text_limits, editor_code_of_files,
                                          events_of_page_tables, page_components, page_data,
-                                         page_from_source, page_nx_path, page_to_source,
-                                         page_toml_error, page_toml_path, place_in_page_file,
-                                         table_limits, table_types)
+                                         page_from_source, page_nx_path, page_text,
+                                         page_to_source, page_toml_error, page_toml_path,
+                                         place_in_page_file, table_limits, table_types)
 from nxwright.source.asset_names_in_code import with_asset_names
 from nxwright.source.nxlang_switch import switch_events_to_nxlang
 from nxwright.project.page_text import page_from_text, page_to_text
@@ -860,7 +860,7 @@ def nxlang_switch_files(source_folder: Path) -> dict:
     files = {}
     program = read_text(source_folder / "program.nx")
     declared = program_names(program, folder_reader(source_folder), app["defines"])
-    components = {page_name: _page_components(read_text(source_folder / page_toml_path(page_name)),
+    components = {page_name: _page_components(page_text(folder_reader(source_folder), page_name),
                                               page_name, app["defines"])
                   for page_name in app["pages"]}
     # nxlang compiles each page with every page's object types, as the build does.
@@ -1217,7 +1217,7 @@ class FolderSource:
         if page_name in self.broken_pages:
             raise self.broken_pages[page_name]
         toml_path, nx_path = page_toml_path(page_name), page_nx_path(page_name)
-        source = PageSource(_in_file(toml_path, lambda: self.read(toml_path)),
+        source = PageSource(_in_file(toml_path, lambda: page_text(self.read, page_name)),
                             _in_file(nx_path, lambda: self.read(nx_path)))
         page_size = settings_from_keys(self.app).page_size if self.screen is not None else None
         page = page_from_source(source, page_name, self.names, self.defaults, self.declared,
@@ -1288,7 +1288,7 @@ class FolderSource:
         # A page without code may have no .nx file to read.
         if not paths:
             return {}
-        data = parsed_page_toml(self.read(page_toml_path(page_name)), page_name,
+        data = parsed_page_toml(page_text(self.read, page_name), page_name,
                                 self.app["defines"])
         tables = [data.get("page")] + data.get("component", [])
         # Every page's types, as the build compiles the page with them.
@@ -1326,8 +1326,8 @@ def read_folder_source(read, skip_broken_pages: bool = False,
     for page_name in app["pages"]:
         path = page_toml_path(page_name)
         try:
-            data = _in_file(path, lambda: parsed_page_toml(read(path), page_name,
-                                                           app["defines"]))
+            data = _in_file(path, lambda: parsed_page_toml(page_text(read, page_name),
+                                                           page_name, app["defines"]))
             page_objects[page_name] = types_in_page_data(data)
             text_limits[page_name] = table_limits(_page_data_tables(data), defaults)
             page_globals[page_name] = global_names_in_page_data(data, defaults)
@@ -1352,7 +1352,7 @@ class PageToml:
     names: ResourceNames
     defaults: dict              # the folder's component defaults
     encoding: str
-    text: str                   # the page file's text
+    text: str                   # the page file's text, its includes in place (page_text)
 
 
 def read_page_toml(read, page_name: str) -> PageToml:
@@ -1364,7 +1364,8 @@ def read_page_toml(read, page_name: str) -> PageToml:
     defaults = _in_file("defaults.toml", lambda: folder_defaults(read("defaults.toml")))
     path = page_toml_path(page_name)
     return PageToml(app, ResourceNames.of_app(app), defaults,
-                    app.get("encoding", DEFAULT_ENCODING), _in_file(path, lambda: read(path)))
+                    app.get("encoding", DEFAULT_ENCODING),
+                    _in_file(path, lambda: page_text(read, page_name)))
 
 
 def read_page_components(read, page_name: str) -> tuple:
