@@ -150,12 +150,15 @@ _ONE_OF_EACH = [
 PROBES += [
     _plain_code("other-attributes-read",
                 other_attribute_probes.reads(other_attribute_probes.ATTRIBUTES), _ONE_OF_EACH),
+    _plain_code("other-attributes-read-of-drag-and-effect",
+                other_attribute_probes.DRAG_AND_EFFECT, _ONE_OF_EACH),
     _plain_code("other-attributes-set",
                 other_attribute_probes.sets(other_attribute_probes.ATTRIBUTES, "F") + [
                     "t0.bco+=1", "t0.pco-=n0.font", "b0.bco2++", "h0.maxval--",
                     "n0.lenth=t0.bco*2+n0.font", "g0.vvs2=g0.vvs3",
                     "va0.val=va1.txt_maxl+va1.sta"], _ONE_OF_EACH)] + [
     _on_f(probe) for probe in _named(other_attribute_probes,
+                                     "other-attributes-read-with-an-effect",
                                      "other-attributes-read-of-pictures-and-variants")]
 
 # The page's bco, sta, and pic, but not the page of swipes already listed.

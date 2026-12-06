@@ -51,11 +51,11 @@ The Nextion Editor accepts a plain number, such as `5`, as the argument in which
 
 **In nxlang:** The build fails on `strlen t1.txt,5`, and on any other command whose result would go in a number or a quoted text.
 
-### Code can read `aph` on the series that have none
+### Code can read `aph`, `drag`, `effect`, `first`, and `time` on the series that have none
 
-Code that reads a component's `aph` compiles on the Basic, Enhanced, and Discovery series, although components have no `aph` on those series.
+The Nextion Editor compiles code that reads a component's `aph`, `drag`, `effect`, `first`, or `time` for the Basic, Enhanced, and Discovery series, although those series have none of these attributes. A project can still set them, but on a Discovery screen each read gave 0, whatever value the project had set.
 
-**In nxlang:** Code that reads `aph` compiles on the Basic, Enhanced, and Discovery series too.
+**In nxlang:** Code that reads one of these attributes compiles on the Basic, Enhanced, and Discovery series too.
 
 ### The screen redraws components that do not overlap
 

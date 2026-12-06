@@ -8,7 +8,7 @@ Each compares the blocks of page0's Touch Release event, beside one
 component of each type, and keeps them as its fixtures (statement_probes.py
 gives both). The last is on K, for K's own commands.
 """
-from nxwright.project.attribute_descriptions import code_cannot_change
+from nxwright.project.attribute_descriptions import code_cannot_change, type_has
 from nxwright.project.editor_limits import code_cannot_change_on_series
 
 from tools.tft.probing.attribute_probes import with_attributes
@@ -77,6 +77,18 @@ ATTRIBUTES = {
                       "vvs0 vvs1 isbr spax spay",
     ("tc0", "touch-capture"): "type id vscope val",
 }
+# Lines that read the drag and the effect of each component above whose type
+# has them. T, K, and F have neither, but the Nextion Editor compiles code
+# that reads one (ResearchNotes/tft/attributes-in-code.md).
+DRAG_AND_EFFECT = ["sys0=%s.%s" % (name, attribute) for name, type_name in ATTRIBUTES
+                   for attribute in ("drag", "effect") if type_has(type_name, attribute)]
+# A text and a number that open with an effect, and lines that read the
+# drag, the effect, the first, and the time of each. A component has a first
+# and a time only if it has an effect.
+_WITH_AN_EFFECT = [text_component(drag=1, effect=1, first=40, time=500),
+                   number_component(y=50, effect=2)]
+_READS_WITH_AN_EFFECT = ["sys0=%s.%s" % (name, attribute) for name in ("t0", "n0")
+                         for attribute in ("drag", "effect", "first", "time")]
 # A picture and a crop, which show the pictures below, and a QR code with a
 # logo and a waveform of 4 channels, whose entries differ from those of the
 # QR code and the waveform above.
@@ -141,8 +153,15 @@ def _probe(name: str, lines: list, series: str = "T") -> Probe:
 PROBES = [
     # Every attribute of each type, read.
     _probe("read", reads(ATTRIBUTES)),
-    # Those of a picture, a crop, a QR code with a logo, and a waveform of 4
-    # channels, read.
+    # The drag and the effect of each type that has them, read.
+    _probe("read-of-drag-and-effect", DRAG_AND_EFFECT),
+    # The drag, the effect, the first, and the time of a text and a number
+    # that open with an effect, read.
+    Probe("other-attributes-read-with-an-effect", "T",
+          with_attributes(_READS_WITH_AN_EFFECT, _WITH_AN_EFFECT), ours_in_event,
+          theirs_in_event, FIXTURES),
+    # Every attribute of a picture, a crop, a QR code with a logo, and a
+    # waveform of 4 channels, read.
     Probe("other-attributes-read-of-pictures-and-variants", "T",
           _with_pictures_and_attributes(reads(_MORE_ATTRIBUTES)), ours_in_event,
           theirs_in_event, FIXTURES),

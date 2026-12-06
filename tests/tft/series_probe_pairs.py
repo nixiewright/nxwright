@@ -10,10 +10,12 @@ from tools.tft import probing
 from tools.tft.probing.probe_runner import Probe
 
 
-# F moves the xfloat away from the gauge and builds its own attribute code.
-# These are separate projects, not selections of the same-named T probes.
+# These F probes have the names of T probes, but each is a project of its
+# own, because f_probes.py moves the xfloat away from the gauge and builds
+# their code itself. paired_probes does not pair them with those T probes.
 _F_OWN_ATTRIBUTE_PROBES = {
     "f-other-attributes-read",
+    "f-other-attributes-read-of-drag-and-effect",
     "f-other-attributes-set",
     "f-other-attributes-in-commands",
 }
@@ -43,11 +45,14 @@ def _leader_probes(series: str) -> dict[str, Probe]:
 
 
 def paired_probes(follower: str) -> list[tuple[Probe, Probe]]:
-    """Returns selected (leader, follower) probes whose leader keeps fixtures.
+    """Returns a (leader's probe, follower's probe) pair for each probe of
+    the series `follower` that is named after a probe of its leader, if
+    the leader's probe keeps fixtures. The follower's probe needs none.
 
-    Follower fixtures are not needed. The names and change callables must
-    identify the same selection. Duplicate names and changed inputs raise
-    ValueError. F's three separate attribute projects are not T selections.
+    The two probes of a pair must make the same change, with the same
+    callable. Raises ValueError if they do not, or if two probes have the
+    same name. The F probes in _F_OWN_ATTRIBUTE_PROBES are the exception:
+    each makes a change of its own and keeps no fixtures, and is left out.
     """
     if follower not in ("F", "K", "E"):
         raise ValueError("no leader is defined for follower %r" % follower)

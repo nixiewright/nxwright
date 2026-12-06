@@ -37,7 +37,7 @@ class PiecesTest(unittest.TestCase):
                  if probe.name in ("p-attributes-read", "p-attributes-set")])
 
     def test_each_probe(self):
-        self.assertEqual(len(self.PROBES), 8)
+        self.assertEqual(len(self.PROBES), 10)
         for probe in self.PROBES:
             with self.subTest(probe.name):
                 self.assertEqual(kept_blocks(probe, probe_project(probe)),

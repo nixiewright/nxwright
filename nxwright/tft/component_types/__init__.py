@@ -398,29 +398,47 @@ def p_entries_by_value(entry_of: dict, names: dict, places: dict) -> dict:
 
 
 def code_entry(module, page_object, name: str, series: str) -> int:
-    """Returns the number, within its type, of the entry that code names for
-    the attribute `name` of the component `page_object`, which `module`
-    describes (object_module), on the series `series`. Code may name only
-    an attribute the type's attribute_place takes: raises KeyError for
-    another.
+    """Returns the number, within the component's type, of the entry that
+    code uses for the attribute `name` of `page_object` on the series
+    `series`. `module` is the module of that type (object_module). Code can
+    use only the attributes that the type's attribute_place accepts, so any
+    other `name` raises KeyError.
 
-    On T, K, and F, the number is attribute_place's. On P and E, a type that
-    gives P_ENTRIES numbers its entries as they do, after its effect moves
-    them (with_p_effect). Most keep T's numbers there, but some do not, as
-    a gauge's. An attribute its P_ENTRIES lacks takes its number from its
-    P_CODE_ENTRIES, or is refused: its number on T would name another
-    entry there.
+    On T, K, and F, attribute_place gives the number. On P and E, a type
+    that has P_ENTRIES takes the number from P_ENTRIES instead, after
+    with_p_effect has moved the entries of a component that has an effect.
+    Most types keep T's numbers on P and E, but some do not, such as the
+    gauge. If P_ENTRIES does not have the attribute, the type's
+    P_CODE_ENTRIES gives the number. If neither has it, code_entry raises
+    KeyError, because the attribute's number on T belongs to another entry
+    on P and E.
 
-    An aph is the exception: code refers to it by the same entry number on
-    every series, the one P_DRAWN_ENTRIES gives it. On T, K, and F, the
-    frame keeps the aph in the record's head and does not write that entry,
-    but the Nextion Editor still wrote the entry's number for code that
-    reads an aph on those series. Raises KeyError for a component that has
-    no aph, such as a timer."""
+    Five attributes do not follow these rules: aph, drag, effect, first,
+    and time. T, K, and F write no entry for any of them, but the Nextion
+    Editor still compiles code that reads one on those series, and writes
+    the entry number that the attribute has on P. P_DRAWN_ENTRIES gives
+    that number for an aph, a drag, or an effect, and P_EFFECT_ENTRIES
+    gives it for a first or a time.
+
+    An aph has that number on every series. On T, K, and F, the frame
+    keeps the aph in the record's head and does not write its entry. The
+    other four follow the rules above on P and E.
+
+    Raises KeyError for the aph, the drag, or the effect of a component
+    that has none, such as a timer, and for the first or the time of a
+    component whose effect is 0."""
     if name == "aph":
         if page_object.attribute("aph") is None:
             raise KeyError(name)
         return _entry_named(P_DRAWN_ENTRIES, "aph")
+    if series not in SERIES_WRITTEN_AS_P and name in ("drag", "effect"):
+        if page_object.attribute(name) is None:
+            raise KeyError(name)
+        return _entry_named(P_DRAWN_ENTRIES, name)
+    if series not in SERIES_WRITTEN_AS_P and name in ("first", "time"):
+        if not has_effect(page_object):
+            raise KeyError(name)
+        return _entry_named(P_EFFECT_ENTRIES, name)
     entry = module.attribute_place(name)
     if series not in SERIES_WRITTEN_AS_P or not hasattr(module, "P_ENTRIES"):
         return entry

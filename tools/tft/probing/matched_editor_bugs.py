@@ -123,13 +123,23 @@ BUGS = [
                     ("nxwright/tft/instructions/file_commands.py", "_covered")),
         probes=("text-commands-operands", "p-commands-p-has-files-of-any-kind")),
     EditorBug(
-        title="Code can read `aph` on the series that have none",
-        what="Code that reads a component's `aph` compiles on the Basic, Enhanced, and "
-             "Discovery series, although components have no `aph` on those series.",
-        in_nxlang="Code that reads `aph` compiles on the Basic, Enhanced, and Discovery "
-                  "series too.",
+        title="Code can read `aph`, `drag`, `effect`, `first`, and `time` on the series that "
+              "have none",
+        what="The Nextion Editor compiles code that reads a component's `aph`, `drag`, "
+             "`effect`, `first`, or `time` for the Basic, Enhanced, and Discovery series, "
+             "although those series have none of these attributes. A project can still set "
+             "them, but on a Discovery screen each read gave 0, whatever value the project had "
+             "set.",
+        in_nxlang="Code that reads one of these attributes compiles on the Basic, Enhanced, and "
+                  "Discovery series too.",
         matched_in=(("nxwright/tft/component_types/__init__.py", "code_entry"),),
-        probes=("other-attributes-read", "k-other-attributes-read", "f-other-attributes-read")),
+        probes=("other-attributes-read", "k-other-attributes-read", "f-other-attributes-read",
+                "other-attributes-read-of-drag-and-effect",
+                "k-other-attributes-read-of-drag-and-effect",
+                "f-other-attributes-read-of-drag-and-effect",
+                "other-attributes-read-with-an-effect",
+                "k-other-attributes-read-with-an-effect",
+                "f-other-attributes-read-with-an-effect")),
     EditorBug(
         title="The screen redraws components that do not overlap",
         what="The Nextion Editor can make the screen redraw a component together with "

@@ -9,6 +9,7 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 - nxlang now reports an error for a name after `b[]` that no component type has, as in `b[1].foo`.
 - nxlang now reports an error for `b[1].hig` when the component of ID 1 has no `hig` attribute.
 - nxlang now reports an error when a command cannot store its result, as in `strlen t0.txt,5`.
+- `nxwright compile` now compiles code that reads a component's `drag`, `effect`, `first`, or `time`.
 
 ### [0.5.6] - 2026-11-23
 
