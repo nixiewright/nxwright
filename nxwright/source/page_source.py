@@ -225,7 +225,7 @@ def page_from_source(source: PageSource, page_name: str, names: ResourceNames,
                      absent_attributes: dict = None, screen: ScreenModel = None,
                      page_size: tuple = None, text_limits: dict = None,
                      cut_texts: list = None, defines: dict = None,
-                     page_globals: dict = None) -> PageBlock:
+                     page_globals: dict = None, page_ids: dict = None) -> PageBlock:
     """Returns the page `page_name` built from its source files. Its stamp, a
     checksum of the page block, is left 0. Its texts, its code, and its header
     are in `encoding`, the project's character encoding (the Editor's
@@ -237,17 +237,26 @@ def page_from_source(source: PageSource, page_name: str, names: ResourceNames,
     to `globals_used`, named after `page_id`. `read(path)` returns the text of
     a file the page includes.
 
-    With `page_objects`, {page name: {object name: type}} of its page object
-    and components, for every page of the app, every reference in the code
-    must name a component of this page or, after its page's name, of
-    another; and no line may assign to an attribute code cannot change. A
-    page whose objects are None is not checked: they are unknown. With
-    `absent_attributes` too, {page name: {name: {attribute: why}}}, no
-    line may name an attribute a component lacks by its page file's
-    values, such as a variable's `val` while it holds a text (ObjectNames).
-    With `page_globals` too, {page name: the names of its components of
-    global scope}, code can use another page's component only if it is of
-    global scope (ObjectNames.reachable).
+    With `page_objects`, the code's references are checked. `page_objects`
+    gives the type of each object of every page of the app, the page object
+    included: {page name: {object name: type}}. Every reference must be to
+    a component of this page, or to a component of another page after that
+    page's name, and no line may assign to an attribute that code cannot
+    change. References to a page whose objects are None are not checked,
+    because its objects are unknown. Three more arguments each add a check,
+    and each requires `page_objects`:
+      - `absent_attributes`, {page name: {name: {attribute: why}}}. No line
+        may use an attribute that a component lacks because of a value in
+        its page file, such as a variable's `val` while the variable stores
+        a text (ObjectNames).
+      - `page_globals`, {page name: the names of its components of global
+        scope}. Code can use another page's component only if the component
+        is of global scope (ObjectNames.reachable).
+      - `page_ids`, {page name: [name]}, the names of each page's objects in
+        ID order, with the pages in the order of their numbers. In nxlang, a
+        line that reaches a component by a numbered index, such as `b[1]`,
+        may not give an attribute that the component lacks
+        (ObjectNames.ids).
 
     In the Editor's own language, with `program_variables`, program.nx's int
     variables, the code may name sys0, sys1, and sys2 only when they are
@@ -277,7 +286,8 @@ def page_from_source(source: PageSource, page_name: str, names: ResourceNames,
         return _page_from_source(source, page_name, names, defaults, nxlang_program, page_id,
                                  globals_used, read, page_objects, encoding, chain,
                                  program_variables, macros, absent_attributes, screen,
-                                 page_size, text_limits, cut_texts, defines, page_globals)
+                                 page_size, text_limits, cut_texts, defines, page_globals,
+                                 page_ids)
     except NxwrightError as error:
         place_in_page_file(error, page_name, source.toml)
         raise
@@ -348,7 +358,7 @@ def _page_from_source(source: PageSource, page_name: str, names: ResourceNames, 
                       program_variables: frozenset, macros: frozenset,
                       absent_attributes: dict, screen: ScreenModel,
                       page_size: tuple, text_limits: dict, cut_texts: list,
-                      defines: dict, page_globals: dict) -> PageBlock:
+                      defines: dict, page_globals: dict, page_ids: dict) -> PageBlock:
     """Does the work of page_from_source."""
     try:
         data = page_data(source.toml, page_name, defines)
@@ -391,7 +401,7 @@ def _page_from_source(source: PageSource, page_name: str, names: ResourceNames, 
             source.events, page_name, names, [table.get("name") for table in tables],
             nxlang_program, page_id, read, codec, events_of_page_tables(tables, defaults),
             page_objects, {**(page_objects or {}), page_name: table_types(tables)},
-            absent_attributes, screen, text_limits, page_globals)
+            absent_attributes, screen, text_limits, page_globals, page_ids)
         if cut_texts is not None:
             cut_texts.extend(cuts)
         if globals_used is not None:
@@ -806,7 +816,7 @@ def _compile_nxlang_events(text: str, page_name: str, names: ResourceNames, comp
                            page_events: frozenset, page_objects: dict = None,
                            object_types: dict = None, absent_attributes: dict = None,
                            screen: ScreenModel = None, text_limits: dict = None,
-                           page_globals: dict = None) -> tuple:
+                           page_globals: dict = None, page_ids: dict = None) -> tuple:
     """Returns ({(object name, event): [code line bytes]}, [Generated] for the
     generated variables, [the program.s globals used], the longest chain of
     calls and clicks, [(file, line, message)] of the texts a generated
@@ -818,8 +828,9 @@ def _compile_nxlang_events(text: str, page_name: str, names: ResourceNames, comp
     `page_objects`, references, calls, and assignments are checked as
     page_from_source describes (ObjectNames). The checks use
     `absent_attributes` for the attributes components lack, `page_globals`
-    for each page's components of global scope, and `screen` for what its
-    series lacks.
+    for each page's components of global scope, `page_ids` for the object
+    that a numbered index such as `b[1]` reaches (ObjectNames.ids), and
+    `screen` for what its series lacks.
     `object_types` gives the types of the pages' objects nxlang compiles
     with, {page: {name: type}} (nxlang.compile_page)."""
     page_files = read_page_files(page_nx_path(page_name), text, read or _no_includes)
@@ -830,7 +841,11 @@ def _compile_nxlang_events(text: str, page_name: str, names: ResourceNames, comp
     objects = None
     if page_objects is not None:
         own = frozenset(component_names) | {variable.name for variable in compiled.generated}
-        objects = ObjectNames(own, page_objects, page_name, page_globals, absent_attributes)
+        # For this page, the names are `component_names`, which come from the
+        # page file being built. `page_ids` was read from the folder earlier.
+        ids = None if page_ids is None else {**page_ids, page_name: component_names}
+        objects = ObjectNames(own, page_objects, page_name, page_globals, absent_attributes,
+                              ids)
     for key, lines in preprocess_compiled(compiled, page_name, names, objects=objects,
                                           screen=screen, codec=codec).items():
         code[key] = _encoded_event(lines, codec, key,

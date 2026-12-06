@@ -2,8 +2,10 @@
 from dataclasses import replace
 
 from nxwright import NxwrightError
+from nxwright.language.code_checks import ObjectNames, check_numbered_attributes
 from nxwright.language.code_lines import split_line
-from nxwright.language.code_preprocessor import Owner, with_own_attributes
+from nxwright.language.code_preprocessor import (Owner, preprocess_with_places,
+                                                 with_own_attributes)
 from nxwright.language.editor_code import editor_equivalent, keep_editor_meaning
 from nxwright.language.nxlang import ProgramNames
 from nxwright.language.resource_names import ResourceNames
@@ -15,7 +17,8 @@ from nxwright.source.page_source import (compile_nxlang_page, editor_code_of_blo
 
 def switch_events_to_nxlang(events: str, page_name: str, names: ResourceNames,
                             component_names: list, program: ProgramNames,
-                            object_types: dict = None, codec: TextCodec = None) -> str:
+                            object_types: dict = None, codec: TextCodec = None,
+                            objects: ObjectNames = None) -> str:
     """Returns a page's .nx text for nxlang: each line
     nxlang would read differently rewritten by keep_editor_meaning.
     `object_types` gives the types of the pages' objects nxlang compiles
@@ -23,6 +26,11 @@ def switch_events_to_nxlang(events: str, page_name: str, names: ResourceNames,
     (nxlang.compile_page).
 
     Raises NxwrightError when the result would not build to the same code.
+    `objects` gives the names the page's code may refer to. When it is
+    given, the function also raises the build's error for a line that
+    builds in strict Nextion syntax but not in nxlang. Such a line gives an
+    attribute after a numbered index, as in `b[1].hig=5`, and the component
+    of that ID lacks the attribute (code_checks.check_numbered_attributes).
     """
     page_path = page_nx_path(page_name)
     end = []
@@ -41,7 +49,7 @@ def switch_events_to_nxlang(events: str, page_name: str, names: ResourceNames,
     # events is left out.
     compiled = compile_nxlang_page(text, page_name, component_names, program,
                                    object_types=object_types, codec=codec, page_events=None)
-    _check_compiled(compiled, page_name, names, editor)
+    _check_compiled(compiled, page_name, names, editor, objects)
     return text
 
 
@@ -59,9 +67,14 @@ def _as_built(code: list, owner: Owner) -> list:
     return out
 
 
-def _check_compiled(compiled, page_name: str, names: ResourceNames, editor: dict):
-    """Raises NxwrightError, naming the first line that differs, unless each
-    event `editor` lists compiled to the Editor code `editor` gives for it."""
+def _check_compiled(compiled, page_name: str, names: ResourceNames, editor: dict,
+                    objects: ObjectNames = None):
+    """Raises NxwrightError if an event that `editor` lists did not compile
+    to the code in strict Nextion syntax that `editor` gives for it. The
+    error shows the first line that differs. With `objects`, also raises the
+    build's error for a line that gives an attribute after a numbered index,
+    when the component of that ID lacks the attribute
+    (code_checks.check_numbered_attributes)."""
     got_all = preprocess_compiled(compiled, page_name, names)
     for key, want in editor.items():
         got = got_all[key]
@@ -73,3 +86,11 @@ def _check_compiled(compiled, page_name: str, names: ResourceNames, editor: dict
             path = compiled.sources.get(key, page_nx_path(page_name))
             raise NxwrightError("%s: %s.%s would not build to the same code in the nxlang "
                                 "language (%r instead of %r)" % (path, *key, *first))
+    if objects is None:
+        return
+    for key, lines in compiled.events.items():
+        for number, text in preprocess_with_places(lines, names):
+            try:
+                check_numbered_attributes(split_line(text, number)[1], objects, number)
+            except NxwrightError as error:
+                raise error.in_file(compiled.sources.get(key, page_nx_path(page_name))) from None

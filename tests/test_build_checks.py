@@ -22,7 +22,7 @@ from nxwright.project.project_writer import ProjectWriter
 from nxwright.source.device_keys import DEVICE_KEYS
 from nxwright.source.folder_check import check_folder
 from nxwright.source.project_files import build
-from nxwright.source.source_folder import (app_text, export_dump, folder_reader,
+from nxwright.source.source_folder import (app_text, export_dump, folder_reader, read_app,
                                            switch_to_nxlang)
 from nxwright.testing import SourceFolderRunner
 from tests.test_project_writer import edit_text
@@ -1778,6 +1778,16 @@ class LackedAttributeTest(_CodeOnFirstTestCase):
                         "sys0=first.bco")
         export_dump(self.source, self.folder / "built")
 
+    def test_nxlang_checks_it_after_a_numbered_index(self):
+        # t0 is the first component of page first, so its ID is 1.
+        switch_to_nxlang(self.source)
+        self.write_code("sys0 = b[1].pic")
+        with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `sys0=b\[1\]\.pic`: `t0\.pic` "
+                                                   r"cannot be used while `t0\.sta` is 1$"):
+            export_dump(self.source, self.folder / "refused")
+        self.write_code("sys0 = b[1].bco")
+        export_dump(self.source, self.folder / "built")
+
 
 class TypeNameTest(_CodeOnFirstTestCase):
     """Names code gives after a component, as the Editor 1.68.2 compiled them,
@@ -1855,6 +1865,108 @@ class TypeNameTest(_CodeOnFirstTestCase):
         with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `sys0=n0\.vall`: number "
                                                    r"`n0` has no attribute `vall`"):
             export_dump(self.source, self.folder / "refused")
+
+    def id_of(self, name: str, page: str = "first") -> int:
+        """Returns the ID of the object `name` of `page`, which is its place
+        in the page file, counted from 0 for the page itself."""
+        data = tomllib.loads((self.source / "pages" / ("%s.page.toml" % page))
+                             .read_text(encoding="utf-8"))
+        names = [data["page"]["name"]] + [table["name"] for table in data["component"]]
+        return names.index(name)
+
+    def test_nxlang_checks_the_name_after_a_numbered_index(self):
+        # When its index is a number, `b[]` reaches a component that the build
+        # can find in the page file, so the name is checked as if the code
+        # gave the component's name. The component is one of this page's,
+        # because an event runs only while its page is showing.
+        switch_to_nxlang(self.source)
+        n0, tm0, n9 = self.id_of("n0"), self.id_of("tm0"), self.id_of("n9", "second")
+        pages = read_app(self.source)["pages"]
+        first, second = pages.index("first"), pages.index("second")
+        cases = [('b[%d].txt = "a"' % n0, '`b[%d].txt="a"`: number `n0`' % n0, "txt"),
+                 ("t0.txt = b[%d].txt" % n0, "`t0.txt=b[%d].txt`: number `n0`" % n0, "txt"),
+                 ("sys0 = b[%d].endx" % tm0, "`sys0=b[%d].endx`: timer `tm0`" % tm0, "endx"),
+                 ("sys0 = b[0].val", "`sys0=b[0].val`: page `first`", "val"),
+                 ("sys0 = p[%d].b[%d].endx" % (first, tm0),
+                  "`sys0=p[%d].b[%d].endx`: timer `tm0`" % (first, tm0), "endx"),
+                 ("t0.txt = p[%d].b[%d].txt" % (second, n9),
+                  "`t0.txt=p[%d].b[%d].txt`: number `second.n9`" % (second, n9), "txt"),
+                 ("if (b[%d].endx == 1) {\n  }" % tm0, "`if(b[%d].endx==1)`: timer `tm0`" % tm0,
+                  "endx")]
+        for number, (line, start, attribute) in enumerate(cases):
+            with self.subTest(line=line):
+                self.write_code(line)
+                with self.assertRaisesRegex(
+                        NxwrightError, r"first\.nx:2: %s has no attribute `%s`$"
+                                       % (re.escape(start), attribute)):
+                    export_dump(self.source, self.folder / ("refused%d" % number))
+
+    def test_nxlang_reads_a_constant_as_a_numbered_index(self):
+        switch_to_nxlang(self.source)
+        (self.source / "pages" / "first.nx").write_text(
+            "const NUMBER_ID = %d\non first.down:\n  t0.txt = b[NUMBER_ID].txt\n"
+            % self.id_of("n0"), encoding="utf-8", newline="\n")
+        with self.assertRaisesRegex(NxwrightError, r"first\.nx:3: .*number `n0` has no "
+                                                   r"attribute `txt`$"):
+            export_dump(self.source, self.folder / "refused")
+
+    def test_nxlang_compiles_a_name_that_the_indexed_component_has(self):
+        # A name is also left alone when the build cannot tell which component
+        # the line reaches: the index is not a number, or no object of the
+        # page has that ID.
+        switch_to_nxlang(self.source)
+        n0, tm0, n9 = self.id_of("n0"), self.id_of("tm0"), self.id_of("n9", "second")
+        second = read_app(self.source)["pages"].index("second")
+        self.write_code("sys0 = b[%d].val" % n0, "sys0 = b[%d].endx" % n0,
+                        "sys0 = b[%d].tim" % tm0,
+                        "sys0 = b[0].id", "sys0 = p[%d].b[%d].val" % (second, n9),
+                        "t0.txt = b[n0.val].txt", "t0.txt = b[200].txt",
+                        "t0.txt = p[n0.val].b[%d].txt" % n0, "t0.txt = p[9].b[%d].txt" % n0,
+                        't0.txt = "b[%d].txt"' % n0)
+        export_dump(self.source, self.folder / "built")
+
+    def test_strict_syntax_compiles_any_name_after_a_numbered_index(self):
+        # The Nextion Editor compiles any name after `b[]`, so the build does
+        # too in strict Nextion syntax.
+        n0 = self.id_of("n0")
+        self.write_code("t0.txt=b[%d].txt" % n0, "sys0=p[0].b[%d].txt" % n0)
+        export_dump(self.source, self.folder / "built")
+
+    def test_a_switch_to_nxlang_fails_on_a_line_that_nxlang_would_not_build(self):
+        # Each line builds in strict Nextion syntax. The switch fails before
+        # it writes anything, so it never leaves a folder that no longer
+        # builds.
+        n0, t0 = self.id_of("n0"), self.id_of("t0")
+        cases = [("t0.txt=b[%d].txt" % n0, "number `n0` has no attribute `txt`"),
+                 ("sys0=b[%d].pic" % t0, "`t0.pic` cannot be used while `t0.sta` is 1")]
+        for number, (line, words) in enumerate(cases):
+            with self.subTest(line=line):
+                self.write_code(line)
+                export_dump(self.source, self.folder / ("strict%d" % number))
+                before = {path: path.read_bytes() for path in self.source.rglob("*")
+                          if path.is_file()}
+                with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `%s`: %s$"
+                                            % (re.escape(line), re.escape(words))):
+                    switch_to_nxlang(self.source)
+                self.assertEqual({path: path.read_bytes() for path in self.source.rglob("*")
+                                  if path.is_file()}, before)
+
+    def test_a_switch_to_nxlang_fails_on_a_name_that_no_component_type_has(self):
+        self.write_code("b[n0.val].foo=5")
+        export_dump(self.source, self.folder / "strict")
+        with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `foo` is not an attribute of "
+                                                   r"any component type$"):
+            switch_to_nxlang(self.source)
+        self.assertIn("nextion", read_app(self.source)["language"])
+
+    def test_the_runner_checks_the_name_after_a_numbered_index_too(self):
+        # Tests and the simulator run the build's checks on the page too.
+        switch_to_nxlang(self.source)
+        n0 = self.id_of("n0")
+        self.write_code("t0.txt = b[%d].txt" % n0)
+        with self.assertRaisesRegex(NxwrightError, r":2: `t0\.txt=b\[%d\]\.txt`: number `n0` has "
+                                                   r"no attribute `txt`$" % n0):
+            SourceFolderRunner(self.source).run("first", [("first", "down")])
 
 
 class EditorCommandTest(_CodeOnFirstTestCase):

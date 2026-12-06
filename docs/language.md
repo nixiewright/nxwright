@@ -39,7 +39,7 @@ nxwright language <source-folder> nxlang
 
 Always switch with this command, and never by changing the `language` line in `app.toml` by hand. The two languages read some code differently: the Nextion Editor computes `a+b*c` strictly from left to right, as `(a+b)*c`, while nxlang uses the more usual precedence, as `a+(b*c)`. If you only changed the setting, that line would compute something else, with no warning. The command instead rewrites every line that the two read differently, adding the parentheses that keep the Nextion Editor's meaning: `(a+b)*c`. It also writes a hexadecimal number such as `0X10` as `0x10`, the only form nxlang has.
 
-- The rewritten code builds to exactly the same project. If any code would not, the command stops before writing anything.
+- The rewritten code builds to exactly the same project. The command stops before writing anything if any code would not, or if a line builds in strict Nextion syntax but not in nxlang, such as `b[3].foo=5` ([build-rules.md](build-rules.md#names-that-must-exist)).
 - There is no command to switch back. If you must, build the project, then extract it into a new folder. That folder is in strict Nextion syntax and builds the same project, but it contains the code the build wrote, with the compiler's hidden variables and hotspots ([nxlang-compiled.md](nxlang-compiled.md)), instead of the nxlang you wrote.
 
 In VS Code, "Switch the source folder to the nxwright language" shows what nxlang adds and each line the switch will rewrite, before you make it. The switch is one edit, so one undo takes it back.

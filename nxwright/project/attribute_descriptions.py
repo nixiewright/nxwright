@@ -165,7 +165,7 @@ def type_has(type_name: str, name: str) -> bool:
 def some_type_has(name: str) -> bool:
     """Whether code may give `name` after a component of at least one type
     (type_has). No stricter check is possible for a component whose type is
-    not known when the project is built, such as one reached through `b[]`."""
+    not known when the project is built, such as the one `b[sys0]` reaches."""
     return any(type_has(type_name, name) for type_name in TYPES_BY_NAME)
 
 

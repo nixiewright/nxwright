@@ -1821,10 +1821,12 @@ def _check_array_attributes(code: str, number: int):
     """Raises NxwrightError if the name after a component reached through
     `b[]` is not an attribute of any component type, as in `b[1].foo` or
     `p[0].b[1].foo`. The Nextion Editor compiles any name after `b[]`, and
-    the screen then sends the error code 0x1A when the code runs. The
-    component's type is not known when the project is built, so a name
-    passes if at least one type has it. A name before a parenthesis is a
-    method call, which has its own check (Parser.method_call)."""
+    the screen then sends the error code 0x1A when the code runs. This
+    check does not look for the component that the index reaches, so a
+    name passes if at least one type has it. When the index is a number,
+    the build's checks later find that component, and check the name
+    against it (code_checks.ObjectNames.ids). A name before a parenthesis
+    is a method call, which has its own check (Parser.method_call)."""
     bare = STRING_LITERAL.sub('""', code)
     for array in _SCREEN_ARRAY.finditer(bare):
         end = _after_closing_bracket(bare, array.end())

@@ -100,6 +100,12 @@ _TXT = re.compile(r"[\w.\[\]]*\.txt")
 # brackets, as b[a[1]], so that b[1]+b[2] is not read as one.
 _INDEX = r"(?:[^\[\]]|\[[^\[\]]*\])*"
 SCREEN_ARRAY = re.compile(r"(?:p\[%s\]\.)?b\[(%s)\]" % (_INDEX, _INDEX))
+# An attribute of a component reached by its ID, written as a number:
+# `b[1].val`, or `p[0].b[1].val` with its page's number. An index that is
+# not a plain number does not match, as in `b[sys0].val` or `p[dp].b[1].val`.
+_NUMBER_INDEX = r"\[(0|[1-9][0-9]*)\]"
+_NUMBERED_ATTRIBUTE = re.compile(r"(?<![\w.\]])(?:p%s\.)?b%s\.([A-Za-z_]\w*)"
+                                 % (_NUMBER_INDEX, _NUMBER_INDEX))
 _NAME_ONLY = re.compile(r"[A-Za-z_]\w*")
 # The places of commands' arguments that take a number, counted from 0: the
 # Nextion Editor refused a text and a txt in each ("Invalid variable
@@ -293,12 +299,21 @@ class ObjectNames:
     `absent_attributes` holds the attributes each page's components lack by
     their page file's values (editor_limits.lacked_attributes), {page name:
     {name: {attribute: why}}}: a variable holding a text has no `val`. A
-    component it does not name is not checked."""
+    component it does not name is not checked.
+
+    `ids` gives the names of each page's objects in the order of their IDs,
+    with the page's own name first, and lists the pages in the order of
+    their numbers: {page name: [name]}. A numbered index is an index written
+    as a number, as in `b[1].val` or `p[0].b[1].val`. The checks find its
+    component in `ids`, then check the attribute as if the code gave that
+    component's name. Only nxlang code is checked with `ids`, because the
+    Nextion Editor compiles any name after `b[]`."""
     own: frozenset
     pages: dict
     page: str
     reachable: dict = None
     absent_attributes: dict = None
+    ids: dict = None
 
 
 def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: frozenset,
@@ -1619,29 +1634,48 @@ def _check_assignment_kinds(code: str, variables, number: int):
             left = None
 
 
-def _check_absent_attributes(code: str, objects: ObjectNames, number: int):
+def check_numbered_attributes(code: str, objects: ObjectNames, number: int):
+    """Raises NxwrightError if `code` gives an attribute after a numbered
+    index and the component of that ID lacks the attribute, as in `b[1].hig`
+    when that component is a text (ObjectNames.ids). `code` is a line's code
+    part in strict Nextion syntax, the form that nxlang compiles to.
+    check_line runs this check along with its others. The switch to nxlang
+    calls it directly, because it is the only check of check_line that
+    applies to nxlang alone."""
+    code = compact(code)
+    found = list(_numbered_attributes(code, objects))
+    _check_type_names(code, objects, number, found)
+    _check_absent_attributes(code, objects, number, found)
+
+
+def _check_absent_attributes(code: str, objects: ObjectNames, number: int, found=None):
     """Raises NxwrightError for an attribute a component lacks by its page
     file's values (ObjectNames.absent_attributes), assigned or read, which
     the Editor refuses as it compiles ("Invalid Variables"): a variable's
     `val` while it holds a text, for one. A component reached through the
-    screen's arrays is not checked."""
+    screen's arrays is checked only if _named_attributes yields it.
+    `found`, when given, lists the attributes to check, in the form that
+    _named_attributes yields. Without it, every attribute of the line is
+    checked."""
     if not objects.absent_attributes:
         return
-    for page, name, attribute in _named_attributes(code, objects):
+    for page, name, attribute in (_named_attributes(code, objects) if found is None else found):
         why = ((objects.absent_attributes.get(page) or {}).get(name) or {}).get(attribute)
         if why is not None:
             raise NxwrightError("`%s`: `%s.%s` cannot be used %s"
                                 % (code, name, attribute, why.format(name=name)), line=number)
 
 
-def _check_type_names(code: str, objects: ObjectNames, number: int):
+def _check_type_names(code: str, objects: ObjectNames, number: int, found=None):
     """Raises NxwrightError for a name, read or assigned, that the type of
     the component it follows does not have (attribute_descriptions.type_has),
     which the Editor refuses as it compiles ("Invalid Variables"): a
     number's `vall`, or its `txt`. A component of a page whose objects are
     unknown, and a component named through its page without an attribute,
-    as `first.t0`, are left to the Editor."""
-    for page, name, attribute in _named_attributes(code, objects):
+    as `first.t0`, are left to the Editor. `found`, when given, lists the
+    names to check, in the form that _named_attributes yields. Without it,
+    every name of the line is checked."""
+    for page, name, attribute in (_named_attributes(code, objects) if found is None else found):
         objects_of_page = objects.pages.get(page) or {}
         type_name = objects_of_page.get(name)
         if type_name is None or type_has(type_name, attribute):
@@ -1661,7 +1695,8 @@ def _named_attributes(code: str, objects: ObjectNames):
     component, outside its quoted texts: `t0.val`, when `t0` is an object
     of the page, the page itself among them; and `second.t1.val`, whatever
     its names, which the caller looks up. A component reached through the
-    screen's arrays, as `b[1].val`, is not yielded."""
+    screen's arrays, as in `b[1].val`, is yielded only if it can be found in
+    `objects.ids` (_numbered_attributes)."""
     for part in STRING.split(code)[::2]:
         for match in _DOTTED.finditer(part):
             first, second, third = match.groups()
@@ -1669,6 +1704,44 @@ def _named_attributes(code: str, objects: ObjectNames):
                 yield first, second, third
             elif objects.page is not None and first in objects.own:
                 yield objects.page, first, second
+    yield from _numbered_attributes(code, objects)
+
+
+def _numbered_attributes(code: str, objects: ObjectNames):
+    """Yields (page, component, name) for each name the line gives after a
+    numbered index, as in `b[1].val` or `p[0].b[1].val`. A name inside a
+    quoted text is skipped, and so is one whose component
+    _numbered_component does not find."""
+    for part in STRING.split(code)[::2]:
+        for match in _NUMBERED_ATTRIBUTE.finditer(part):
+            page_number, component_id, attribute = match.groups()
+            component = _numbered_component(objects, page_number, int(component_id))
+            if component is not None:
+                yield (*component, attribute)
+
+
+def _numbered_component(objects: ObjectNames, page_number, component_id: int):
+    """Returns (page, name) of the object whose ID is `component_id`.
+    `page_number` is the page's number as the code wrote it, as in
+    `p[0].b[1]`, or None when the code gives only the ID, as in `b[1]`. An
+    event runs only while its page is showing, so `b[1]` in a page's code
+    is that page's object.
+
+    Returns None if the object cannot be found: `objects` has no `ids`, the
+    code belongs to no page, the page's objects are unknown, no page has
+    that number, or no object of the page has that ID. Also returns None
+    for an object that has no name yet, which can happen while its page
+    file is being typed."""
+    if objects.ids is None:
+        return None
+    if page_number is None:
+        page = objects.page
+    else:
+        pages = list(objects.ids)
+        page = pages[int(page_number)] if int(page_number) < len(pages) else None
+    names = objects.ids.get(page) or []
+    name = names[component_id] if component_id < len(names) else None
+    return None if name is None else (page, name)
 
 
 def method_count_refusal(name: str, count: int) -> str:

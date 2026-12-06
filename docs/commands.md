@@ -725,7 +725,7 @@ nxwright language app nxlang
 `language` switches a folder in strict Nextion syntax to nxlang ([language.md](language.md)). nxlang reads `a+b*c` as `a+(b*c)`, where the Nextion Editor computes `(a+b)*c`. So the switch rewrites every line that the two would read differently, with the parentheses that keep the Nextion Editor's meaning, then changes the `language` line in `app.toml`.
 
 - Switch only this way, never by editing `app.toml`.
-- The command writes nothing if any code would not build to the same project.
+- The command writes nothing if any code would not build to the same project, or would not build in nxlang ([language.md](language.md)).
 
 ## password-hash
 

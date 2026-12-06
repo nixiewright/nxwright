@@ -393,7 +393,7 @@ def _compile_page(source_folder: Path, tables: FolderPageTables, read, page: str
             own = frozenset(page_objects[page]) | {variable.name
                                                    for variable in compiled.generated}
             objects = ObjectNames(own, page_objects, page, tables.globals,
-                                  tables.absent_attributes)
+                                  tables.absent_attributes, in_order)
         placed = {}
         for key, lines in compiled.events.items():
             try:

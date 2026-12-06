@@ -49,6 +49,7 @@ import tomllib
 import tomli_w
 
 from nxwright import MissingFileError, NxwrightError
+from nxwright.language.code_checks import ObjectNames
 from nxwright.language.code_lines import program_int_variables
 from nxwright.language.code_preprocessor import preprocess
 from nxwright.project.editor_language import EDITOR_PROGRAM_DECLARATION, NAMES_THE_EDITOR_REFUSES
@@ -840,7 +841,9 @@ def switch_to_nxlang(source_folder: Path):
     keep_editor_meaning), then sets the language in app.toml to nxlang.
 
     Raises NxwrightError, before writing anything, when the folder already
-    uses it, or its code would not build to the same project.
+    uses nxlang, when its code would not build to the same project, or when a
+    line that builds in strict Nextion syntax would not build in nxlang
+    (code_checks.check_numbered_attributes).
     """
     source_folder = Path(source_folder)
     for relative, text in nxlang_switch_files(source_folder).items():
@@ -867,10 +870,17 @@ def nxlang_switch_files(source_folder: Path) -> dict:
     object_types = {page_name: types for page_name, (_, types) in components.items()}
     encoding = app.get("encoding", DEFAULT_ENCODING)
     codec = TextCodec(encoding)
+    # The build checks the attribute after a numbered index, such as `b[1]`,
+    # only in nxlang. So a line that builds now may not build once switched.
+    # `folder` gives the switch what that check requires.
+    folder = read_folder_source(folder_reader(source_folder))
     for page_name in app["pages"]:
         events = read_text(source_folder / page_nx_path(page_name))
+        objects = ObjectNames(frozenset(components[page_name][0]), folder.page_objects,
+                              page_name, folder.page_globals, folder.absent_attributes,
+                              folder.page_ids)
         switched = switch_events_to_nxlang(events, page_name, names, components[page_name][0],
-                                           declared, object_types, codec)
+                                           declared, object_types, codec, objects)
         if switched != events:
             files[page_nx_path(page_name)] = switched
     expected = "\r\n".join(editor_equivalent(codec.decode(
@@ -1197,6 +1207,11 @@ class FolderSource:
     # The most bytes of each page's texts, {page: {"name.attribute": bytes}}
     # (page_source.table_limits), or None for a page whose file cannot be read.
     text_limits: dict = None
+    # The names of each page's objects in ID order, with the page's own name
+    # first: {page name: [name]}, or None for a broken page. The pages are in
+    # the order of their numbers. The build looks up a numbered index such as
+    # `b[1]` in this table (code_checks.ObjectNames.ids).
+    page_ids: dict = None
 
     def build_page(self, page_id: int, globals_used: list, chain: list = None,
                    cut_texts: list = None) -> PageBlock:
@@ -1225,7 +1240,8 @@ class FolderSource:
                                 self.encoding, chain, self.program_variables, self.macros,
                                 self.absent_attributes, self.screen, page_size,
                                 code_text_limits(self.text_limits or {}, page_name), cut_texts,
-                                defines=self.app["defines"], page_globals=self.page_globals)
+                                defines=self.app["defines"], page_globals=self.page_globals,
+                                page_ids=self.page_ids)
         # Not a refusal by the memory table: the memory probe, which turns
         # those off, places every component inside the screen.
         try:
@@ -1322,13 +1338,14 @@ def read_folder_source(read, skip_broken_pages: bool = False,
         program_variables = _in_file("program.nx", lambda: program_int_variables(program))
     screen = screen_model(app)
     page_objects, page_globals, broken_pages, absent_attributes = {}, {}, {}, {}
-    text_limits = {}
+    text_limits, page_ids = {}, {}
     for page_name in app["pages"]:
         path = page_toml_path(page_name)
         try:
             data = _in_file(path, lambda: parsed_page_toml(read(path), page_name,
                                                            app["defines"]))
             page_objects[page_name] = types_in_page_data(data)
+            page_ids[page_name] = names_in_page_data(data)
             text_limits[page_name] = table_limits(_page_data_tables(data), defaults)
             page_globals[page_name] = global_names_in_page_data(data, defaults)
             absent_attributes[page_name] = absent_attributes_in_page_data(data, defaults, screen)
@@ -1337,12 +1354,12 @@ def read_folder_source(read, skip_broken_pages: bool = False,
                 raise
             broken_pages[page_name] = error
             page_objects[page_name] = page_globals[page_name] = absent_attributes[page_name] = None
-            text_limits[page_name] = None
+            text_limits[page_name] = page_ids[page_name] = None
     macros_text = read_macros_text(read)
     return FolderSource(read, app, ResourceNames.of_app(app), defaults, program,
                         declared, page_objects, broken_pages, page_globals, macros_text,
                         callable_macros(macros_text), program_variables, absent_attributes,
-                        screen, refuse_by_table, text_limits)
+                        screen, refuse_by_table, text_limits, page_ids)
 
 
 @dataclass

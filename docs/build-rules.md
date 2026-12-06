@@ -143,9 +143,14 @@ The build stops at the first line that uses something that does not exist:
   - Without the page's name, the line is refused. The Nextion Editor's message depends on the line: "Invalid Variables" for `sys0=n0.val`, "Invalid Page ID" for `page n0.val`, and "Invalid Component ID" for `vis n0.val,0`.
   - If `n0` is of local scope, `sys0=page0.n0.val` is refused too ("Invalid Variables").
 
-Not checked: a component chosen when the code runs, as in `b[3].txt`, and a number in a component's place, as in `tsw 255,0`.
+The build does not check that a component given by its ID exists, whether the ID is the index of `b[]`, as in `b[200].txt`, or a number in a component's place, as in `tsw 255,0`.
 
-In nxlang, the build does check the name of the attribute after `b[]`. It fails on a line such as `b[3].foo=5`, where no component type has a `foo` attribute, because the screen would send the error code 0x1A (invalid variable) when the line runs. The build cannot tell which component `b[3]` will be, so the name only has to be an attribute of at least one component type. In strict Nextion syntax, `b[3].foo=5` still builds, because the Nextion Editor compiles it ([NEXTION_BUGS.md](../NEXTION_BUGS.md)).
+In strict Nextion syntax, any name after `b[]` builds, because the Nextion Editor compiles it ([NEXTION_BUGS.md](../NEXTION_BUGS.md)). If the component does not have an attribute of that name, the screen sends the error code 0x1A (invalid variable) when it runs the line.
+
+In nxlang, the build checks the attribute where it can, so that the mistake shows before the code runs on a screen:
+
+- If the index is a number, as in `b[3].txt` or `p[0].b[3].txt`, the build finds the component with that ID in the page file, and checks the attribute as if the line gave that component's name ([Attributes a component lacks](#attributes-a-component-lacks)). `b[3]` without `p[]` is a component of the page that the code belongs to, because an event runs only while its page is showing.
+- If the index is anything else, as in `b[sys0].txt`, the build cannot tell which component the line will reach, so it fails only if no component type has the attribute, as in `b[sys0].foo=5`. The same goes for a number that is not the ID of any object of the page, as in `b[200].foo=5`.
 
 ### `'&name&'`, an attribute of the event's own object
 
