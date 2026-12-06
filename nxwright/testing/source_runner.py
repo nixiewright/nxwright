@@ -40,7 +40,7 @@ from nxwright.source.nx_files import event_blocks, read_page_files
 from nxwright.source.page_source import (code_text_limits, compile_nxlang_page,
                                          compile_page_files, events_of_page_tables,
                                          file_at_fault, generated_table, page_nx_path,
-                                         page_text, table_limits, table_types)
+                                         read_page_file, table_limits, table_types)
 from nxwright.testing.editor_machine import EditorMachine
 from nxwright.testing.folder_resources import FolderResources
 from nxwright.testing.pinyin_table import pinyin_table_of
@@ -78,15 +78,17 @@ class RunnablePage:
 
 @dataclass
 class FolderPageTables:
-    """What the compile of every page reads of a source folder, each file
+    """What compiling any page of a source folder reads, with each file
     parsed once: app.toml's settings, the component defaults of
-    defaults.toml, and what each page's .page.toml file holds. A page's code
-    may name another page's components, and set its texts, so each page's
-    compile needs every page's file. The runner keeps one per folder until
-    one of those files changes. It is shared by every caller: do not change it."""
+    defaults.toml, and the contents of each page's .page.toml file and of
+    the files it includes. A page's code can use another page's components,
+    and set that page's texts, so compiling one page requires every page's
+    file. The runner keeps one FolderPageTables per folder until one of
+    those files changes. Every caller shares it, so do not change it."""
     app: dict
     defaults: dict          # {type number: TypeDefaults}
     texts: dict             # {page: the text of its .page.toml file}
+    included: dict          # {page: the files its page file includes (read_page_file)}
     names: dict             # {page: the names of the page and its components, in ID order}
     types: dict             # {page: {name: type} of the page and its components}
     globals: dict           # {page: the names of its components of global scope}
@@ -99,7 +101,8 @@ class FolderPageTables:
         """Returns the PageToml of `page`, as read_page_toml reads it, from
         the files already read."""
         return folders.PageToml(self.app, ResourceNames.of_app(self.app),
-                                self.defaults, _encoding(self.app), self.texts[page])
+                                self.defaults, _encoding(self.app), self.texts[page],
+                                self.included[page])
 
 
 def _showing_the_folder(method):
@@ -341,11 +344,11 @@ def _read_page_tables(source_folder: Path, read) -> FolderPageTables:
     app = _app(source_folder)
     defaults = folder_defaults(read("defaults.toml"))
     texts, names, types, globals_, text_limits, system_pages = {}, {}, {}, {}, {}, {}
-    absent_attributes, events = {}, {}
+    included, absent_attributes, events = {}, {}, {}
     screen = screen_model(app)
     for page in app["pages"]:
-        texts[page] = page_text(read, page)
-        data = folders.parsed_page_toml(texts[page], page, app["defines"])
+        texts[page], included[page] = read_page_file(read, page)
+        data = folders.parsed_page_toml(texts[page], page, app["defines"], included[page])
         names[page] = folders.names_in_page_data(data)
         page_table = data.get("page", {})
         types[page] = table_types([page_table] + data.get("component", []))
@@ -356,8 +359,8 @@ def _read_page_tables(source_folder: Path, read) -> FolderPageTables:
         system_pages[page] = page_table.get("system_page")
         events[page] = events_of_page_tables([page_table] + data.get("component", []),
                                              defaults)
-    return FolderPageTables(app, defaults, texts, names, types, globals_, text_limits,
-                            system_pages, absent_attributes, events)
+    return FolderPageTables(app, defaults, texts, included, names, types, globals_,
+                            text_limits, system_pages, absent_attributes, events)
 
 
 def _compile_page(source_folder: Path, tables: FolderPageTables, read, page: str, text: str,

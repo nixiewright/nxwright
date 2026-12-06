@@ -3348,7 +3348,8 @@ def _stand_in_page(tables: FolderPageTables, stand_in: _StandIn, encoding: str) 
     ]
     page_toml = folders.PageToml(tables.app, ResourceNames.of_app(tables.app), tables.defaults,
                                  encoding, tomli_w.dumps({"page": tables_of_page[0],
-                                                          "component": tables_of_page[1:]}))
+                                                          "component": tables_of_page[1:]}),
+                                 included=())
     components = folders.page_toml_components(page_toml, stand_in.name)
     # Editor code, which needs no compiling. The label says what came back,
     # and t0 shows only when it holds something; vis is set both ways, as a

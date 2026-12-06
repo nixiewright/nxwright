@@ -32,6 +32,7 @@ from nxwright.source.page_source import (COLOUR_ATTRIBUTES, attribute_value,
                                          component_properties, page_data, page_header_of_text,
                                          page_toml_error, page_toml_path, stored_value)
 from nxwright.source.defines import placeholder_name
+from nxwright.source.page_includes import with_included_tables
 from nxwright.source.source_folder import folder_defines, read_page_toml
 
 
@@ -47,7 +48,8 @@ class ComponentTable:
         self.page, self.name = page, name
         self.page_toml = read_page_toml(read, page)
         try:
-            data = page_data(self.page_toml.text, page, self.page_toml.app.get("defines"))
+            data = page_data(self.page_toml.text, page, self.page_toml.app.get("defines"),
+                             self.page_toml.included)
         except tomllib.TOMLDecodeError as error:
             raise page_toml_error(error, page) from None
         tables = [data.get("page", {})] + list(data.get("component", []))
@@ -84,7 +86,7 @@ def _placeholders(page_toml, table_id: int) -> dict:
     none."""
     if not page_toml.app.get("defines"):
         return {}
-    data = tomllib.loads(page_toml.text)
+    data = with_included_tables(tomllib.loads(page_toml.text), page_toml.included)
     table = ([data.get("page", {})] + list(data.get("component", [])))[table_id]
     return {key: value for key, value in table.items() if placeholder_name(value) is not None}
 
@@ -109,7 +111,8 @@ def refuse_under_page_lock(index, read, page: str, name: str):
                                     for include in index.page_includes.get(other, [])):
             continue
         try:
-            locked = page_header_of_text(read(page_toml_path(other)), other, defines).locked
+            locked = page_header_of_text(read(page_toml_path(other)), other, defines,
+                                         included=()).locked
         except NxwrightError:
             continue
         if locked:
@@ -175,7 +178,9 @@ def page_lock_edits(index, read, page: str, locked: bool, password: str = None) 
     Raises NxwrightError if password_hash refuses the password, or if the
     page file cannot be read."""
     table = ComponentTable(index, read, page, page)
-    header = page_header_of_text(table.page_toml.text, page, table.page_toml.app.get("defines"))
+    header = page_header_of_text(table.page_toml.text, page,
+                                 table.page_toml.app.get("defines"),
+                                 included=table.page_toml.included)
     if bool(header.locked) == locked:
         return []
     lines = [table.key_lines[key] for key in ("locked", "lock_password_hash")

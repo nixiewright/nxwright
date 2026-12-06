@@ -1,145 +1,166 @@
-"""A page file's includes: a `[[component]]` table that holds only
-`include = "<path>"`, and optionally `follow_page_lock`, stands for the component tables of that file, a
-`.components.toml` file, as if they were written in its place. The path is
-relative to the page file, and stays inside the source folder. An included
-file holds only `[[component]]` tables, and includes no other file.
+"""A page file's includes. An include table is a `[[component]]` table whose
+keys are `include = "<path>"` and, optionally, `follow_page_lock`. It stands
+for the component tables of the `.components.toml` file at that path, as if
+they were written in its place. The path is relative to the page file, and
+must stay inside the source folder. An included file can have only
+`[[component]]` tables, and cannot include another file.
 
-with_includes puts the included tables in place, as text, so that every
-reader of a page file reads the tables in their order, and their lines,
-as one text. That text is a PageText, which gives the file and line each of
-its lines came from (place_of)."""
-import re
+read_included reads the files that a page file includes. Functions that read
+a page's tables are passed those files along with the page file's text.
+with_included_tables then replaces each include table in the page file's
+parsed data with the tables of its file. table_place returns the file and
+the line of one of the page's tables, which is where an error about that
+table is reported."""
+from dataclasses import dataclass
 import tomllib
 
 from nxwright import NxwrightError
-from nxwright.project.toml_lines import KEY_LINE, error_line, table_line
+from nxwright.project.toml_lines import error_line, table_key_line, table_line
 from nxwright.source.nx_files import resolve
 
 INCLUDED_SUFFIX = ".components.toml"
 INCLUDE_KEY = "include"
 FOLLOW_PAGE_LOCK_KEY = "follow_page_lock"
-_TABLE_HEADER = re.compile(r"\s*\[")
-_COMPONENT_HEADER = re.compile(r"\s*\[\[component\]\]\s*(#.*)?$")
-_INCLUDE_LINE = re.compile(r"^\s*%s\s*=" % INCLUDE_KEY, re.MULTILINE)
 
 
-class PageText(str):
-    """A page file's text with its includes in place. `places` gives the
-    (path, line from 1) of each of its lines, and `included` the paths of
-    the files it includes, in order."""
-    places: tuple
-    included: tuple
+@dataclass(frozen=True)
+class IncludedFile:
+    """The path and the text of a file that a page file includes."""
+    path: str   # within the source folder
+    text: str
 
 
-def with_includes(read, path: str, text: str) -> str:
-    """Returns the page file `path`'s `text`, each include table replaced by
-    the lines of its file, as a PageText. A text without includes, or that
-    is not TOML, is returned as it is, for the page's own checks to report.
-    `read(path)` returns a file of the folder. Raises NxwrightError, whose
-    place is the include's line or the included file, for an include that
-    cannot be read."""
-    if not _INCLUDE_LINE.search(text):
-        return text
+def read_included(read, path: str, text: str) -> tuple:
+    """Returns an IncludedFile for each include table of the page file
+    `path`, whose text is `text`, in the tables' order. `read(path)` returns
+    the text of a file of the folder. If `text` is not TOML, returns an
+    empty tuple, because the functions that parse the page file report that
+    error.
+
+    Raises NxwrightError for an include table with a key other than
+    `include` and `follow_page_lock`, and for an included file that cannot
+    be read, is not TOML, contains anything other than component tables, or
+    includes another file. An error about an include table, or about a file
+    that cannot be read, is placed at the include's line in the page file.
+    An error inside an included file is placed in that file."""
+    # Most page files include nothing, and the build reads each page file
+    # several times, so a text that cannot have an include table is not
+    # parsed here. A text can have one only if it contains the word
+    # `include`, or a backslash, because a quoted key can spell `include`
+    # with an escape, as in "incl\u0075de".
+    if INCLUDE_KEY not in text and "\\" not in text:
+        return ()
     try:
         components = tomllib.loads(text).get("component")
     except tomllib.TOMLDecodeError:
-        return text
-    if not isinstance(components, list) or not any(
-            isinstance(table, dict) and INCLUDE_KEY in table for table in components):
-        return text
-    lines = text.split("\n")
-    headers = [number for number, line in enumerate(lines) if _TABLE_HEADER.match(line)]
-    starts = [number for number in headers if _COMPONENT_HEADER.match(lines[number])]
-    if len(starts) != len(components):
-        raise NxwrightError("a page file with includes must start each component's table "
-                            "with a [[component]] line", file=path)
-    ends = dict(zip(headers, headers[1:] + [len(lines)]))
-    kept, places, included, done = [], [], [], 0
-    for table, start in zip(components, starts):
-        if not (isinstance(table, dict) and INCLUDE_KEY in table):
+        return ()
+    if not isinstance(components, list):
+        return ()
+    included = []
+    # A component's table is numbered from 1, after [page] (table_place).
+    for number, table in enumerate(components, start=1):
+        if not _is_include(table):
             continue
-        line = _include_line(lines, start, ends[start])
-        included_path = _included_path(table, path, line)
-        kept += lines[done:start]
-        places += [(path, number + 1) for number in range(done, start)]
-        included_lines = _included_lines(read, included_path, path, line)
-        kept += included_lines
-        places += [(included_path, number + 1) for number in range(len(included_lines))]
-        included.append(included_path)
-        done = ends[start]
-    kept += lines[done:]
-    places += [(path, number + 1) for number in range(done, len(lines))]
-    expanded = PageText("\n".join(kept))
-    expanded.places, expanded.included = tuple(places), tuple(included)
-    return expanded
+        try:
+            included_path = _included_path(table, path)
+            included.append(IncludedFile(included_path, _included_text(read, included_path)))
+        except NxwrightError as error:
+            # An error about the include table itself arrives without a
+            # line. The line is looked up only now, because the search reads
+            # the whole text, and a valid include never needs it.
+            if error.file in (None, path):
+                error.at_place(path, table_key_line(text, number, INCLUDE_KEY) or None)
+            raise
+    return tuple(included)
 
 
-def place_of(text: str, path: str, line):
-    """Returns the (path, line) that line `line`, from 1, of a page file's
-    `text` came from: an included file's line for a PageText, else `path`
-    and `line` as they are."""
-    places = getattr(text, "places", None)
-    if places and line and line <= len(places):
-        return places[line - 1]
-    return path, line
+def with_included_tables(data: dict, included: tuple) -> dict:
+    """Returns the parsed page file `data` with each include table of its
+    `component` list replaced by the component tables of its file.
+    `included` is what read_included returned for the page file. A caller
+    that reads the page file without the files it includes passes an empty
+    `included`, and each include table then stays as it is."""
+    components = data.get("component")
+    if not included or not isinstance(components, list):
+        return data
+    files, tables = iter(included), []
+    for table in components:
+        file = next(files, None) if _is_include(table) else None
+        tables += [table] if file is None else _component_tables(file)
+    return dict(data, component=tables)
 
 
-def included_files(text: str) -> tuple:
-    """Returns the paths of the files a page file's `text` includes."""
-    return getattr(text, "included", ())
+def table_place(path: str, text: str, included: tuple, table: int) -> tuple:
+    """Returns the (file, line) of the header of one of a page's tables.
+    `path` is the page file, `text` is its text, and `included` is the files
+    it includes (read_included). `table` is the table's number among the
+    page's tables: 0 for [page], then the components in ID order, with the
+    components of an included file in the place of its include table. The
+    line counts from 1. It is None for a table that is in none of these
+    files, such as a generated variable's table."""
+    if not included or table == 0:
+        return path, table_line(text, table) or None
+    files, first = iter(included), 1
+    # `own` is the number of `component` in the page file. `first` is the
+    # number, among the page's tables, of the first table that `component`
+    # stands for.
+    for own, component in enumerate(tomllib.loads(text).get("component", []), start=1):
+        file = next(files, None) if _is_include(component) else None
+        count = 1 if file is None else len(_component_tables(file))
+        if table < first + count:
+            if file is None:
+                return path, table_line(text, own) or None
+            return file.path, table_line(file.text, table - first) or None
+        first += count
+    return path, None
 
 
-def _include_line(lines: list, start: int, end: int) -> int:
-    """Returns the line, from 1, of the `include` key of the table whose
-    lines are `start` to `end`, or of its header."""
-    for number in range(start + 1, end):
-        found = KEY_LINE.match(lines[number])
-        if found and found[1] == INCLUDE_KEY:
-            return number + 1
-    return start + 1
+def _is_include(table) -> bool:
+    """Whether `table`, an entry of a page file's parsed `component` list, is an
+    include table."""
+    return isinstance(table, dict) and INCLUDE_KEY in table
 
 
-def _included_path(table: dict, path: str, line: int) -> str:
-    """Returns the path of the file an include `table` of the page file
-    `path` gives, on line `line`. Raises NxwrightError for a table with
-    other keys, and for a path that is not a .components.toml file of the
-    folder."""
+def _component_tables(file: IncludedFile) -> list:
+    """Returns the component tables of an included file, parsed. Each call
+    parses the text again, so that no caller shares the tables of another."""
+    return tomllib.loads(file.text).get("component", [])
+
+
+def _included_path(table: dict, path: str) -> str:
+    """Returns the path of the file that an include `table` of the page file
+    `path` gives. Raises NxwrightError, without a line, for a table with a
+    key other than `include` and `follow_page_lock`, and for a path that is
+    not a .components.toml file of the folder."""
     others = sorted(set(table) - {INCLUDE_KEY, FOLLOW_PAGE_LOCK_KEY})
     if others:
-        raise NxwrightError("a table with `include` holds only `%s` besides, but this one has %s"
-                            % (FOLLOW_PAGE_LOCK_KEY, ", ".join(others)), file=path, line=line)
+        raise NxwrightError("an include table can have only the keys `%s` and `%s`, but this "
+                            "one also has %s" % (INCLUDE_KEY, FOLLOW_PAGE_LOCK_KEY, ", ".join(
+                                "`%s`" % key for key in others)))
     if not isinstance(table.get(FOLLOW_PAGE_LOCK_KEY, True), bool):
-        raise NxwrightError("`%s` must be true or false" % FOLLOW_PAGE_LOCK_KEY,
-                            file=path, line=line)
+        raise NxwrightError("`%s` must be true or false" % FOLLOW_PAGE_LOCK_KEY)
     if not isinstance(table[INCLUDE_KEY], str):
-        raise NxwrightError("`include` must be a path in quotes", file=path, line=line)
-    return resolve(path, table[INCLUDE_KEY], line, INCLUDED_SUFFIX)
+        raise NxwrightError("`include` must be a path in quotes")
+    return resolve(path, table[INCLUDE_KEY], None, INCLUDED_SUFFIX)
 
 
-def _included_lines(read, included: str, path: str, line: int) -> list:
-    """Returns the lines of the included file `included`, which line `line`
-    of the page file `path` includes. Raises NxwrightError for a file that
-    cannot be read, is not TOML, or holds anything but component tables
-    without includes."""
-    try:
-        text = read(included)
-    except NxwrightError as error:
-        if error.file is None:
-            error.at_place(path, line)
-        raise
+def _included_text(read, included: str) -> str:
+    """Returns the text of the included file `included`. Raises
+    NxwrightError for a file that cannot be read, is not TOML, contains
+    anything other than component tables, or includes another file. The
+    error for a file that cannot be read has no place, and the others have
+    the included file as their place."""
+    text = read(included)
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise NxwrightError(str(error), file=included, line=error_line(error)) from None
     components = data.get("component", [])
     if set(data) - {"component"} or not isinstance(components, list):
-        raise NxwrightError("an included file holds only [[component]] tables", file=included)
-    lines = text.split("\n")
-    if len([line for line in lines if _COMPONENT_HEADER.match(line)]) != len(components):
-        raise NxwrightError("an included file must start each component's table with a "
-                            "[[component]] line", file=included)
+        raise NxwrightError("an included file can have only `[[component]]` tables",
+                            file=included)
     for index, table in enumerate(components):
-        if isinstance(table, dict) and INCLUDE_KEY in table:
+        if _is_include(table):
             raise NxwrightError("an included file cannot include another",
                                 file=included, line=table_line(text, index) or None)
-    return lines
+    return text

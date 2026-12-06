@@ -1,10 +1,11 @@
 """The names of a source folder, and where each one is, read for a code editor.
 
 The index reads a source folder's app.toml, its page files
-(`pages/<page>.page.toml`) with the `.components.toml` files they include, and its .nx files: each page's own file, the files it
-includes, and program.nx with the files it includes. It reads them line by
-line and skips what it cannot read, so a half-typed file keeps the rest of
-its names. The build, by contrast, stops at the first mistake.
+(`pages/<page>.page.toml`) with the `.components.toml` files they include,
+and its .nx files: each page's own file, the files it includes, and
+program.nx with the files it includes. It reads them line by line and skips
+what it cannot read, so a half-typed file keeps the rest of its names. The
+build, by contrast, stops at the first mistake.
 
 A place is a span of one line of a file of the folder: the file's path within
 the folder, with "/", the line, and the columns of the span's first character

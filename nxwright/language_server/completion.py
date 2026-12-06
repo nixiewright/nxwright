@@ -101,7 +101,8 @@ def _in_page_file(index: FolderIndex, path: str, line: int, before: str) -> list
     value = _OPEN_VALUE.fullmatch(before)
     if value is None:
         return []
-    kind = reference_kind(TYPES_BY_NAME.get(index.type_at(index.page_at(path), line, path)), value[1])
+    type_name = index.type_at(index.page_at(path), line, path)
+    kind = reference_kind(TYPES_BY_NAME.get(type_name), value[1])
     return [Item(name, FILE, NOUNS[kind]) for name in index.names_of(kind)] if kind else []
 
 

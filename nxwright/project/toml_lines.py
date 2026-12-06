@@ -42,6 +42,27 @@ def table_line(text: str, table: int) -> int:
     return headers[table] if table < len(headers) else 0
 
 
+def table_key_line(text: str, table: int, key: str) -> int:
+    """Returns the line, from 1, where a table of the TOML text `text` gives
+    `key`. `table` is the table's number, counted from 0 in the order of the
+    headers (table_line). If no line of the table gives the key, returns the
+    line of the table's header. Returns 0 when the text has no table of that
+    number."""
+    current, header = -1, 0
+    for number, line in enumerate(text.split("\n"), start=1):
+        if _TABLE_HEADER.match(line):
+            current += 1
+            if current == table:
+                header = number
+            elif current > table:
+                break
+        elif current == table:
+            found = KEY_LINE.match(line)
+            if found and found[1] == key:
+                return number
+    return header
+
+
 def error_line(error: tomllib.TOMLDecodeError):
     """Returns the line, from 1, where Python's TOML reader stopped with
     `error`, read from the error's text. Returns None when the text gives no

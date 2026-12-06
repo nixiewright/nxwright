@@ -180,13 +180,14 @@ def resource_numbers(page_objects: dict, page, code: str) -> list:
 
 
 def placed_numbers(folder, index: FolderIndex, path: str) -> list:
-    """Returns the PlacedNumbers of the folder's file `path`, a page file, a
-    file page files include, or a .nx file, in their order. In code, a number is found only where its text
-    appears once in its line, as a whole word, outside quoted texts and
-    comments, so that an edit can replace it at one exact place. A number that
-    nxlang gives through a constant, or whose text appears twice in the line,
-    is left out. In a page file, each attribute written there with a number is
-    placed. Code that does not compile gives none."""
+    """Returns the PlacedNumbers of the folder's file `path`, in their
+    order. The file is a page file, a file that page files include, or a .nx
+    file. In a page file, or a file that page files include, each attribute
+    written with a number is placed. In code, a number is found only where
+    its text appears once in its line, as a whole word, outside quoted texts
+    and comments, so that an edit can replace it at one exact place. A
+    number that nxlang gives through a constant, or whose text appears twice
+    in the line, is left out. Code that does not compile gives none."""
     if path.endswith(TABLE_FILE_SUFFIXES):
         return _placed_in_page_file(index, path)
     try:
@@ -307,7 +308,8 @@ def number_files(index: FolderIndex, app: dict) -> list:
     files = []
     for page in app["pages"]:
         files += [page_toml_path(page)] + index.page_files.get(page, [])
-    files += index.component_files() + index.program_files + ([MACROS_PATH] if index.lines(MACROS_PATH) is not None else [])
+    macros = [MACROS_PATH] if index.lines(MACROS_PATH) is not None else []
+    files += index.component_files() + index.program_files + macros
     return list(dict.fromkeys(files))
 
 

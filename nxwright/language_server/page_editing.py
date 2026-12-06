@@ -31,7 +31,7 @@ from nxwright.source.nx_files import event_heading, with_code_added
 from nxwright.source.page_edits import ComponentTable
 from nxwright.source.page_source import (COLOUR_ATTRIBUTES, RAW_KEY, attribute_value,
                                          page_data, page_header_of_text, page_nx_path,
-                                         page_text, reference_kind)
+                                         read_page_file, reference_kind)
 from nxwright.source.source_folder import folder_defines
 
 
@@ -87,16 +87,18 @@ def properties(index, read, page: str, name: str) -> dict:
             "firstLine": table.object.first_line, "lastLine": table.object.last_line,
             "nameLine": place.line, "nameCharacter": place.start, "attributes": attributes,
             "pageLocked": _page_locked(table.page_toml.text, page,
-                                       table.page_toml.app.get("defines"))}
+                                       table.page_toml.app.get("defines"),
+                                       table.page_toml.included)}
 
 
-def _page_locked(text: str, page: str, defines: dict) -> bool:
+def _page_locked(text: str, page: str, defines: dict, included: tuple) -> bool:
     """Whether the page file `text` locks the page, its placeholders taking
-    the values of app.toml's `defines`. A header the build would
+    the values of app.toml's `defines`. `included` is the files the page
+    file includes (page_source.read_page_file). A header the build would
     refuse counts as unlocked here: the panel still shows the page, and the
     edits it sends get the build's message."""
     try:
-        return bool(page_header_of_text(text, page, defines).locked)
+        return bool(page_header_of_text(text, page, defines, included=included).locked)
     except NxwrightError:
         return False
 
@@ -242,15 +244,15 @@ def _locks(read, page: str) -> tuple:
     read, or is not valid TOML, no object counts as locked, because adding
     an event then fails anyway, with the build's error."""
     try:
-        text = page_text(read, page)
+        text, included = read_page_file(read, page)
         defines = folder_defines(read)
-        data = page_data(text, page, defines)
+        data = page_data(text, page, defines, included)
     except (NxwrightError, tomllib.TOMLDecodeError):
         return False, set()
     components = data.get("component", [])
     components = [table for table in components if isinstance(table, dict)] \
         if isinstance(components, list) else []
-    if _page_locked(text, page, defines):
+    if _page_locked(text, page, defines, included):
         return True, {page} | {table.get("name") for table in components}
     return False, {table.get("name") for table in components if table.get("lockobj") == 1}
 

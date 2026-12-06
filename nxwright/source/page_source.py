@@ -48,7 +48,7 @@ import tomllib
 import tomli_w
 
 from nxwright import NxwrightError, after_start
-from nxwright.project.toml_lines import error_line, table_line
+from nxwright.project.toml_lines import error_line
 from nxwright.language.code_checks import ObjectNames
 from nxwright.language.code_preprocessor import Owner, preprocess, preprocess_with_places
 from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
@@ -64,7 +64,7 @@ from nxwright.project.page_block import HEADER_SIZE, Attribute, Event, Marker, P
 from nxwright.project.page_header import (HEADER_21, NO_LOCK_PASSWORD, SYSTEM_PAGES, PageHeader,
                                          header_16, header_40, page_header_of)
 from nxwright.source.defines import filled
-from nxwright.source.page_includes import place_of, with_includes
+from nxwright.source.page_includes import read_included, table_place, with_included_tables
 from nxwright.source.content_sorts import CANNOT_BE_KEPT, KEPT, MAY_BE_LOST, WRITTEN_OTHERWISE
 from nxwright.source.nx_files import (CODE_INDENT, EVENT_COMMENT_MARKER, EventBlock, PageFiles,
                                       blank_lines_dropped, event_blocks, event_heading,
@@ -126,11 +126,14 @@ def reference_kind(object_type, attribute: str):
 
 @dataclass
 class PageSource:
-    """The text of a page's two source files, and the warnings of what
-    page_to_source dropped making them."""
+    """The text of a page's two source files, with the warnings about what
+    page_to_source dropped when it made them."""
     toml: str
     events: str
     warnings: tuple = ()
+    # The files that the page file includes (page_includes.read_included).
+    # Empty for a page file read without them, such as one the decompiler made.
+    included: tuple = ()
 
 
 def page_to_source(page: PageBlock, names: ResourceNames, defaults: dict,
@@ -290,20 +293,21 @@ def page_from_source(source: PageSource, page_name: str, names: ResourceNames,
                                  page_size, text_limits, cut_texts, defines, page_globals,
                                  page_ids)
     except NxwrightError as error:
-        place_in_page_file(error, page_name, source.toml)
+        place_in_page_file(error, page_name, source.toml, source.included)
         raise
 
 
-def place_in_page_file(error: NxwrightError, page_name: str, text: str):
-    """Gives `error` its place, if it has none. The place is the .page.toml
-    file of the page `page_name`, at the header of the table that the error
-    is about (its `table`). `text` is the file's text, in which the header's
-    line is found."""
+def place_in_page_file(error: NxwrightError, page_name: str, text: str, included: tuple):
+    """Gives `error` its place, if it has none. The place is the header of
+    the table that the error is about (its `table`). That table is in the
+    .page.toml file of the page `page_name`, whose text is `text`, or in one
+    of the files it includes, `included` (page_includes.read_included). An
+    error that is not about a table is placed in the page file."""
     if error.file is None:
-        line = error.line
+        path, line = page_toml_path(page_name), error.line
         if line is None and error.table is not None:
-            line = table_line(text, error.table) or None
-        error.at_place(*place_of(text, page_toml_path(page_name), line))
+            path, line = table_place(path, text, included, error.table)
+        error.at_place(path, line)
 
 
 def page_toml_error(error: tomllib.TOMLDecodeError, page_name: str) -> NxwrightError:
@@ -313,13 +317,28 @@ def page_toml_error(error: tomllib.TOMLDecodeError, page_name: str) -> NxwrightE
     return NxwrightError(str(error), file=page_toml_path(page_name), line=error_line(error))
 
 
-def page_text(read, page_name: str) -> str:
-    """Returns the text of the page file of `page_name`, read through
-    `read(path)`, with the files it includes in place (page_includes.py).
-    Every reader of a page file's tables reads it through this function.
-    Raises NxwrightError for a file that cannot be read."""
+def read_page_file(read, page_name: str) -> tuple:
+    """Returns (the text of the page file of `page_name`, the files it
+    includes), read through `read(path)`. The files are the `included`
+    argument of every function that reads the page's tables
+    (page_includes.read_included). Raises NxwrightError for a file that
+    cannot be read, and for an include that is invalid."""
     path = page_toml_path(page_name)
-    return with_includes(read, path, read(path))
+    text = read(path)
+    return text, read_included(read, path, text)
+
+
+def read_page_data(read, page_name: str, defines: dict) -> dict:
+    """Reads the page file of `page_name`, and the files it includes,
+    through `read(path)`. Returns the page's parsed tables, with the
+    included tables in the place of their include tables and each
+    placeholder filled in from `defines` (page_data). Raises NxwrightError,
+    whose place is the file at fault."""
+    text, included = read_page_file(read, page_name)
+    try:
+        return page_data(text, page_name, defines, included)
+    except tomllib.TOMLDecodeError as error:
+        raise page_toml_error(error, page_name) from None
 
 
 # The keys that identify a page file's table. They cannot be placeholders,
@@ -328,19 +347,24 @@ def page_text(read, page_name: str) -> str:
 _FIXED_KEYS = ("name", "type")
 
 
-def page_data(text: str, page_name: str, defines: dict) -> dict:
+def page_data(text: str, page_name: str, defines: dict, included: tuple) -> dict:
     """Parses the page file `text` of the page `page_name`, and returns it
     with each placeholder filled in from app.toml's `defines`
-    (defines.filled). Every reader of a page file's values reads it through
-    this function.
+    (defines.filled). `included` is the files the page file includes
+    (page_includes.read_included), and their tables take the place of their
+    include tables. A caller that reads a page file without the files it
+    includes passes an empty `included`, and each include table then stays
+    as it is. Every reader of a page file's values reads it through this
+    function.
 
     Raises tomllib.TOMLDecodeError if `text` is not TOML, and leaves it to
     the caller to turn that error into an NxwrightError with its place
     (page_toml_error). Raises NxwrightError for a placeholder that cannot be
-    filled in. That error's place is the page file, at the header of the
-    placeholder's table. Its message starts with the table's name, and its
-    `table` is the table's number, counted from 0 for [page]."""
-    data = tomllib.loads(text)
+    filled in. That error's place is the header of the placeholder's table,
+    in the page file or in the included file that has the table. Its message
+    starts with the table's name, and its `table` is the table's number,
+    counted from 0 for [page]."""
+    data = with_included_tables(tomllib.loads(text), included)
     if not defines:
         return data
 
@@ -351,7 +375,7 @@ def page_data(text: str, page_name: str, defines: dict) -> dict:
             return filled(table, defines, _FIXED_KEYS, table.get("name", "table %d" % index))
         except NxwrightError as error:
             error.table = index
-            place_in_page_file(error, page_name, text)
+            place_in_page_file(error, page_name, text, included)
             raise
 
     if "page" in data:
@@ -371,7 +395,7 @@ def _page_from_source(source: PageSource, page_name: str, names: ResourceNames, 
                       defines: dict, page_globals: dict, page_ids: dict) -> PageBlock:
     """Does the work of page_from_source."""
     try:
-        data = page_data(source.toml, page_name, defines)
+        data = page_data(source.toml, page_name, defines, source.included)
     except tomllib.TOMLDecodeError as error:
         raise page_toml_error(error, page_name) from None
     page_table, components = data.get("page"), data.get("component", [])
@@ -433,7 +457,7 @@ def _page_from_source(source: PageSource, page_name: str, names: ResourceNames, 
     for index, table in enumerate(tables):
         try:
             objects.append(_object_from_table(table, index, code, names, defaults, codec,
-                                              "object %d" % index, whole=True))
+                                              _table_label(table, index), whole=True))
         except NxwrightError as error:
             error.table = index
             raise
@@ -1128,15 +1152,25 @@ def _parse_events(text: str, page_name: str, names: ResourceNames, codec: TextCo
     return code
 
 
+def _table_label(table: dict, index: int) -> str:
+    """Returns the label that an error message uses for table `index` of a
+    page. The label is the table's name, or "object" and the table's number,
+    as in "object 2", if the table has no name that a message can show. The
+    name comes first because a component of an included file has the same
+    name on every page that includes the file, but its number depends on
+    where each page includes the file."""
+    name = table.get("name")
+    return name if isinstance(name, str) and _KEPT_NAME.fullmatch(name) else "object %d" % index
+
+
 def _object_from_table(table: dict, index: int, code: dict, names: ResourceNames,
                        defaults: dict, codec: TextCodec, where: str,
                        whole: bool = False) -> PageObject:
-    """Rebuilds one object, taking its event code out of `code`. Each
-    message starts with `where`, the object's name or number in the page
-    file, such as "object 2". If `whole` is true, the object is also checked
-    as a whole, and NxwrightError is raised for a keyboard bound to a
-    component of local scope, and for a component narrower or lower than
-    LEAST_SIDE.
+    """Rebuilds one object, taking its event code out of `code`. Each error
+    message starts with `where`, the table's label (_table_label). If
+    `whole` is true, the object is also checked as a whole, and
+    NxwrightError is raised for a keyboard bound to a component of local
+    scope, and for a component narrower or lower than LEAST_SIDE.
 
     A table marked "defaults = false" lists every attribute, in stored order.
     Any other table leaves out what equals its type's defaults; those are
@@ -1235,22 +1269,25 @@ def page_table_at_screen(table: dict, page_size: tuple, defaults: dict) -> dict:
 
 
 def page_components(text: str, page_name: str, names: ResourceNames, defaults: dict,
-                    encoding: str, page_size: tuple = None, defines: dict = None) -> list:
-    """Returns the Components of the page file `text`, the page first, in ID
-    order, each table completed by its type's defaults as the build does.
-    With `page_size`, the page has the screen's place and size, as the build
-    gives it (page_table_at_screen). Placeholders take the values of
-    app.toml's `defines` (page_data). Raises NxwrightError for a table that
-    the build would reject. The message starts with the table's name, and
-    the error's place is the page file."""
+                    encoding: str, page_size: tuple = None, defines: dict = None, *,
+                    included: tuple) -> list:
+    """Returns the Components that the build makes from the page file
+    `text`: the page first, then the components in ID order, each table
+    completed by its type's defaults. If `page_size` is given, the page has
+    the screen's place and size (page_table_at_screen). Placeholders take
+    the values of app.toml's `defines`, and `included` is the files the page
+    file includes (page_data). Raises NxwrightError for a table that the
+    build would reject. The message starts with the table's name, and the
+    error's place is the page file, or the included file that has the
+    table."""
     try:
-        data = page_data(text, page_name, defines)
+        data = page_data(text, page_name, defines, included)
     except tomllib.TOMLDecodeError as error:
         raise page_toml_error(error, page_name) from None
     try:
         return _components_of_page_data(data, names, defaults, encoding, page_size)
     except NxwrightError as error:
-        place_in_page_file(error, page_name, text)
+        place_in_page_file(error, page_name, text, included)
         raise
 
 
@@ -1500,14 +1537,16 @@ def _header_keys(header: PageHeader) -> dict:
     return keys
 
 
-def page_header_of_text(text: str, page_name: str, defines: dict = None) -> PageHeader:
+def page_header_of_text(text: str, page_name: str, defines: dict = None, *,
+                        included: tuple) -> PageHeader:
     """Returns the page header that the [page] table of the page file `text`
     gives, after making the same checks as the build. Placeholders take the
-    values of app.toml's `defines` (page_data). Raises NxwrightError, whose
-    place is the page's file, if `text` is not TOML, has no [page] table, or
-    has an invalid value."""
+    values of app.toml's `defines`, and `included` is the files the page
+    file includes (page_data). Raises NxwrightError, whose place is the
+    page's file, if `text` is not TOML, has no [page] table, or has an
+    invalid value."""
     try:
-        data = page_data(text, page_name, defines)
+        data = page_data(text, page_name, defines, included)
     except tomllib.TOMLDecodeError as error:
         raise page_toml_error(error, page_name) from None
     page_table, components = data.get("page"), data.get("component", [])
@@ -1516,7 +1555,7 @@ def page_header_of_text(text: str, page_name: str, defines: dict = None) -> Page
             raise NxwrightError(_NO_PAGE_TABLE)
         return _page_header(page_table, components if isinstance(components, list) else [])
     except NxwrightError as error:
-        place_in_page_file(error, page_name, text)
+        place_in_page_file(error, page_name, text, included)
         raise
 
 

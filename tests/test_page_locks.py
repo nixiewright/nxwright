@@ -75,7 +75,7 @@ class LockEditsTest(ComponentsTestCase):
 
     def test_an_unknown_lock_value_unlocks(self):
         self.write(PAGE0, self.text(PAGE0).replace(HEADING, HEADING + "locked = 2\n"))
-        self.assertTrue(page_header_of_text(self.text(PAGE0), "page0").locked)
+        self.assertTrue(page_header_of_text(self.text(PAGE0), "page0", included=()).locked)
         self.lock(False)
         self.assertIn(HEADING + "x = 0\n", self.text(PAGE0))
 

@@ -1555,7 +1555,7 @@ class EditorValueWidgetsTest(unittest.TestCase):
                     (self.FOLDER / page_file).read_text(encoding="utf-8"), page_file,
                     ResourceNames([], ["Sans20"]),
                     defaults_from_toml(DEFAULTS_FILE.read_text(encoding="utf-8"), "defaults"),
-                    "iso-8859-1")
+                    "iso-8859-1", included=())
                 widgets = [component for component in components[1:]
                            if component.type in self.DRAWN]
                 drawn = paint_drawing(draw_page(components[:1] + widgets, Resources()))
@@ -1638,7 +1638,7 @@ class EditorBordersTest(unittest.TestCase):
             (self.FOLDER / (page + ".toml")).read_text(encoding="utf-8"), page + ".toml",
             ResourceNames([], ["NotoSans20"]),
             defaults_from_toml(DEFAULTS_FILE.read_text(encoding="utf-8"), "defaults"),
-            "iso-8859-1")
+            "iso-8859-1", included=())
         drawn_ones = [component for component in components[1:]
                       if component.type in self.DRAWN]
         drawn = paint_drawing(draw_page(components[:1] + drawn_ones, _NotoSans()))

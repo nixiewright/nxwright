@@ -718,12 +718,12 @@ class NxwrightServer(LanguageServer):
     def _page_objects(self, params: dict):
         """Returns the objects of the page that the request's file belongs
         to, the page itself first. Each object comes with the "uri" of the
-        file holding its table, the lines of its table, its events (page_editing.object_events), and "eventsLocked",
-        true when no event can be added to it (page_editing.locked_objects).
-        The lines are used to select the object whose table the cursor is
-        in. The page file is read line by line, so the objects of a
-        half-typed one are still listed. Returns None when the file is not
-        one of a page's own files."""
+        file that has its table, the lines of its table, its events
+        (page_editing.object_events), and "eventsLocked", true when no event
+        can be added to it (page_editing.locked_objects). The lines are used
+        to select the object whose table the cursor is in. The page file is
+        read line by line, so the objects of a half-typed one are still
+        listed. Returns None when the file is not one of a page's own files."""
         found = self._folder_of(params)
         page = found and page_of_file(found[1])
         if not page or page not in found[0].pages:
@@ -760,7 +760,7 @@ class NxwrightServer(LanguageServer):
         index, page = self._page_of(params)
         read = self._texts.folder_reader(index.root)
         defines = parse_app(read("app.toml"))["defines"]
-        if page_header_of_text(read(page_toml_path(page)), page, defines).locked:
+        if page_header_of_text(read(page_toml_path(page)), page, defines, included=()).locked:
             raise NxwrightError(LOCKED_PAGE % page)
         return index, page
 
@@ -861,7 +861,8 @@ class NxwrightServer(LanguageServer):
         locked, app = [], parse_app(read("app.toml"))
         for page in app["pages"]:
             try:
-                if page_header_of_text(read(page_toml_path(page)), page, app["defines"]).locked:
+                if page_header_of_text(read(page_toml_path(page)), page, app["defines"],
+                                       included=()).locked:
                     locked.append(page)
             except NxwrightError:
                 pass

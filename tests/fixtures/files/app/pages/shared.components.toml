@@ -1,0 +1,9 @@
+[[component]]
+name = "sharedNote"
+type = "text"
+x = 10
+y = 440
+w = 120
+h = 34
+txt = "shared"
+txt_maxl = 10

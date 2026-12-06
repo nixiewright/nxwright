@@ -18,7 +18,8 @@ from nxwright.source.folder_index import FolderIndex
 from nxwright.source.page_edits import attribute_edits, component_file
 from nxwright.source.project_files import build
 from nxwright.source.resource_removal import resource_uses
-from nxwright.source.source_folder import folder_reader, read_page_components
+from nxwright.source.source_folder import (folder_reader, nxlang_switch_files,
+                                           read_page_components)
 from nxwright.testing.simulation import Simulation
 from tests.test_folder_check import FolderTestCase
 from tests.test_page_components import applied
@@ -107,7 +108,7 @@ class ErrorTest(IncludeTestCase):
         self.assertEqual(self.errors(), [
             ("%s:10" % HEADER, "two objects are named title")])
 
-    def test_a_value_the_build_refuses(self):
+    def test_a_value_the_build_rejects(self):
         self.write(HEADER, HEADER_TABLES + "xcen = 5\n")
         self.assertEqual(self.errors()[0][0], "%s:10" % HEADER)
 
@@ -121,8 +122,8 @@ class ErrorTest(IncludeTestCase):
         self.assertEqual(self.errors(), [
             ("pages/page0.page.toml:%d" % self.line_of("pages/page0.page.toml",
                                                        'include = "header.components.toml"'),
-             "a table with `include` holds only `follow_page_lock` besides, but this one has "
-             "name")])
+             "an include table can have only the keys `include` and `follow_page_lock`, but "
+             "this one also has `name`")])
 
     def test_follow_page_lock_is_true_or_false(self):
         self.write("pages/page0.page.toml", self.base + "\n" + INCLUDE + 'follow_page_lock = 1\n')
@@ -143,8 +144,10 @@ class ErrorTest(IncludeTestCase):
     def test_a_file_of_another_kind(self):
         self.write("pages/page0.page.toml", self.base + "\n" + INCLUDE.replace(
             "header.components.toml", "header.toml"))
-        self.assertEqual(self.errors()[0][1],
-                         "included files must use the `.components.toml` extension")
+        self.assertEqual(self.errors(), [
+            ("pages/page0.page.toml:%d" % self.line_of("pages/page0.page.toml",
+                                                       'include = "header.toml"'),
+             "included files must use the `.components.toml` extension")])
 
     def test_an_included_file_that_is_not_toml(self):
         self.write(HEADER, "[[component]\n")
@@ -153,7 +156,7 @@ class ErrorTest(IncludeTestCase):
     def test_an_included_file_holds_only_components(self):
         self.write(HEADER, "[page]\n" + HEADER_TABLES)
         self.assertEqual(self.errors(), [
-            (HEADER, "an included file holds only [[component]] tables")])
+            (HEADER, "an included file can have only `[[component]]` tables")])
 
 
 class EditTest(IncludeTestCase):
@@ -214,16 +217,15 @@ class EditTest(IncludeTestCase):
                    + '\n[[component]]\nname = "own"\ntype = "text"\nx = 0\ny = 0\nw = 10\n'
                    'h = 10\ngroupid0 = 1\n')
         self.apply(group_components(self.index(), self.read(), "page0", ["hdr", "btn"], True))
-        self.assertEqual([table["groupid0"] for table in tomllib.loads(self.text(HEADER))["component"]],
-                         [2, 2])
+        tables = tomllib.loads(self.text(HEADER))["component"]
+        self.assertEqual([table["groupid0"] for table in tables], [2, 2])
 
     def lock_second(self, follow: str = ""):
-        self.write("pages/second.page.toml",
-                   self.text("pages/second.page.toml").replace('name = "second"\n',
-                                                               'name = "second"\nlocked = true\n', 1)
-                   + "\n" + INCLUDE + follow)
+        locked = self.text("pages/second.page.toml").replace(
+            'name = "second"\n', 'name = "second"\nlocked = true\n', 1)
+        self.write("pages/second.page.toml", locked + "\n" + INCLUDE + follow)
 
-    def test_a_locked_page_that_includes_the_file_refuses_the_edit(self):
+    def test_a_locked_page_that_includes_the_file_rejects_the_edit(self):
         self.lock_second()
         with self.assertRaisesRegex(NxwrightError, "^hdr is in pages/header.components.toml, "
                                                    "which the locked page second includes$"):
@@ -259,6 +261,123 @@ class EditTest(IncludeTestCase):
         _, _, uses = resource_uses(self.root, "font", "NotoSans24")
         self.assertIn((HEADER, self.line_of(HEADER, 'font = "NotoSans24"')),
                       [(use.path, use.line) for use in uses])
+
+
+class TablesAsWrittenTest(IncludeTestCase):
+    """A page file with an include builds the same project file as one with
+    the included tables written in the include's place, whichever valid TOML
+    form its tables are written in."""
+
+    def assert_built_as_inline(self, own_tables: str, header_tables: str = HEADER_TABLES):
+        """Builds page0 with an include of a file that contains
+        `header_tables`, followed by `own_tables`. Builds it again with
+        HEADER_TABLES written in the include's place, and asserts that the
+        two project files are identical."""
+        self.write(HEADER, header_tables)
+        self.write("pages/page0.page.toml", self.base + "\n" + INCLUDE + "\n" + own_tables)
+        build(self.root, Path(self._folder.name) / "included.HMI")
+        self.write("pages/page0.page.toml",
+                   self.base + "\n" + HEADER_TABLES + "\n" + own_tables)
+        build(self.root, Path(self._folder.name) / "inline.HMI")
+        self.assertEqual((Path(self._folder.name) / "included.HMI").read_bytes(),
+                         (Path(self._folder.name) / "inline.HMI").read_bytes())
+
+    def test_a_header_written_with_spaces(self):
+        self.assert_built_as_inline(TAIL.replace("[[component]]", "[[ component ]]"))
+
+    def test_a_header_with_spaces_in_the_included_file(self):
+        self.assert_built_as_inline(
+            TAIL, HEADER_TABLES.replace("[[component]]", "[[ component ]]"))
+
+    def test_an_include_key_written_with_an_escape(self):
+        self.assert_built_as_inline(TAIL)
+        included = (Path(self._folder.name) / "included.HMI").read_bytes()
+        self.write("pages/page0.page.toml", self.base + "\n" + INCLUDE.replace(
+            "include =", '"incl\\u0075de" =') + "\n" + TAIL)
+        build(self.root, Path(self._folder.name) / "escaped.HMI")
+        self.assertEqual((Path(self._folder.name) / "escaped.HMI").read_bytes(), included)
+
+    def test_a_text_with_a_line_that_looks_like_a_header(self):
+        self.assert_built_as_inline(
+            TAIL + 'txt_maxl = 30\ntxt = """\n[[component]]\n"""\n')
+
+    def test_an_error_in_a_table_after_the_include(self):
+        self.write("pages/page0.page.toml", self.text("pages/page0.page.toml") + "xcen = 5\n")
+        self.assertEqual(self.errors()[0][0], "pages/page0.page.toml:%d" % (
+            self.line_of("pages/page0.page.toml", 'name = "tail"') - 1))
+
+
+class SharedFileTest(IncludeTestCase):
+    """What the check and the readers of a page's tables do with a file
+    that page0 and second both include."""
+
+    def setUp(self):
+        super().setUp()
+        self.include_on_second()
+
+    def findings(self, rule: str) -> list:
+        return [(finding.file, finding.line) for finding in self.check().findings()
+                if finding.rule == rule]
+
+    def test_an_error_in_the_shared_file_is_reported_once(self):
+        self.write(HEADER, HEADER_TABLES + "xcen = 5\n")
+        self.assertEqual([place for place, _ in self.errors()], ["%s:10" % HEADER])
+
+    def test_an_error_in_a_file_included_at_different_places_is_reported_once(self):
+        # btn has ID 4 on page0 and ID 3 on second. The message gives its
+        # name, which is the same on both pages.
+        self.write("pages/page0.page.toml", self.base + "\n" + TAIL + "\n" + INCLUDE)
+        self.write(HEADER, HEADER_TABLES + "xcen = 5\n")
+        self.assertEqual(self.errors(), [("%s:10" % HEADER, "btn: xcen must be from 0 to 2")])
+
+    def test_an_error_in_a_shared_code_file_is_reported_once(self):
+        self.write("pages/lib/shared.nx", "function broken()\n  sys0 = 1\n")
+        for page in ("page0", "second"):
+            self.write("pages/%s.nx" % page, 'include "lib/shared.nx"\n')
+        self.assertEqual([place for place, _ in self.errors()], ["pages/lib/shared.nx:1"])
+
+    def test_a_read_of_an_attribute_the_screen_lacks(self):
+        self.use_screen("NX4832F035")
+        self.write("pages/page0.nx", "on page0.load:\n  sys0 = hdr.aph\n")
+        self.assertEqual(
+            [(finding.file, finding.line, finding.message) for finding in self.check().findings()
+             if finding.rule == "attribute-reads-0"],
+            [("pages/page0.nx", 2,
+              "`hdr.aph` reads as 0: the NX4832F035 does not have attribute `aph`")])
+
+    def test_an_event_of_a_shared_component_in_a_shared_code_file(self):
+        self.write("pages/lib/shared.nx", 'on hdr.up:\n  hdr.txt = "up"\n')
+        for page in ("page0", "second"):
+            self.write("pages/%s.nx" % page, 'include "lib/shared.nx"\n')
+        self.assertEqual(self.check().findings(), [])
+
+    def test_an_event_that_a_shared_components_type_lacks(self):
+        self.write(HEADER, HEADER_TABLES.replace(
+            'txt = "head"\n', 'txt = "head"\nevents = ["down", "up", "timer"]\n'))
+        self.write("pages/page0.nx", "on hdr.timer:\n  sys0 = 2\n")
+        self.assertEqual(self.findings("event-never-runs"), [("pages/page0.nx", 1)])
+
+    def test_the_placeholder_of_a_component_after_the_include(self):
+        self.write("app.toml", self.text("app.toml") + "\n[defines]\nLEFT = 12\n")
+        self.write("pages/page0.page.toml", self.text("pages/page0.page.toml").replace(
+            '"tail"\ntype = "text"\nx = 0', '"tail"\ntype = "text"\nx = "%LEFT%"'))
+        shown = {entry["name"]: entry["value"] for entry in properties(
+            self.index(), self.read(), "page0", "tail")["attributes"]}
+        self.assertEqual(shown["x"], "%LEFT%")
+        shown = {entry["name"]: entry["value"] for entry in properties(
+            self.index(), self.read(), "page0", "btn")["attributes"]}
+        self.assertEqual(shown["x"], 0)
+
+
+class NxlangSwitchTest(IncludeTestCase):
+    """The switch to nxlang of a folder whose code uses an included
+    component."""
+    language = "nextion"
+
+    def test_code_that_uses_an_included_component(self):
+        self.write("pages/page0.nx", "on page0.load:\n  sys0=hdr.x+hdr.y*2\n")
+        files = nxlang_switch_files(self.root)
+        self.assertIn("sys0=(hdr.x+hdr.y)*2", files["pages/page0.nx"])
 
 
 if __name__ == "__main__":

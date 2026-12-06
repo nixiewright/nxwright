@@ -17,11 +17,10 @@ from nxwright.source.device_keys import settings_from_keys
 from nxwright.source.keyboards import (CHINESE_INPUT, KEYBOARD_PAGES, UTF8_CHARACTERS,
                                        chinese_font_height, chinese_label_characters,
                                        font_widths, keyboard, keyboard_font, typeface_widths)
-from nxwright.source.page_source import page_nx_path, page_text, page_toml_path
+from nxwright.source.page_source import page_nx_path, page_toml_path, read_page_data
 from nxwright.source.source_folder import (FONT_SUFFIX, app_text_in, drawn_font_name,
                                            folder_defines, folder_reader,
-                                           noto_sans_lacks, parse_app, parsed_page_toml,
-                                           read_bytes, read_text)
+                                           noto_sans_lacks, parse_app, read_bytes, read_text)
 
 # The encoding of the Chinese keyboard's font and candidates.
 _GB2312 = "gb2312"
@@ -258,7 +257,7 @@ def keyboard_page(read, pages: list, kind: str):
     nxwright's; or None. `read(path)` returns a file of the folder."""
     defines = folder_defines(read)
     for name in pages:
-        table = parsed_page_toml(page_text(read, name), name, defines)
+        table = read_page_data(read, name, defines)
         if table.get("page", {}).get("system_page") == kind:
             return name
     return None

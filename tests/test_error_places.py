@@ -220,7 +220,7 @@ class FileContentTest(CommandTestCase):
     def test_a_table_of_a_page_file(self):
         self.add_component('name = "t0"\ntype = "text"\nx = 0\ny = 0\nw = 50\nh = 20\nfoo = 1\n')
         header = self.line_of("pages/page0.page.toml", 'name = "t0"') - 1
-        self.assert_both_print("%s:%d: object 2: unknown attribute foo" % (self.PAGE, header))
+        self.assert_both_print("%s:%d: t0: unknown attribute foo" % (self.PAGE, header))
 
     def test_a_component_past_the_screen(self):
         self.use_screen("NX4832T035")

@@ -75,7 +75,7 @@ class PropertiesTest(EditingTestCase):
         # The page preview reads the page's components as the build does.
         components = page_components(self.text("pages/page0.page.toml"), "page0",
                                      ResourceNames(["dot"], ["Sans20", "NotoSans24"]),
-                                     nxwright_defaults(), "iso-8859-1")
+                                     nxwright_defaults(), "iso-8859-1", included=())
         self.assertEqual(next(each for each in components if each.name == "title")
                          .values["aph"], 0x007f)
 

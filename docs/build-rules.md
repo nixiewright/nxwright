@@ -25,7 +25,7 @@ Most sections below are lists of what the build refuses. A quoted message in par
 ### Includes
 
 - An include table with any key other than `include` and `follow_page_lock`, or a `follow_page_lock` that is not `true` or `false` ([Shared components](source-folder.md#shared-components)).
-- An included file that is missing, is not a `.components.toml` file, lies outside the source folder, or holds anything other than `[[component]]` tables.
+- An included file that is missing, is not a `.components.toml` file, lies outside the source folder, or has anything other than `[[component]]` tables.
 - An included file that includes another file.
 
 ### Values the Nextion Editor refuses

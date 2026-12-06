@@ -228,7 +228,10 @@ def _uses_in_page_files(folder, index: FolderIndex, kind: str, ids: range, own: 
     pages = {page_toml_path(page): page for page in folder.app["pages"]}
     for path in list(pages) + index.component_files():
         text = "\n".join(index.lines(path) or [])
-        data = page_data(text, pages.get(path) or index.page_at(path), folder.app.get("defines"))
+        # A page file is read without the files it includes, so that each use
+        # is found in the file that has it.
+        data = page_data(text, pages.get(path) or index.page_at(path),
+                         folder.app.get("defines"), ())
         written = tomllib.loads(text)
         for table, as_written in zip(_tables(data), _tables(written)):
             object_type = TYPES_BY_NAME.get(table.get("type"))

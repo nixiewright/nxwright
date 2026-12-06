@@ -4,12 +4,13 @@
 The check runs every check the build makes while it reads the source folder:
 its settings, each page and its code, program.nx, and that each file of a
 picture, font, animation, video, or sound exists. Where the build stops at
-the folder's first error, the check reports the first error of each page. An error in app.toml,
-defaults.toml, or program.nx's declarations is reported alone, since every
-page depends on them. The warnings of lint.py come with the errors; those
-about the sounds' files, only when the check is given their bytes. The
-text-cut warnings from compiling a page's nxlang come with them too
-(nxlang.compile_page).
+the folder's first error, the check reports the first error of each page.
+When that error is in a file that several pages include, the check reports
+it once. An error in app.toml, defaults.toml, or program.nx's declarations
+is reported alone, since every page depends on them. The warnings of lint.py
+come with the errors, except that those about the sounds' files come only
+when the check is given their bytes. The text-cut warnings from compiling a
+page's nxlang come with them too (nxlang.compile_page).
 
 Each finding names its file and, when known, its line. An error in a table
 of a page's .page.toml file gets the line of the table's header.
@@ -80,10 +81,12 @@ class FolderCheck:
     program_ints: int = None
 
     def findings(self) -> list:
-        """Returns every Finding, the errors first."""
+        """Returns every Finding, the errors first. Each page that includes
+        a file with an error reports that error, so a Finding that several
+        pages report is returned once."""
         every = self.folder_findings + self.memory_findings + [
             finding for found in self.page_findings.values() for finding in found]
-        return sorted(every, key=lambda finding: finding.severity != ERROR)
+        return sorted(dict.fromkeys(every), key=lambda finding: finding.severity != ERROR)
 
     def errors(self) -> list:
         """Returns the Findings the build would stop at, leaving out the warnings."""

@@ -269,7 +269,7 @@ For what the build refuses in page files, such as names, lengths, and values, se
 
 ### Shared components
 
-Components that several pages share, such as a header bar, can live in one file. Put their tables in a `.components.toml` file, and include that file from each page file with a `[[component]]` table that holds `include`, and optionally `follow_page_lock`:
+Components that several pages share, such as a header bar, can live in one file. Put their tables in a `.components.toml` file, and include that file from each page file with an include table, which is a `[[component]]` table with an `include` key:
 
 ```
 [[component]]
@@ -293,13 +293,13 @@ h = 200
 ```
 
 - The included tables take the place of the include table, as if you had written them there. Their IDs, and the order the screen draws them in, follow from that place. So an include can go anywhere among the components, and a page file can have several.
-- The path is relative to the page file, ends in `.components.toml`, and stays inside the source folder.
-- An included file holds only `[[component]]` tables. It cannot include another file.
+- The path is relative to the page file, and must end in `.components.toml` and stay inside the source folder.
+- An included file can have only `[[component]]` tables, and cannot include another file.
 - An error in an included table gives the included file and its line.
-- The page preview and the Attributes section change an included component in its own file, so the change shows on every page that includes it. Deleting such a component is refused while other pages include its file too.
-- A locked page's lock also covers the components it includes, so they cannot be changed from another page either. To let them change, write `follow_page_lock = false` in that page's include table.
-- The page preview groups an included component with a group number that no page including its file uses.
-- Bringing a component forward or sending it backward moves an include table as one table. To move an included component, move its include table in the page file.
+- The page preview and the Attributes section change an included component in its own file, so the change shows on every page that includes it. Deleting such a component fails while other pages include its file too.
+- When a page is locked, the components it includes are locked too, so they cannot be changed from another page either. To allow changes from other pages, write `follow_page_lock = false` in the locked page's include table.
+- When you group included components in the page preview, the new group gets a number that is not used on any page that includes their file.
+- Bringing a component forward or sending it backward treats an include table as a single component, so one of the page's own components moves past all the included components at once. An included component cannot be moved on its own. To change its place in the order, move its include table in the page file.
 - Extracting writes every component in its page file ([extract](commands.md#extract)).
 
 ## Code files

@@ -189,10 +189,11 @@ def page(*components: str, series: str = "T", code: str = "", strict: bool = Fal
                     macros=macros, ints=ints, encoding=encoding, screen=screen,
                     rotation=rotation, page_values=page_values, keyboard=keyboard)
     toml, page_id = _page_file(base, name, components, attributes, after, text)
-    data = parsed_page_toml(toml, name, None)
+    data = parsed_page_toml(toml, name, None, ())
     files = {name: data}
     for other, made_from in (others or {}).items():
-        files[other] = parsed_page_toml(_page_file(base, other, *made_from)[0], other, None)
+        files[other] = parsed_page_toml(_page_file(base, other, *made_from)[0], other, None,
+                                        ())
     names = ResourceNames.of_app({**base.app, "pictures": list(pictures)})
     made = page_from_source(
         PageSource(toml, code), name, names, base.defaults, base.declared, page_id, [],

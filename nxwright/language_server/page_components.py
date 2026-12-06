@@ -114,10 +114,10 @@ their order. As deleting does, this changes IDs, so that an ID written as a
 number then names another.
 
 A component whose table is in a file the page file includes
-(page_includes.py) is changed in that file. Deleting it is refused when
-other pages include the file too. In the ID order, an include table moves
-as one table, past which the page's own components move; a component of the
-included file is refused a move of its own.
+(page_includes.py) is changed in that file. Deleting it fails when other
+pages include the file too. In the ID order, an include table moves as one
+table, and one of the page's own components moves past the whole include
+table. A component of the included file cannot be moved on its own.
 
 The edits count columns in Python's characters; the server gives them to
 the editor in its own units (server.py).
@@ -146,9 +146,8 @@ from nxwright.source.device_keys import screen_model, settings_from_keys
 from nxwright.source.folder_check import check_folder
 from nxwright.source.nx_files import event_heading, read_event_heading, with_code_added
 from nxwright.project.toml_lines import KEY_LINE
-from nxwright.source.page_source import (attribute_value, component_properties, page_data,
-                                         page_nx_path, page_text, page_toml_error,
-                                         page_toml_path)
+from nxwright.source.page_source import (attribute_value, component_properties,
+                                         page_nx_path, page_toml_path, read_page_data)
 from nxwright.source.source_folder import folder_defines, folder_lister, read_page_toml
 
 
@@ -777,14 +776,11 @@ def _pasted_name(table: dict, taken: set) -> str:
 
 
 def _page_tables(read, page: str) -> list:
-    """Returns the component tables of the page file of `page`, read through
-    `read(path)`, their placeholders filled in (page_data). Raises
-    NxwrightError for a file that does not read."""
-    try:
-        return page_data(page_text(read, page), page,
-                         folder_defines(read)).get("component", [])
-    except tomllib.TOMLDecodeError as error:
-        raise page_toml_error(error, page) from None
+    """Returns the component tables of `page`, with the tables of each file
+    its page file includes in the place of their include table, and with the
+    placeholders filled in (read_page_data). `read(path)` returns a file of
+    the folder. Raises NxwrightError for a file that cannot be read."""
+    return read_page_data(read, page, folder_defines(read)).get("component", [])
 
 
 def _key_of(line: str):

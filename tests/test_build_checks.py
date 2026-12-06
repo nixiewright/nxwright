@@ -192,7 +192,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
         self.add_text_component("t0", "x")
         with open(self.source / "pages" / "first.page.toml", "a", encoding="utf-8") as file:
             file.write("style = 4\n")
-        self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: style must be from 0 to 3")
+        self.assert_export_refused(r"pages/first\.page\.toml:9: t0: style must be from 0 to 3")
         edit_text(self.source / "pages" / "first.page.toml", "style = 4", "style = 3")
         export_dump(self.source, self.folder / "again")
 
@@ -204,7 +204,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
         with open(page_file, "a", encoding="utf-8") as file:
             file.write('\n[[component]]\nname = "s0"\ntype = "select"\nx = 0\ny = 0\n'
                        'w = 120\nh = 120\nstyle = 2\n')
-        self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: style must be from 0 to 1")
+        self.assert_export_refused(r"pages/first\.page\.toml:9: s0: style must be from 0 to 1")
         edit_text(page_file, "style = 2", "style = 1")
         export_dump(self.source, self.folder / "again")
 
@@ -236,7 +236,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
         with open(self.source / "pages" / "first.page.toml", "a", encoding="utf-8") as file:
             file.write('\n[[component]]\nname = "dial"\ntype = "gauge"\nx = 0\ny = 0\nw = 100\n'
                        'h = 100\nval = 361\n')
-        self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: val must be from 0 to 360")
+        self.assert_export_refused(r"pages/first\.page\.toml:9: dial: val must be from 0 to 360")
         edit_text(self.source / "pages" / "first.page.toml", "val = 361", "val = 360")
         export_dump(self.source, self.folder / "again")
 
@@ -256,7 +256,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
                 page_file.write_text(original + '\n[[component]]\nname = "c0"\ntype = "%s"\n'
                                      % kind + place + line % past, encoding="utf-8")
                 attribute = line.split(" ")[0]
-                self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: %s must be from 0 to %d"
+                self.assert_export_refused(r"pages/first\.page\.toml:9: c0: %s must be from 0 to %d"
                                            % (attribute, bound))
         page_file.write_text(original + "".join(
             '\n[[component]]\nname = "c%d"\ntype = "%s"\n' % (number, kind) + place + line % bound
@@ -269,7 +269,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
         with open(self.source / "pages" / "first.page.toml", "a", encoding="utf-8") as file:
             file.write('\n[[component]]\nname = "dial"\ntype = "gauge"\nx = 0\ny = 0\nw = 140\n'
                        'h = 140\nleft = 1025\n')
-        self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: left must be from 0 to 1024")
+        self.assert_export_refused(r"pages/first\.page\.toml:9: dial: left must be from 0 to 1024")
         edit_text(self.source / "pages" / "first.page.toml", "left = 1025", "left = 1024")
         export_dump(self.source, self.folder / "again")
 
@@ -289,7 +289,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
                     with open(page_file, "a", encoding="utf-8") as file:
                         file.write('\n[[component]]\nname = "c0"\ntype = "%s"\nx = 0\ny = 0\n'
                                    'w = %d\nh = %d\n%s = %d\n' % (kind, w, h, attribute, value))
-                    self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: %s must be from "
+                    self.assert_export_refused(r"pages/first\.page\.toml:9: c0: %s must be from "
                                                r"%d to %d" % (attribute, low, high))
                     edit_text(page_file, "%s = %d" % (attribute, value),
                               "%s = %d" % (attribute, high))
@@ -301,7 +301,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
         # probe found (memory_costs.toml); it stores 127.
         page_file = self.source / "pages" / "first.page.toml"
         edit_text(page_file, "vscope = 0", "vscope = 0\naph = 128")
-        self.assert_export_refused(r"pages/first\.page\.toml:1: object 0: aph must be from 0 to 127")
+        self.assert_export_refused(r"pages/first\.page\.toml:1: first: aph must be from 0 to 127")
         edit_text(page_file, "aph = 128", "aph = 127")
         export_dump(self.source, self.folder / "taken")
 
@@ -313,7 +313,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
         for refused, allowed in ((79, 80), (65535, 65534)):
             with self.subTest(tim=refused):
                 edit_text(self.source / "pages" / "first.page.toml", "tim = 79", "tim = %d" % refused)
-                self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: tim must be from 80 "
+                self.assert_export_refused(r"pages/first\.page\.toml:9: st0: tim must be from 80 "
                                            r"to 65534")
                 edit_text(self.source / "pages" / "first.page.toml", "tim = %d" % refused,
                           "tim = %d" % allowed)
@@ -328,7 +328,7 @@ class SourceFolderLimitTest(SourceFolderTestCase):
         self.add_text_component("t0", "x")
         with open(self.source / "pages" / "first.page.toml", "a", encoding="utf-8") as file:
             file.write("key = 2\n")
-        self.assert_export_refused(r"pages/first\.page\.toml:9: object 1: a keyboard is bound \(key 2\), "
+        self.assert_export_refused(r"pages/first\.page\.toml:9: t0: a keyboard is bound \(key 2\), "
                                    r"so vscope must be 1, global, as the Nextion Editor requires")
         edit_text(self.source / "pages" / "first.page.toml", "key = 2\n", "key = 2\nvscope = 1\n")
         export_dump(self.source, self.folder / "again")
@@ -3166,7 +3166,7 @@ class SeriesTest(FirstDownTestCase):
                 self.use_screen(model)
                 (self.add_unplaced if kind == "timer" else self.add)("c0", kind, **values)
                 try:
-                    self.refused_with(number, ": object 2: " + refusal)
+                    self.refused_with(number, ": c0: " + refusal)
                 finally:
                     page_file.write_bytes(page)
         # The ends of the ranges are built.
@@ -3227,7 +3227,7 @@ class SeriesTest(FirstDownTestCase):
                 self.use_screen(model)
                 self.add("c0", "text", **values)
                 try:
-                    self.refused_with(number, ": object 2: " + refusal)
+                    self.refused_with(number, ": c0: " + refusal)
                 finally:
                     page_file.write_bytes(page)
         # Values among the choices are built: a page's effect of 10, which a

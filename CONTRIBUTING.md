@@ -20,7 +20,7 @@ Bug reports, fixes, and documentation are welcome. For a larger change, open an 
 - The tests compare the project files nxwright writes byte for byte. If your change alters those files, that is a change of behaviour, so say so in the pull request.
 - For standard formats and protocols (images, fonts, QR codes, TOML, the Language Server Protocol), use a well-known, maintained library, and never write your own implementation. Get the maintainers' agreement before adding a new dependency.
 - If you add a folder of Python modules under `nxwright/`, also add it to the `packages` list in `pyproject.toml`. `tests/test_mcp_server.py` checks that list.
-- Comments and documentation follow [docs/STYLE.md](docs/STYLE.md).
+- Comments, documentation, and the messages nxwright prints follow [docs/STYLE.md](docs/STYLE.md).
 - Put support for the `.nx` language in the language server (`nxwright/language_server/`), where the Python tests cover it, rather than in the VS Code extension's TypeScript client in `editors/vscode`. The client has [its own build](#running-the-vs-code-extension-from-source) and [its own tests](#testing-the-vs-code-extension).
 - To change the nxlang examples in `README.md`, edit `nxwright/language/nxlang_samples.py`, then run `python -m tools.readme` to rewrite the README. `tests/test_readme.py` fails until you do. The same file also supplies the examples in the Switch to nxlang panel.
 - nxwright contains none of the files or text from Nextion's vendor. To keep it that way, read the rules in [INDEPENDENCE.md](INDEPENDENCE.md#for-contributors) before you try to work out how the Nextion Editor behaves.

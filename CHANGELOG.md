@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.2] - 2026-12-06
+
+- A page file can now include components from a `.components.toml` file, so that pages can share them.
+- Errors now give a component's name, not its ID, since a shared component's ID differs between pages.
+
 ### [0.6.1] - 2026-12-06
 
 - Consistent with a real screen, the simulator now sends the success code of a typed instruction that changes page, when `bkcmd` is 1 or 3.
@@ -304,6 +309,10 @@ nxwright now takes your app all the way to the screen, on Windows, Linux, and ma
 First public release.
 
 ## VS Code extension
+
+### [0.3.20] - 2026-12-06
+
+- The page preview and the Attributes section now change a shared component in its own file.
 
 ### [0.3.19] - 2026-11-11
 

@@ -44,7 +44,8 @@ def probe_components(page_file: Path, kind: str = None) -> list:
     or all of them when None, as the build reads them."""
     components = page_components(
         page_file.read_text(encoding="utf-8"), page_file.name, ResourceNames([], ["NotoSans20"]),
-        defaults_from_toml(DEFAULTS_FILE.read_text(encoding="utf-8"), "defaults"), "iso-8859-1")
+        defaults_from_toml(DEFAULTS_FILE.read_text(encoding="utf-8"), "defaults"), "iso-8859-1",
+        included=())
     return components[:1] + [component for component in components[1:]
                              if kind is None or component.type == kind]
 

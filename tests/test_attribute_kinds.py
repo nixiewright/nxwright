@@ -126,8 +126,7 @@ class PageFileTest(unittest.TestCase):
 
     def test_a_folder_and_a_record_keep_their_texts(self):
         text = (PAGE % NUMBERS).replace('dir = "sd1/"', "dir = 1")
-        # fb0 is object 5.
-        with self.assertRaisesRegex(NxwrightError, "object 5: dir must be a string"):
+        with self.assertRaisesRegex(NxwrightError, "fb0: dir must be a string"):
             page_from_source(PageSource(text, ""), "first", NAMES, nxwright_defaults())
 
     def test_extracting_writes_numbers(self):

@@ -74,7 +74,7 @@ nxwright extract thermostat.HMI app
 
 - The folder must not exist yet, or be empty. For any other folder, extract fails and changes nothing.
 - The app is named after the project file: `thermostat.HMI` gives `thermostat`.
-- Each page file holds all of its page's components. A project file does not record which components came from an included file ([Shared components](source-folder.md#shared-components)).
+- Each page file gets all of its page's components, because a project file does not record which components came from an included file ([Shared components](source-folder.md#shared-components)).
 - Close the project in the Nextion Editor before you extract it, because the Nextion Editor locks a project it has open.
 - Extract drops blank lines from the project's code, and warns about each event, macro, or `program.s` that had any. This does not change the app, because the Nextion Editor compiles blank lines to nothing.
 - If the project contains something a source folder cannot represent, such as a control character in code, extract stops with an error before writing anything.
@@ -257,7 +257,7 @@ nxwright check app
 app/pages/home.nx:12: error: unknown name `speed`
 ```
 
-- The build stops at the first error. The check reports the first error of each page.
+- The build stops at the first error, but the check reports the first error of each page. When that error is in a file that several pages include, the check reports it once.
 - If `app.toml`, `defaults.toml`, or the declarations of `program.nx` have an error, the check reports only that error, since every page depends on these files.
 - The check also finds:
   - a picture file, or a picture's source file, that nxwright cannot read, reported as `pictures/logo.png: not a picture nxwright reads: no kind of picture Pillow knows`. The check does not decode the pixels, so only the build finds a picture whose pixels are damaged;
