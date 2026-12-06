@@ -29,9 +29,9 @@ The Nextion Editor does not clear the bytes kept for a text in a page's memory. 
 
 ### An attribute reached through `b[]` is not checked
 
-The Nextion Editor does not check the name or the kind of an attribute reached through `b[]`, or whether code can change it. `b[1].foo=5` compiles although no component has a `foo` attribute, `b[2].val="a"` compiles although it puts text in a number, and `b[1].id=5` compiles although code cannot change an `id`.
+The Nextion Editor does not check the name or the kind of an attribute reached through `b[]`, whether code can change it, or whether the component exists. `b[1].foo=5` compiles although no component has a `foo` attribute, `b[2].val="a"` compiles although it puts text in a number, `b[1].id=5` compiles although code cannot change an `id`, and `b[1000].txt="a"` compiles on a page of four objects.
 
-**In nxlang:** When the index is a number, as in `b[1].hig=5`, the build fails if the component of that ID has no `hig` attribute. If the index is anything else, as in `b[sys0].foo=5`, the build cannot tell which component the line will reach, so it fails only if no component type has the attribute. The build also fails if the line puts text in a number, as in `b[2].val="a"`, or sets an attribute that code cannot change, as in `b[1].id=5`.
+**In nxlang:** When the index is a number, as in `b[1].hig=5`, the build fails if the component of that ID has no `hig` attribute. If the index is anything else, as in `b[sys0].foo=5`, the build cannot tell which component the line will reach, so it fails only if no component type has the attribute. The build also fails if the line puts text in a number, as in `b[2].val="a"`, sets an attribute that code cannot change, as in `b[1].id=5`, or gives an ID that does not exist on the page, as in `b[1000].txt="a"`.
 
 ### A number past 32 bits is cut without an error
 
@@ -53,9 +53,9 @@ The Nextion Editor accepts a plain number, such as `5`, as the argument in which
 
 ### Code can read `aph`, `drag`, `effect`, `first`, and `time` on the series that have none
 
-The Nextion Editor compiles code that reads a component's `aph`, `drag`, `effect`, `first`, or `time` for the Basic, Enhanced, and Discovery series, although those series have none of these attributes. A project can still set them, but on a Discovery screen each read gave 0, whatever value the project had set.
+The Nextion Editor compiles code that reads a component's `aph`, `drag`, `effect`, `first`, or `time` for the Basic, Enhanced, and Discovery series, although those series have none of these attributes. On a Discovery screen, each read after a component's name, as in `sys0=t0.aph`, gave 0, whatever value the project had set.
 
-**In nxlang:** Code that reads one of these attributes compiles too, and `nxwright check` warns that the read gives 0.
+**In nxlang:** Code that reads one of these attributes after a component's name, as in `sys0=t0.aph`, compiles too, and `nxwright check` warns that the read gives 0. The build fails on a read through `b[]`, as in `sys0=b[1].aph`, because the screen sends an error code for the read and does not store a value.
 
 ### The screen redraws components that do not overlap
 

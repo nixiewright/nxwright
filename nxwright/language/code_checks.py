@@ -40,7 +40,8 @@ from nxwright.project.editor_language import (EDITOR_COLOURS, EDITOR_COMMANDS,
                                               SERIES_LACKED_COMMANDS, SERIES_LACKED_VARIABLES,
                                               UNDECLARED_PROGRAM_VARIABLE)
 from nxwright.project.editor_limits import (ATTRIBUTES_CODE_CANNOT_CHANGE_ON_SERIES,
-                                            LONGEST_LINES, code_cannot_change_on_series,
+                                            ATTRIBUTES_READ_AS_0, LONGEST_LINES,
+                                            code_cannot_change_on_series,
                                             no_type_lets_code_change_on_series)
 from nxwright.project.object_types import TYPES_BY_NAME
 from nxwright.project.page_text import is_string_attribute
@@ -114,6 +115,18 @@ _NUMBERED_ATTRIBUTE = re.compile(r"(?<![\w.\]])(?:p%s\.)?b%s\.([A-Za-z_]\w*)"
 _ARRAY_ATTRIBUTE = re.compile(r"(?:p\[(%s)\]\.)?b\[(%s)\]\.([A-Za-z_]\w*)" % (_INDEX, _INDEX))
 # An index that is a plain number.
 _PLAIN_NUMBER = re.compile(r"0|[1-9][0-9]*")
+# A page reached by its number, as in `p[0].b[1].val` or `p[0].t0.val`.
+_NUMBERED_PAGE = re.compile(r"(?<![\w.\]])p%s\." % _NUMBER_INDEX)
+# A component reached by its ID, as in `b[1]`. The first group is the index
+# of `p[]`, which need not be a number, or None if `p[]` is not written.
+_NUMBERED_COMPONENT = re.compile(r"(?<![\w.\]])(?:p\[(%s)\]\.)?b%s" % (_INDEX, _NUMBER_INDEX))
+# The commands whose first argument _check_numbered_objects_exist checks
+# when it is a component's ID, as in `vis 3,0`. `click`, `move`, `cfgpio`,
+# and `setlayer` can be given an ID too (COMPONENT_PLACES), but what a
+# screen does with a missing ID was not measured for them.
+_COMMANDS_GIVEN_AN_ID = ("vis", "tsw", "ref")
+# The ID that means every component of the page.
+_EVERY_COMPONENT = 255
 # An operator that sets what is written before it, as in `b[1].id=5` or
 # `b[1].id++`.
 _SETS = re.compile(r"\+\+|--|<<=|>>=|[-+*/%&|^]?=(?!=)")
@@ -323,7 +336,11 @@ class ObjectNames:
     as a number, as in `b[1].val` or `p[0].b[1].val`. The checks find its
     component in `ids`, then check the attribute as if the code gave that
     component's name. Only nxlang code is checked with `ids`, because the
-    Nextion Editor compiles any name after `b[]`."""
+    Nextion Editor compiles any name after `b[]`. This page's list has
+    every object of the page, including those that nxlang adds after the
+    page's own components, so an ID past the end of the list does not exist
+    (_check_numbered_objects_exist). Another page's list may lack the
+    objects that nxlang adds to that page."""
     own: frozenset
     pages: dict
     page: str
@@ -345,12 +362,13 @@ def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: fr
     (_check_length). If `suggest_nxlang` is true and the line starts with a
     word that only nxlang has, the error says that the word is nxlang's. If
     `nxlang` is true, the line was compiled from nxlang, and check_line
-    also checks the argument in which a command stores its result
-    (_check_result_argument) and a write through `b[]`
-    (_check_array_write). A third check applies to nxlang alone, the check
-    of an attribute after a numbered index, as in `b[1].hig`. It does not
-    depend on `nxlang`, because check_line makes it whenever `objects` has
-    `ids`, and a caller gives `ids` only for nxlang code (ObjectNames)."""
+    also makes the checks that apply to nxlang alone. See check_nxlang_only
+    for the list. Two of them depend on `ids` of `objects`, which a caller
+    gives only for nxlang code (ObjectNames). The check of an attribute
+    after a numbered index, as in `b[1].hig`, depends on `ids` alone, so
+    check_line makes it whatever `nxlang` is. The check that a page number
+    and an ID exist requires both `ids` and `nxlang`
+    (_check_numbered_objects_exist)."""
     if _TAB_AFTER_INT.match(code):
         # The Nextion Editor read `int`, the tab, and the name as one name.
         raise NxwrightError("`int` must be followed by a space, not a tab", line=number,
@@ -419,6 +437,8 @@ def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: fr
         _check_absent_attributes(code, objects, number)
     _check_assignment_kinds(code, variables, number)
     if nxlang:
+        _check_numbered_objects_exist(code, objects, number)
+        _check_array_reads_on_series(code, screen, number)
         _check_result_argument(code, objects, screen, program_pages, number)
         _check_array_write(code, objects, screen, number)
 
@@ -1674,7 +1694,13 @@ def check_nxlang_only(code: str, objects: ObjectNames, screen: ScreenModel, numb
       - the argument in which a command stores its result cannot take the
         result, as in `strlen t0.txt,5` (_check_result_argument);
       - the line uses `b[]` to set an attribute that code cannot change,
-        as in `b[1].id=5` (_check_array_write).
+        as in `b[1].id=5` (_check_array_write);
+      - the line gives a page number that the project does not have, or an
+        ID that does not exist on its page, as in `b[200].val=5`
+        (_check_numbered_objects_exist);
+      - the line reaches, through `b[]`, an attribute that the series of
+        `screen` lacks, as in `sys0=b[1].aph` on the Basic series
+        (_check_array_reads_on_series).
     check_line runs these checks along with its others. The switch to
     nxlang calls this function directly, because it does not run
     check_line's other checks. `objects`, `screen`, and `program_pages` are
@@ -1684,8 +1710,75 @@ def check_nxlang_only(code: str, objects: ObjectNames, screen: ScreenModel, numb
         found = list(_numbered_attributes(code, objects))
         _check_type_names(code, objects, number, found)
         _check_absent_attributes(code, objects, number, found)
+    _check_numbered_objects_exist(code, objects, number)
+    _check_array_reads_on_series(code, screen, number)
     _check_result_argument(code, objects, screen, program_pages, number)
     _check_array_write(code, objects, screen, number)
+
+
+def _check_numbered_objects_exist(code: str, objects: ObjectNames, number: int):
+    """Raises NxwrightError if the line `code` gives a page number that the
+    project does not have, as in `p[7].b[1].val`, or an ID that does not
+    exist on the line's own page, as in `b[200].val=5` or `vis 200,0`. On a
+    real screen, such a line had no effect, and the screen sent the error
+    code 0x1A or 0x02. The Nextion Editor compiles the line, so only
+    nxlang's build makes this check. The check requires `objects.ids`.
+
+    An ID is checked only on the line's own page, because that page's list
+    in `ids` has every object, including those that nxlang adds
+    (ObjectNames). An ID on another page is left alone. So is 255 in a
+    command's component argument, as in `vis 255,0`, because 255 means
+    every component of the page."""
+    if objects is None or objects.ids is None or objects.page is None:
+        return
+    pages = list(objects.ids)
+    own = objects.ids.get(objects.page)
+
+    def refuse_unless_on_page(component_id: int):
+        if own is not None and component_id >= len(own):
+            raise NxwrightError("`%s`: page `%s` has no object with ID %d"
+                                % (code, objects.page, component_id), line=number)
+
+    for part in STRING.split(code)[::2]:
+        for page in _NUMBERED_PAGE.finditer(part):
+            if int(page[1]) >= len(pages):
+                raise NxwrightError("`%s`: the project has no page %s" % (code, page[1]),
+                                    line=number)
+        for component in _NUMBERED_COMPONENT.finditer(part):
+            page_index, component_id = component.groups()
+            own_page = page_index is None or (
+                _PLAIN_NUMBER.fullmatch(page_index) and int(page_index) < len(pages)
+                and pages[int(page_index)] == objects.page)
+            if own_page:
+                refuse_unless_on_page(int(component_id))
+    word = command_word(code)
+    arguments = command_arguments(code[len(word) + 1:]) if word in _COMMANDS_GIVEN_AN_ID else []
+    given = arguments[0].strip() if arguments else ""
+    if _PLAIN_NUMBER.fullmatch(given) and int(given) != _EVERY_COMPONENT:
+        refuse_unless_on_page(int(given))
+
+
+def _check_array_reads_on_series(code: str, screen: ScreenModel, number: int):
+    """Raises NxwrightError if the line `code` reaches, through `b[]`, an
+    attribute that no component has on the series of `screen`
+    (editor_limits.ATTRIBUTES_READ_AS_0), as in `sys0=b[1].aph` on the
+    Basic series. The Nextion Editor compiles the line, so only nxlang's
+    build makes this check. A real screen sent the error code 0x1A for the
+    read and did not store a value, and a condition on the attribute
+    counted as true, whatever it compared. That was measured on a Discovery
+    screen, for attributes `aph` and `drag` of a text. The check assumes
+    the same of `effect`, `first`, and `time`, and of the Basic and
+    Enhanced series. If the line gives the component's name, as in
+    `sys0=t0.aph`, the read gives 0 with no error code, so the line builds,
+    and `nxwright check` warns about it (lint.py)."""
+    attributes = ATTRIBUTES_READ_AS_0.get(screen.series) if screen is not None else None
+    if not attributes:
+        return
+    for part in STRING.split(code)[::2]:
+        for reached in _ARRAY_ATTRIBUTE.finditer(part):
+            if reached[3] in attributes:
+                raise NxwrightError("`%s`: attribute `%s` is not available on the %s"
+                                    % (code, reached[3], screen.name), line=number)
 
 
 def _check_array_write(code: str, objects: ObjectNames, screen: ScreenModel, number: int):

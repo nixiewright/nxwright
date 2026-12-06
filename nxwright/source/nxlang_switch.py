@@ -90,6 +90,11 @@ def _check_compiled(compiled, page_name: str, names: ResourceNames, editor: dict
                                 "language (%r instead of %r)" % (path, *key, *first))
     if objects is None:
         return
+    # This page's list of IDs also gets the objects that nxlang adds.
+    if objects.ids is not None and objects.ids.get(page_name) is not None:
+        objects = replace(objects, ids={
+            **objects.ids, page_name: list(objects.ids[page_name]) + [
+                variable.name for variable in compiled.generated]})
     for key, lines in compiled.events.items():
         for number, text in preprocess_with_places(lines, names):
             try:

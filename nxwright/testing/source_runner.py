@@ -392,8 +392,11 @@ def _compile_page(source_folder: Path, tables: FolderPageTables, read, page: str
         if checked:
             own = frozenset(page_objects[page]) | {variable.name
                                                    for variable in compiled.generated}
+            # This page's list also has the objects that nxlang adds.
+            ids = {**in_order, page: in_order[page] + [variable.name
+                                                      for variable in compiled.generated]}
             objects = ObjectNames(own, page_objects, page, tables.globals,
-                                  tables.absent_attributes, in_order)
+                                  tables.absent_attributes, ids)
         placed = {}
         for key, lines in compiled.events.items():
             try:

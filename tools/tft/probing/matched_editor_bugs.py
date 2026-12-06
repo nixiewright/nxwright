@@ -82,18 +82,22 @@ BUGS = [
     EditorBug(
         title="An attribute reached through `b[]` is not checked",
         what="The Nextion Editor does not check the name or the kind of an attribute reached "
-             "through `b[]`, or whether code can change it. `b[1].foo=5` compiles although no "
-             "component has a `foo` attribute, `b[2].val=\"a\"` compiles although it puts text "
-             "in a number, and `b[1].id=5` compiles although code cannot change an `id`.",
+             "through `b[]`, whether code can change it, or whether the component exists. "
+             "`b[1].foo=5` compiles although no component has a `foo` attribute, "
+             "`b[2].val=\"a\"` compiles although it puts text in a number, `b[1].id=5` compiles "
+             "although code cannot change an `id`, and `b[1000].txt=\"a\"` compiles on a page of "
+             "four objects.",
         in_nxlang="When the index is a number, as in `b[1].hig=5`, the build fails if the "
                   "component of that ID has no `hig` attribute. If the index is anything else, "
                   "as in `b[sys0].foo=5`, the build cannot tell which component the line will "
                   "reach, so it fails only if no component type has the attribute. The build "
                   "also fails if the line puts text in a number, as in "
-                  "`b[2].val=\"a\"`, or sets an attribute that code cannot change, as in "
-                  "`b[1].id=5`.",
+                  "`b[2].val=\"a\"`, sets an attribute that code cannot change, as in "
+                  "`b[1].id=5`, or gives an ID that does not exist on the page, as in "
+                  "`b[1000].txt=\"a\"`.",
         matched_in=(("nxwright/tft/statements.py", "indirect_covered"),),
-        probes=("indirect-assignments", "indirect-writes-to-attributes-code-cannot-change",
+        probes=("indirect-assignments", "indirect-indexes",
+                "indirect-writes-to-attributes-code-cannot-change",
                 "k-indirect-writes-to-attributes-code-cannot-change",
                 "f-indirect-writes-to-attributes-code-cannot-change")),
     EditorBug(
@@ -132,11 +136,13 @@ BUGS = [
               "have none",
         what="The Nextion Editor compiles code that reads a component's `aph`, `drag`, "
              "`effect`, `first`, or `time` for the Basic, Enhanced, and Discovery series, "
-             "although those series have none of these attributes. A project can still set "
-             "them, but on a Discovery screen each read gave 0, whatever value the project had "
-             "set.",
-        in_nxlang="Code that reads one of these attributes compiles too, and `nxwright check` "
-                  "warns that the read gives 0.",
+             "although those series have none of these attributes. On a Discovery screen, "
+             "each read after a component's name, as in `sys0=t0.aph`, gave 0, whatever value "
+             "the project had set.",
+        in_nxlang="Code that reads one of these attributes after a component's name, as in "
+                  "`sys0=t0.aph`, compiles too, and `nxwright check` warns that the read gives "
+                  "0. The build fails on a read through `b[]`, as in `sys0=b[1].aph`, because "
+                  "the screen sends an error code for the read and does not store a value.",
         matched_in=(("nxwright/tft/component_types/__init__.py", "code_entry"),),
         probes=("other-attributes-read", "k-other-attributes-read", "f-other-attributes-read",
                 "other-attributes-read-of-drag-and-effect",

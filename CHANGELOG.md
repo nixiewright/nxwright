@@ -13,6 +13,8 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 - `nxwright check` now warns about nxlang code that reads an attribute the screen does not have.
 - nxlang now reports an error for `b[1].id=5`, a write through `b[]` that the screen rejects.
 - The build now fails on a `for` whose first or last part sets an attribute that code cannot change.
+- nxlang now reports an error for an ID or a page number that does not exist, as in `b[200].val=5`.
+- nxlang now reports an error for `b[1].aph` when the screen's series has no `aph` attribute.
 
 ### [0.5.6] - 2026-11-23
 

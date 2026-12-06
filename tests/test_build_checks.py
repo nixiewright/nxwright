@@ -1923,16 +1923,14 @@ class TypeNameTest(_CodeOnFirstTestCase):
 
     def test_nxlang_compiles_a_name_that_the_indexed_component_has(self):
         # A name is also left alone when the build cannot tell which component
-        # the line reaches: the index is not a number, or no object of the
-        # page has that ID.
+        # the line reaches, because the index is not a number.
         switch_to_nxlang(self.source)
         n0, tm0, n9 = self.id_of("n0"), self.id_of("tm0"), self.id_of("n9", "second")
         second = read_app(self.source)["pages"].index("second")
         self.write_code("sys0 = b[%d].val" % n0, "sys0 = b[%d].endx" % n0,
                         "sys0 = b[%d].tim" % tm0,
                         "sys0 = b[0].id", "sys0 = p[%d].b[%d].val" % (second, n9),
-                        "t0.txt = b[n0.val].txt", "t0.txt = b[200].txt",
-                        "t0.txt = p[n0.val].b[%d].txt" % n0, "t0.txt = p[9].b[%d].txt" % n0,
+                        "t0.txt = b[n0.val].txt", "t0.txt = p[n0.val].b[%d].txt" % n0,
                         't0.txt = "b[%d].txt"' % n0)
         export_dump(self.source, self.folder / "built")
 
@@ -2139,13 +2137,12 @@ class WriteThroughArrayTest(_CodeOnFirstTestCase):
                                     "refused%d" % number)
 
     def test_nxlang_rejects_a_write_that_no_component_type_allows(self):
-        # If an index is not a number, or is not the ID of a component, the
-        # build cannot tell which component the line will reach. It still
-        # rejects a write to an id or an endx, because no type lets code
-        # change them.
+        # If an index is not a number, the build cannot tell which component
+        # the line will reach. It still rejects a write to an id or an endx,
+        # because no type lets code change them.
         switch_to_nxlang(self.source)
         lines = ["b[n0.val].id = 5", "b[n0.val + 1].endx = 5", "p[n0.val].b[1].id = 5",
-                 "b[200].id = 5", "strlen t0.txt,b[n0.val].id"]
+                 "strlen t0.txt,b[n0.val].id"]
         for number, line in enumerate(lines):
             with self.subTest(line=line):
                 attribute = "endx" if "endx" in line else "id"
@@ -2271,6 +2268,162 @@ class AssignmentInAForHeadTest(_CodeOnFirstTestCase):
                                                            r"cannot be changed in code$"):
                     export_dump(self.source, self.folder / ("refused%d" % number))
         self.write_code("for (b[%d].val = 0; b[%d].val < 3; b[%d].val++) {" % (n0, n0, n0), "}")
+        export_dump(self.source, self.folder / "built")
+
+
+class MissingObjectTest(_CodeOnFirstTestCase):
+    """A line that gives an ID that does not exist on the page, or a page
+    number that the project does not have. The Nextion Editor compiles such
+    a line, so the build does too in strict Nextion syntax. On a real
+    screen, the line had no effect, and the screen sent the error code 0x1A
+    or 0x02
+    (ResearchNotes/missing-ids-and-attributes-on-a-discovery-screen.md), so
+    in nxlang the build rejects it."""
+
+    def assert_refused(self, line: str, words: str, built: str):
+        self.write_code(line)
+        with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `.*`: %s$" % re.escape(words)):
+            export_dump(self.source, self.folder / built)
+
+    def objects_of_first(self) -> int:
+        """Returns how many objects the page file of `first` has, the page
+        itself among them."""
+        data = tomllib.loads((self.source / "pages" / "first.page.toml")
+                             .read_text(encoding="utf-8"))
+        return 1 + len(data["component"])
+
+    def test_nxlang_rejects_an_id_that_no_object_of_the_page_has(self):
+        switch_to_nxlang(self.source)
+        first = read_app(self.source)["pages"].index("first")
+        lines = ["b[200].val = 5", "sys0 = b[200].val", "if (b[200].val == 1) {\n  }",
+                 "p[%d].b[200].val = 5" % first, "vis 200,0", "tsw 200,1", "ref 200",
+                 "sys0 = b[%d].val" % self.objects_of_first()]
+        for number, line in enumerate(lines):
+            with self.subTest(line=line):
+                missing = self.objects_of_first() if line.startswith("sys0 = b[%d]"
+                                                                     % self.objects_of_first()) else 200
+                self.assert_refused(line, "page `first` has no object with ID %d" % missing,
+                                    "refused%d" % number)
+
+    def test_nxlang_rejects_a_page_number_that_the_project_does_not_have(self):
+        switch_to_nxlang(self.source)
+        pages = len(read_app(self.source)["pages"])
+        for number, line in enumerate(("p[%d].b[1].val = 5" % pages,
+                                       "sys0 = p[%d].b[n0.val].val" % pages,
+                                       "sys0 = p[99].b[1].val")):
+            with self.subTest(line=line):
+                missing = 99 if "99" in line else pages
+                self.assert_refused(line, "the project has no page %d" % missing,
+                                    "refused%d" % number)
+
+    def test_nxlang_compiles_the_ids_and_the_pages_that_exist(self):
+        # 255 means every component of the page. An index that is not a
+        # number is left alone. So is an ID on another page, because the
+        # build of this page does not know how many objects nxlang adds to
+        # the other one.
+        switch_to_nxlang(self.source)
+        pages = read_app(self.source)["pages"]
+        last = self.objects_of_first() - 1
+        self.write_code("sys0 = b[%d].id" % last, "sys0 = b[0].id",
+                        "sys0 = p[%d].b[%d].id" % (len(pages) - 1, 0), "vis 255,0", "tsw 255,1",
+                        "vis %d,0" % last, "sys0 = b[n0.val].id", "sys0 = p[n0.val].b[1].id",
+                        "sys0 = p[%d].b[200].id" % pages.index("second"),
+                        't0.txt = "b[200].val"')
+        export_dump(self.source, self.folder / "built")
+
+    def test_nxlang_counts_the_objects_that_it_adds_to_the_page(self):
+        # A text local is a hidden variable, which nxlang adds after the
+        # page's own components. Its ID is the first one past them.
+        switch_to_nxlang(self.source)
+        added = self.objects_of_first()
+        self.write_code("var copy = t0.txt", "t0.txt = copy", "sys0 = b[%d].id" % added)
+        export_dump(self.source, self.folder / "built")
+        self.assert_refused("sys0 = b[%d].id" % added,
+                            "page `first` has no object with ID %d" % added, "refused")
+
+    def test_strict_syntax_compiles_them(self):
+        self.write_code("b[200].val=5", "sys0=p[99].b[1].val", "vis 200,0")
+        export_dump(self.source, self.folder / "built")
+
+    def test_a_switch_to_nxlang_fails_on_them(self):
+        for number, (line, words) in enumerate((
+                ("b[200].val=5", "page `first` has no object with ID 200"),
+                ("sys0=p[99].b[1].val", "the project has no page 99"))):
+            with self.subTest(line=line):
+                self.write_code(line)
+                export_dump(self.source, self.folder / ("strict%d" % number))
+                before = {path: path.read_bytes() for path in self.source.rglob("*")
+                          if path.is_file()}
+                with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `%s`: %s$"
+                                            % (re.escape(line), re.escape(words))):
+                    switch_to_nxlang(self.source)
+                self.assertEqual({path: path.read_bytes() for path in self.source.rglob("*")
+                                  if path.is_file()}, before)
+
+    def test_the_runner_rejects_them_too(self):
+        switch_to_nxlang(self.source)
+        self.write_code("b[200].val = 5")
+        with self.assertRaisesRegex(NxwrightError, r":2: `.*`: page `first` has no object with "
+                                                   r"ID 200$"):
+            SourceFolderRunner(self.source).run("first", [("first", "down")])
+
+
+class ArrayReadOnSeriesTest(_CodeOnFirstTestCase):
+    """A line that reaches `aph`, `drag`, `effect`, `first`, or `time`
+    through `b[]`, on a series where no component has these attributes. The
+    Nextion Editor compiles the line, so the build does too in strict
+    Nextion syntax. A real screen sent the error code 0x1A for the read,
+    and a condition on the attribute counted as true
+    (ResearchNotes/missing-ids-and-attributes-on-a-discovery-screen.md), so
+    in nxlang the build rejects the line."""
+
+    def setUp(self):
+        super().setUp()
+        self.use_a_basic_screen()
+
+    def test_nxlang_rejects_the_read(self):
+        switch_to_nxlang(self.source)
+        t0 = self.id_of("t0")
+        lines = [("sys0 = b[%d].aph" % t0, "aph"), ("sys0 = b[n0.val].drag", "drag"),
+                 ("if (b[%d].effect == 1) {\n  }" % t0, "effect"),
+                 ("sys0 = p[0].b[%d].aph + 1" % t0, "aph"), ("sys0 = b[sys0].time", "time"),
+                 ("sys0 = b[sys0].first", "first")]
+        for number, (line, attribute) in enumerate(lines):
+            with self.subTest(line=line):
+                self.write_code(line)
+                with self.assertRaisesRegex(
+                        NxwrightError, r"first\.nx:2: `.*`: attribute `%s` is not available on "
+                                       r"the NX4832T035$" % attribute):
+                    export_dump(self.source, self.folder / ("refused%d" % number))
+
+    def test_nxlang_compiles_what_the_screen_runs(self):
+        # After a component's name, the read gives 0, and `nxwright check`
+        # warns about it. An attribute that the series has builds too.
+        switch_to_nxlang(self.source)
+        self.write_code("sys0 = t0.aph", "sys0 = b[%d].bco" % self.id_of("t0"),
+                        't0.txt = "b[1].aph"')
+        export_dump(self.source, self.folder / "built")
+
+    def test_strict_syntax_compiles_the_read(self):
+        self.write_code("sys0=b[1].aph", "sys0=b[n0.val].drag")
+        export_dump(self.source, self.folder / "built")
+
+    def test_a_switch_to_nxlang_fails_on_the_read(self):
+        self.write_code("sys0=b[1].aph")
+        export_dump(self.source, self.folder / "strict")
+        with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `sys0=b\[1\]\.aph`: attribute "
+                                                   r"`aph` is not available on the NX4832T035$"):
+            switch_to_nxlang(self.source)
+        self.assertIn("nextion", read_app(self.source)["language"])
+
+
+class ArrayReadOnAnIntelligentScreenTest(_CodeOnFirstTestCase):
+    """A read of `aph` or `drag` through `b[]` on a series that has these
+    attributes."""
+
+    def test_nxlang_compiles_the_read(self):
+        switch_to_nxlang(self.source)
+        self.write_code("sys0 = b[%d].aph" % self.id_of("t0"), "sys0 = b[n0.val].drag")
         export_dump(self.source, self.folder / "built")
 
 

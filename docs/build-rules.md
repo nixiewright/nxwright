@@ -143,14 +143,15 @@ The build stops at the first line that uses something that does not exist:
   - Without the page's name, the line is refused. The Nextion Editor's message depends on the line: "Invalid Variables" for `sys0=n0.val`, "Invalid Page ID" for `page n0.val`, and "Invalid Component ID" for `vis n0.val,0`.
   - If `n0` is of local scope, `sys0=page0.n0.val` is refused too ("Invalid Variables").
 
-The build does not check that a component given by its ID exists, whether the ID is the index of `b[]`, as in `b[200].txt`, or a number in a component's place, as in `tsw 255,0`.
+In strict Nextion syntax, the build does not check that a component given by its ID exists, whether the ID is the index of `b[]`, as in `b[200].txt`, or a number in a component's place, as in `vis 200,0`. Any name after `b[]` builds too, as in `b[1].foo=5`. The Nextion Editor compiles all of these lines ([NEXTION_BUGS.md](../NEXTION_BUGS.md)). When the screen runs a line whose component or attribute does not exist, it sends an error code: 0x1A (invalid variable) for `b[]`, and 0x02 (invalid component ID) for `vis 200,0`.
 
-In strict Nextion syntax, any name after `b[]` builds, because the Nextion Editor compiles it ([NEXTION_BUGS.md](../NEXTION_BUGS.md)). If the component does not have an attribute of that name, the screen sends the error code 0x1A (invalid variable) when it runs the line.
+In nxlang, the build checks these lines where it can, so that the mistake shows before the code runs on a screen:
 
-In nxlang, the build checks the attribute where it can, so that the mistake shows before the code runs on a screen:
-
+- A page number must be the number of one of the project's pages. In a project of two pages, `p[7].b[1].val=5` fails.
+- On the page that the code belongs to, an ID written as a number must be the ID of one of the page's objects, in the index of `b[]` and as the component of `vis`, `tsw`, and `ref`. On a page of five objects, `b[200].val=5` and `vis 200,0` fail. `vis 255,0` builds, because 255 means every component of the page. An ID on another page is not checked.
 - If the index is a number, as in `b[3].txt` or `p[0].b[3].txt`, the build finds the component with that ID in the page file, and checks the attribute as if the line gave that component's name ([Attributes a component lacks](#attributes-a-component-lacks)). `b[3]` without `p[]` is a component of the page that the code belongs to, because an event runs only while its page is showing.
-- If the index is anything else, as in `b[sys0].txt`, the build cannot tell which component the line will reach, so it fails only if no component type has the attribute, as in `b[sys0].foo=5`. The same goes for a number that is not the ID of any object of the page, as in `b[200].foo=5`.
+- If the index is anything else, as in `b[sys0].txt`, the build cannot tell which component the line will reach, so it fails only if no component type has the attribute, as in `b[sys0].foo=5`.
+- On the Basic, Enhanced, and Discovery series, no component has an `aph`, `drag`, `effect`, `first`, or `time` attribute, so a line that reaches one of them through `b[]` fails, as in `sys0=b[1].aph`. A line that gives the component's name, as in `sys0=t0.aph`, builds, and the read gives 0 ([screen-code.md](screen-code.md#attributes-the-screen-does-not-support)).
 
 ### `'&name&'`, an attribute of the event's own object
 

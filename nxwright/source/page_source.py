@@ -841,9 +841,13 @@ def _compile_nxlang_events(text: str, page_name: str, names: ResourceNames, comp
     objects = None
     if page_objects is not None:
         own = frozenset(component_names) | {variable.name for variable in compiled.generated}
-        # For this page, the names are `component_names`, which come from the
-        # page file being built. `page_ids` was read from the folder earlier.
-        ids = None if page_ids is None else {**page_ids, page_name: component_names}
+        # `page_ids` was read from the folder's page files, so its list for
+        # this page lacks the objects that nxlang adds. This page's list is
+        # built here from `component_names`, the names in the page file being
+        # built, followed by the names of those objects.
+        ids = None if page_ids is None else {
+            **page_ids, page_name: component_names + [variable.name
+                                                      for variable in compiled.generated]}
         objects = ObjectNames(own, page_objects, page_name, page_globals, absent_attributes,
                               ids)
     for key, lines in preprocess_compiled(compiled, page_name, names, objects=objects,
