@@ -1016,12 +1016,14 @@ def preprocess_compiled(compiled, page_name: str, names: ResourceNames,
                         screen: ScreenModel = None, codec: TextCodec = None) -> dict:
     """Returns {key: Editor code} of a compiled page's events. With
     `objects`, references are checked, with `screen`,
-    what its series lacks, and with `codec`, the lines' lengths. Errors
+    what its series lacks, and with `codec`, the lines' lengths. The lines
+    also get the checks that apply to nxlang alone. Errors
     name the .nx file holding the code at fault."""
     out = {}
     for key, lines in compiled.events.items():
         try:
-            out[key] = preprocess(lines, names, objects, screen=screen, codec=codec)
+            out[key] = preprocess(lines, names, objects, screen=screen, codec=codec,
+                                  nxlang=True)
         except NxwrightError as error:
             # in_file keeps the type, which tells an unknown name apart from other problems.
             raise error.in_file(file_at_fault(compiled, key, page_name, names, objects,
@@ -1040,7 +1042,8 @@ def file_at_fault(compiled, key, page_name: str, names: ResourceNames,
     for name, function in compiled.functions.items():
         if function.hotspot == key[0]:
             try:
-                preprocess(compiled.bodies[name], names, objects, screen=screen, codec=codec)
+                preprocess(compiled.bodies[name], names, objects, screen=screen, codec=codec,
+                           nxlang=True)
             except NxwrightError:
                 return function.file
     return page_nx_path(page_name)

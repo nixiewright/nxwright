@@ -49,9 +49,9 @@ import tomllib
 import tomli_w
 
 from nxwright import MissingFileError, NxwrightError
-from nxwright.language.code_checks import ObjectNames
-from nxwright.language.code_lines import program_int_variables
-from nxwright.language.code_preprocessor import preprocess
+from nxwright.language.code_checks import ObjectNames, check_nxlang_only
+from nxwright.language.code_lines import program_int_variables, split_line
+from nxwright.language.code_preprocessor import preprocess, preprocess_with_places
 from nxwright.project.editor_language import EDITOR_PROGRAM_DECLARATION, NAMES_THE_EDITOR_REFUSES
 from nxwright.project.editor_limits import (MOST_PAGES, NAME_LIMIT, check_component_places,
                                             check_room_for_a_page, lacked_attributes,
@@ -843,7 +843,7 @@ def switch_to_nxlang(source_folder: Path):
     Raises NxwrightError, before writing anything, when the folder already
     uses nxlang, when its code would not build to the same project, or when a
     line that builds in strict Nextion syntax would not build in nxlang
-    (code_checks.check_numbered_attributes).
+    (code_checks.check_nxlang_only).
     """
     source_folder = Path(source_folder)
     for relative, text in nxlang_switch_files(source_folder).items():
@@ -870,9 +870,9 @@ def nxlang_switch_files(source_folder: Path) -> dict:
     object_types = {page_name: types for page_name, (_, types) in components.items()}
     encoding = app.get("encoding", DEFAULT_ENCODING)
     codec = TextCodec(encoding)
-    # The build checks the attribute after a numbered index, such as `b[1]`,
-    # only in nxlang. So a line that builds now may not build once switched.
-    # `folder` gives the switch what that check requires.
+    # Some of the build's checks apply to nxlang alone, such as the check of
+    # the attribute after `b[1]`, so a line that builds now may not build once
+    # switched. `folder` gives the switch what those checks require.
     folder = read_folder_source(folder_reader(source_folder))
     for page_name in app["pages"]:
         events = read_text(source_folder / page_nx_path(page_name))
@@ -880,7 +880,8 @@ def nxlang_switch_files(source_folder: Path) -> dict:
                               page_name, folder.page_globals, folder.absent_attributes,
                               folder.page_ids)
         switched = switch_events_to_nxlang(events, page_name, names, components[page_name][0],
-                                           declared, object_types, codec, objects)
+                                           declared, object_types, codec, objects,
+                                           folder.screen)
         if switched != events:
             files[page_nx_path(page_name)] = switched
     expected = "\r\n".join(editor_equivalent(codec.decode(
@@ -890,6 +891,15 @@ def nxlang_switch_files(source_folder: Path) -> dict:
     if (_program_from_source(switched, names, declared, encoding)
             != codec.encode(expected, "program.s")):
         raise NxwrightError("program.nx would not build to the same code in nxlang")
+    # program.nx also gets the checks that apply to nxlang alone. They run
+    # here because they use the pages' objects, which the comparison above
+    # does not have.
+    for number, text in preprocess_with_places(compile_program(lines, declared), names):
+        try:
+            check_nxlang_only(split_line(text, number)[1], None, folder.screen, number,
+                              folder.page_objects)
+        except NxwrightError as error:
+            raise error.in_file("program.nx") from None
     if switched != program:
         files["program.nx"] = switched
     files["app.toml"] = app_text_in(source_folder, dict(app, language=NXLANG))
@@ -1765,7 +1775,8 @@ def _program_from_source(text: str, names: ResourceNames, program: ProgramNames 
                                     pages=None if pages is None else frozenset(pages))
         lines = preprocess(lines, names, variables=variables, macros=macros, screen=screen,
                            program_pages=pages, codec=TextCodec(encoding),
-                           program_globals=page_globals, suggest_nxlang=program is None)
+                           program_globals=page_globals, suggest_nxlang=program is None,
+                           nxlang=program is not None)
     except NxwrightError as error:
         if error.file is not None:
             raise   # a refusal at a line of macros.nx, which program.nx calls

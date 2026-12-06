@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 from nxwright import NxwrightError
-from nxwright.language.code_checks import ObjectNames, check_numbered_attributes
+from nxwright.language.code_checks import ObjectNames, check_nxlang_only
 from nxwright.language.code_lines import split_line
 from nxwright.language.code_preprocessor import (Owner, preprocess_with_places,
                                                  with_own_attributes)
@@ -10,6 +10,7 @@ from nxwright.language.editor_code import editor_equivalent, keep_editor_meaning
 from nxwright.language.nxlang import ProgramNames
 from nxwright.language.resource_names import ResourceNames
 from nxwright.project.device_settings import TextCodec
+from nxwright.project.screen_models import ScreenModel
 from nxwright.source.nx_files import event_blocks, with_end
 from nxwright.source.page_source import (compile_nxlang_page, editor_code_of_block, page_nx_path,
                                          preprocess_compiled)
@@ -18,19 +19,20 @@ from nxwright.source.page_source import (compile_nxlang_page, editor_code_of_blo
 def switch_events_to_nxlang(events: str, page_name: str, names: ResourceNames,
                             component_names: list, program: ProgramNames,
                             object_types: dict = None, codec: TextCodec = None,
-                            objects: ObjectNames = None) -> str:
-    """Returns a page's .nx text for nxlang: each line
-    nxlang would read differently rewritten by keep_editor_meaning.
-    `object_types` gives the types of the pages' objects nxlang compiles
-    with, {page: {name: type}}, and `codec` the project's encoding
-    (nxlang.compile_page).
+                            objects: ObjectNames = None, screen: ScreenModel = None) -> str:
+    """Returns a page's .nx text switched to nxlang. keep_editor_meaning
+    rewrites each line that nxlang would read differently.
+    `object_types` gives the type of each page's objects,
+    {page: {name: type}}, and `codec` the project's encoding. nxlang
+    compiles the page with both (nxlang.compile_page).
 
-    Raises NxwrightError when the result would not build to the same code.
-    `objects` gives the names the page's code may refer to. When it is
-    given, the function also raises the build's error for a line that
-    builds in strict Nextion syntax but not in nxlang. Such a line gives an
-    attribute after a numbered index, as in `b[1].hig=5`, and the component
-    of that ID lacks the attribute (code_checks.check_numbered_attributes).
+    Raises NxwrightError when the switched text would not build to the same
+    code as `events`. When `objects` is given, the function also raises the
+    build's error for a line that builds in strict Nextion syntax but not
+    in nxlang, such as `b[1].hig=5` when the component of ID 1 has no `hig`
+    attribute (code_checks.check_nxlang_only). `objects` gives the names
+    that the page's code may refer to, and `screen` is the folder's screen
+    model, which those checks require.
     """
     page_path = page_nx_path(page_name)
     end = []
@@ -49,7 +51,7 @@ def switch_events_to_nxlang(events: str, page_name: str, names: ResourceNames,
     # events is left out.
     compiled = compile_nxlang_page(text, page_name, component_names, program,
                                    object_types=object_types, codec=codec, page_events=None)
-    _check_compiled(compiled, page_name, names, editor, objects)
+    _check_compiled(compiled, page_name, names, editor, objects, screen)
     return text
 
 
@@ -68,13 +70,13 @@ def _as_built(code: list, owner: Owner) -> list:
 
 
 def _check_compiled(compiled, page_name: str, names: ResourceNames, editor: dict,
-                    objects: ObjectNames = None):
+                    objects: ObjectNames = None, screen: ScreenModel = None):
     """Raises NxwrightError if an event that `editor` lists did not compile
     to the code in strict Nextion syntax that `editor` gives for it. The
     error shows the first line that differs. With `objects`, also raises the
-    build's error for a line that gives an attribute after a numbered index,
-    when the component of that ID lacks the attribute
-    (code_checks.check_numbered_attributes)."""
+    build's error for a line that builds in strict Nextion syntax but not
+    in nxlang (code_checks.check_nxlang_only). Those checks require
+    `screen`, the folder's screen model."""
     got_all = preprocess_compiled(compiled, page_name, names)
     for key, want in editor.items():
         got = got_all[key]
@@ -91,6 +93,6 @@ def _check_compiled(compiled, page_name: str, names: ResourceNames, editor: dict
     for key, lines in compiled.events.items():
         for number, text in preprocess_with_places(lines, names):
             try:
-                check_numbered_attributes(split_line(text, number)[1], objects, number)
+                check_nxlang_only(split_line(text, number)[1], objects, screen, number)
             except NxwrightError as error:
                 raise error.in_file(compiled.sources.get(key, page_nx_path(page_name))) from None

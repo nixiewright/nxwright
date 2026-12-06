@@ -152,6 +152,11 @@ ONE_OPERAND_PLACES = {
            + _UNDOCUMENTED_ONE_OPERAND_PLACES.get(word, ()))
     for word in (READ_ONE_OPERAND_PLACES.keys() | _WRITTEN_ONE_OPERAND_PLACES.keys()
                  | _UNDOCUMENTED_ONE_OPERAND_PLACES.keys())}
+# The place of the argument in which each of these commands stores its
+# result, counted from 0. The places come from the vendor's instruction
+# set. In nxlang, the build checks that argument (_check_result_argument).
+RESULT_PLACES = {"cov": 1, "covx": 1, "strlen": 1, "btlen": 1, "substr": 1, "spstr": 1,
+                 "repo": 0, "ucopy": 0, "findfile": 1, "finddir": 1}
 # sets takes any number of arguments, and the Nextion Editor refused an
 # expression in each.
 ONE_OPERAND_EVERYWHERE = ("sets",)
@@ -318,7 +323,8 @@ class ObjectNames:
 
 def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: frozenset,
                 screen: ScreenModel, number: int, program_pages: dict = None, codec=None,
-                program_globals: dict = None, suggest_nxlang: bool = False):
+                program_globals: dict = None, suggest_nxlang: bool = False,
+                nxlang: bool = False):
     """Raises NxwrightError for a line's code part, its resources' names
     resolved, that the Editor refuses as it compiles, as
     code_preprocessor.preprocess says. `program_pages`, for a line of
@@ -326,7 +332,11 @@ def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: fr
     `program_globals` each page's components of global scope. `codec`, the
     project's TextCodec, counts the line's bytes for `screen`'s series
     (_check_length). If `suggest_nxlang` is true and the line starts with a
-    word that only nxlang has, the error says that the word is nxlang's."""
+    word that only nxlang has, the error says that the word is nxlang's. If
+    `nxlang` is true, the line was compiled from nxlang, and the argument
+    in which a command stores its result is checked too
+    (_check_result_argument). The other check that applies to nxlang alone
+    needs no flag, because it is made when `objects` has `ids`."""
     if _TAB_AFTER_INT.match(code):
         # The Nextion Editor read `int`, the tab, and the name as one name.
         raise NxwrightError("`int` must be followed by a space, not a tab", line=number,
@@ -394,6 +404,8 @@ def check_line(code: str, objects: ObjectNames, variables: frozenset, macros: fr
         _check_type_names(code, objects, number)
         _check_absent_attributes(code, objects, number)
     _check_assignment_kinds(code, variables, number)
+    if nxlang:
+        _check_result_argument(code, objects, screen, program_pages, number)
 
 
 def _check_length(code: str, codec, longest: int, number: int):
@@ -1634,18 +1646,81 @@ def _check_assignment_kinds(code: str, variables, number: int):
             left = None
 
 
-def check_numbered_attributes(code: str, objects: ObjectNames, number: int):
-    """Raises NxwrightError if `code` gives an attribute after a numbered
-    index and the component of that ID lacks the attribute, as in `b[1].hig`
-    when that component is a text (ObjectNames.ids). `code` is a line's code
-    part in strict Nextion syntax, the form that nxlang compiles to.
-    check_line runs this check along with its others. The switch to nxlang
-    calls it directly, because it is the only check of check_line that
-    applies to nxlang alone."""
+def check_nxlang_only(code: str, objects: ObjectNames, screen: ScreenModel, number: int,
+                      program_pages: dict = None):
+    """Runs the build's checks that apply to nxlang alone. The build does
+    not make them on a project written in strict Nextion syntax, because
+    the Nextion Editor compiles the lines they reject. `code` is the code
+    part of a line after nxlang compiled it into strict Nextion syntax.
+    Raises NxwrightError if:
+      - `code` gives an attribute after a numbered index and the component
+        of that ID lacks the attribute, as in `b[1].hig` when that component
+        is a text (ObjectNames.ids);
+      - the argument in which a command stores its result cannot take the
+        result, as in `strlen t0.txt,5` (_check_result_argument).
+    check_line runs these checks along with its others. The switch to
+    nxlang calls this function directly, because it does not run
+    check_line's other checks. `objects`, `screen`, and `program_pages` are
+    the ones check_line takes. In program.nx, `objects` is None."""
     code = compact(code)
-    found = list(_numbered_attributes(code, objects))
-    _check_type_names(code, objects, number, found)
-    _check_absent_attributes(code, objects, number, found)
+    if objects is not None:
+        found = list(_numbered_attributes(code, objects))
+        _check_type_names(code, objects, number, found)
+        _check_absent_attributes(code, objects, number, found)
+    _check_result_argument(code, objects, screen, program_pages, number)
+
+
+def _check_result_argument(code: str, objects: ObjectNames, screen: ScreenModel,
+                           program_pages: dict, number: int):
+    """Raises NxwrightError if the argument in which a command stores its
+    result (RESULT_PLACES) cannot take the result:
+      - a number or a quoted text, as in `strlen t0.txt,5`. The command
+        then has nowhere to store its result.
+      - an attribute that code cannot change, as in `strlen t0.txt,t0.id`.
+        The error is the one for an assignment to that attribute
+        (_refuse_fixed_attribute, _refuse_attribute_fixed_on_series).
+    The Nextion Editor compiles each of these lines, so only nxlang's build
+    makes this check. An attribute is left alone if the type of its
+    component is unknown."""
+    word = command_word(code)
+    place = RESULT_PLACES.get(word)
+    if place is None:
+        return
+    arguments = command_arguments(code[len(word) + 1:])
+    if place >= len(arguments):
+        return
+    argument = arguments[place].strip()
+    quoted = STRING.fullmatch(argument) is not None
+    if quoted or _NUMBER_WRITTEN.fullmatch(argument):
+        raise NxwrightError("`%s`: `%s` stores its result in argument %d, which must be a "
+                            "variable or an attribute, not %s"
+                            % (code, word, place + 1, "text" if quoted else "a number"),
+                            line=number)
+    found = _attribute_in_argument(argument, objects, program_pages)
+    if found is None:
+        return
+    _refuse_fixed_attribute(code, *found, number)
+    if screen is not None:
+        _refuse_attribute_fixed_on_series(code, *found, screen, number)
+
+
+def _attribute_in_argument(argument: str, objects: ObjectNames, program_pages: dict):
+    """Returns (type name, attribute) if `argument` is an attribute of a
+    component whose type is known, as in `t0.id` or `second.t1.id`. Returns
+    None for any other argument, and for an attribute reached through
+    `b[]`, as in `b[1].id`. The build does not check whether code can
+    change `b[1].id`, in a result argument or in an assignment
+    (_assigned_attribute). In program.nx, `objects` is None and
+    `program_pages` gives each page's objects, so only an attribute written
+    with its page's name, as in `second.t1.id`, is found."""
+    named = _DOTTED.fullmatch(argument)
+    if named is None:
+        return None
+    if objects is not None:
+        return _type_and_attribute(*named.groups(), objects)
+    page, name, attribute = named.groups()
+    type_name = ((program_pages or {}).get(page) or {}).get(name)
+    return None if attribute is None or type_name is None else (type_name, attribute)
 
 
 def _check_absent_attributes(code: str, objects: ObjectNames, number: int, found=None):
@@ -1767,9 +1842,15 @@ def _check_assigned_attribute(code: str, objects: ObjectNames, number: int):
     name it cannot tell the type of, and one the type does not have, are
     left to other checks."""
     assigned = _assigned_attribute(code, objects)
-    if assigned is None:
-        return
-    type_name, attribute = assigned
+    if assigned is not None:
+        _refuse_fixed_attribute(code, *assigned, number)
+
+
+def _refuse_fixed_attribute(code: str, type_name: str, attribute: str, number: int):
+    """Raises NxwrightError if the line `code` writes to `attribute` of a
+    component of the type `type_name`, and that attribute is a method or
+    cannot be changed in code. A name that the type does not have is left
+    to other checks."""
     if not type_has(type_name, attribute):
         return
     described = describe(type_name, attribute)
@@ -1788,12 +1869,18 @@ def _check_series_assignment(code: str, objects: ObjectNames, screen: ScreenMode
     ("Assignment operation failed"). A name the type does not have is left
     to _check_type_names, and one it cannot tell the type of to the
     Editor."""
+    assigned = _assigned_attribute(code, objects)
+    if assigned is not None:
+        _refuse_attribute_fixed_on_series(code, *assigned, screen, number)
+
+
+def _refuse_attribute_fixed_on_series(code: str, type_name: str, attribute: str,
+                                      screen: ScreenModel, number: int):
+    """Raises NxwrightError if the line `code` writes to `attribute` of a
+    component of the type `type_name`, and code cannot change that
+    attribute on the series of `screen`."""
     if screen.series not in ATTRIBUTES_CODE_CANNOT_CHANGE_ON_SERIES:
         return
-    assigned = _assigned_attribute(code, objects)
-    if assigned is None:
-        return
-    type_name, attribute = assigned
     if (code_cannot_change_on_series(type_name, attribute, screen.series)
             and type_has(type_name, attribute)):
         raise NxwrightError("`%s`: on the %s, attribute `%s` cannot be changed in code"
@@ -1807,7 +1894,13 @@ def _assigned_attribute(code: str, objects: ObjectNames):
     assigned = _ASSIGNED_ATTRIBUTE.match(code)
     if assigned is None:
         return None
-    first, second, third = assigned.groups()
+    return _type_and_attribute(*assigned.groups(), objects)
+
+
+def _type_and_attribute(first: str, second: str, third, objects: ObjectNames):
+    """Returns (type name, attribute) for an attribute written in code as
+    `first.second`, or as `first.second.third` when its page's name comes
+    first. Returns None for an object whose type is unknown."""
     if third is not None:
         page, name, attribute = first, second, third
     elif first in objects.own:

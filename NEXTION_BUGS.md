@@ -43,13 +43,13 @@ The Nextion Editor writes only the low 32 bits of a number that does not fit in 
 
 The Nextion Editor lets a command write to an attribute that an assignment cannot set. It rejects `s0.id=5` ("Assignment operation failed"), but compiles `strlen t0.txt,s0.id`, which writes to `s0.id`. It also compiles `ucopy tc0.val,0,2,0`, which writes to a touch capture's `val`.
 
-**In nxlang:** `strlen t0.txt,s0.id` and `ucopy tc0.val,0,2,0` compile too.
+**In nxlang:** The build fails on `strlen t0.txt,s0.id` and on `ucopy tc0.val,0,2,0`.
 
 ### A command can store its result in a plain number
 
 The Nextion Editor accepts a plain number, such as `5`, as the argument in which a command stores its result, although the command then has nowhere to store that result. `strlen t1.txt,5` compiles, and so does `findfile "sd0/a.txt",5` on the Intelligent series.
 
-**In nxlang:** `strlen t1.txt,5` and `findfile "sd0/a.txt",5` compile too.
+**In nxlang:** The build fails on `strlen t1.txt,5`, and on any other command whose result would go in a number or a quoted text.
 
 ### Code can read `aph` on the series that have none
 

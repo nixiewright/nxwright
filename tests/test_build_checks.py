@@ -675,6 +675,14 @@ class _CodeOnFirstTestCase(SourceFolderTestCase):
         (self.source / "pages" / "first.nx").write_text("on first.down:\n" + code,
                                                          encoding="utf-8", newline="\n")
 
+    def id_of(self, name: str, page: str = "first") -> int:
+        """Returns the ID of the object `name` of `page`, which is its place
+        in the page file, counted from 0 for the page itself."""
+        data = tomllib.loads((self.source / "pages" / ("%s.page.toml" % page))
+                             .read_text(encoding="utf-8"))
+        names = [data["page"]["name"]] + [table["name"] for table in data["component"]]
+        return names.index(name)
+
 
 class DataRecordCallTest(_CodeOnFirstTestCase):
     """A data record's calls. The build refuses those the Editor refused as
@@ -1866,14 +1874,6 @@ class TypeNameTest(_CodeOnFirstTestCase):
                                                    r"`n0` has no attribute `vall`"):
             export_dump(self.source, self.folder / "refused")
 
-    def id_of(self, name: str, page: str = "first") -> int:
-        """Returns the ID of the object `name` of `page`, which is its place
-        in the page file, counted from 0 for the page itself."""
-        data = tomllib.loads((self.source / "pages" / ("%s.page.toml" % page))
-                             .read_text(encoding="utf-8"))
-        names = [data["page"]["name"]] + [table["name"] for table in data["component"]]
-        return names.index(name)
-
     def test_nxlang_checks_the_name_after_a_numbered_index(self):
         # When its index is a number, `b[]` reaches a component that the build
         # can find in the page file, so the name is checked as if the code
@@ -1966,6 +1966,136 @@ class TypeNameTest(_CodeOnFirstTestCase):
         self.write_code("t0.txt = b[%d].txt" % n0)
         with self.assertRaisesRegex(NxwrightError, r":2: `t0\.txt=b\[%d\]\.txt`: number `n0` has "
                                                    r"no attribute `txt`$" % n0):
+            SourceFolderRunner(self.source).run("first", [("first", "down")])
+
+
+class ResultArgumentTest(_CodeOnFirstTestCase):
+    """The argument in which a command stores its result. In that argument,
+    the Nextion Editor compiles a number, a quoted text, and an attribute
+    that code cannot change, so the build does too in strict Nextion syntax.
+    In nxlang, the build rejects them. Page second has n9, a number of
+    global scope, which program.nx can reach."""
+
+    # A line of each command that stores a result, with `%s` where the
+    # result goes, and the number of that argument, counted from 1.
+    COMMANDS = (("cov n0.val,%s,0", 2), ("covx n0.val,%s,0,0", 2), ("strlen t0.txt,%s", 2),
+                ("btlen t0.txt,%s", 2), ("substr t0.txt,%s,0,1", 2),
+                ('spstr t0.txt,%s,"a",0', 2), ("repo %s,0", 1), ("ucopy %s,0,2,0", 1),
+                ('findfile "sd0/a.txt",%s', 2), ('finddir "sd0/a/",%s', 2))
+
+    def setUp(self):
+        super().setUp()
+        with open(self.source / "pages" / "second.page.toml", "a", encoding="utf-8",
+                  newline="\n") as file:
+            file.write('\n[[component]]\nname = "n9"\ntype = "number"\nvscope = 1\nx = 0\n'
+                       'y = 40\nw = 100\nh = 40\n')
+
+    def assert_refused(self, line: str, words: str, built: str, file: str = r"first\.nx:2"):
+        with self.assertRaisesRegex(NxwrightError, r"%s: `%s`: %s$"
+                                    % (file, re.escape(line), re.escape(words))):
+            export_dump(self.source, self.folder / built)
+
+    def test_nxlang_rejects_an_attribute_that_code_cannot_change(self):
+        switch_to_nxlang(self.source)
+        lines = [form % "n0.id" for form, _ in self.COMMANDS]
+        lines += ["strlen t0.txt,first.n0.id", "strlen t0.txt,second.n9.id"]
+        for number, line in enumerate(lines):
+            with self.subTest(line=line):
+                self.write_code(line)
+                self.assert_refused(line, "attribute `id` cannot be changed in code",
+                                    "refused%d" % number)
+
+    def test_nxlang_rejects_a_number_and_a_quoted_text(self):
+        switch_to_nxlang(self.source)
+        cases = [(form % "5", form.split()[0], place, "a number")
+                 for form, place in self.COMMANDS]
+        cases += [("strlen t0.txt,0x05", "strlen", 2, "a number"),
+                  ("strlen t0.txt,-5", "strlen", 2, "a number"),
+                  ('findfile "sd0/a.txt","b"', "findfile", 2, "text"),
+                  ('repo "a",0', "repo", 1, "text")]
+        for number, (line, word, place, kind) in enumerate(cases):
+            with self.subTest(line=line):
+                self.write_code(line)
+                self.assert_refused(
+                    line, "`%s` stores its result in argument %d, which must be a variable "
+                          "or an attribute, not %s" % (word, place, kind),
+                    "refused%d" % number)
+
+    def test_nxlang_rejects_a_constant_that_is_a_number(self):
+        switch_to_nxlang(self.source)
+        (self.source / "pages" / "first.nx").write_text(
+            "const LENGTH = 5\non first.down:\n  strlen t0.txt,LENGTH\n", encoding="utf-8",
+            newline="\n")
+        self.assert_refused("strlen t0.txt,5", "`strlen` stores its result in argument 2, "
+                            "which must be a variable or an attribute, not a number",
+                            "refused", r"first\.nx:3")
+
+    def test_nxlang_compiles_a_result_argument_that_can_take_the_result(self):
+        # An attribute reached through `b[]` is not checked, in a result
+        # argument or in an assignment.
+        switch_to_nxlang(self.source)
+        self.write_code("strlen t0.txt,n0.val", "strlen t0.txt,sys0", "substr t0.txt,t0.txt,0,1",
+                        'findfile "sd0/a.txt",n0.val', "ucopy n0.val,0,2,0", "var length = 0",
+                        "strlen t0.txt,length", "strlen t0.txt,second.n9.val",
+                        "strlen t0.txt,b[n0.val].id", "strlen t0.txt,b[%d].id" % self.id_of("n0"))
+        export_dump(self.source, self.folder / "built")
+
+    def test_strict_syntax_compiles_them(self):
+        self.write_code(*[form % "n0.id" for form, _ in self.COMMANDS], "strlen t0.txt,5",
+                        'findfile "sd0/a.txt","b"')
+        export_dump(self.source, self.folder / "built")
+
+    def test_nxlang_rejects_them_in_program_nx(self):
+        switch_to_nxlang(self.source)
+        program = self.source / "program.nx"
+        before = program.read_text(encoding="utf-8")
+        cases = [('strlen "abc",5', "`strlen` stores its result in argument 2, which must be "
+                                    "a variable or an attribute, not a number"),
+                 ('strlen "abc",second.n9.id', "attribute `id` cannot be changed in code")]
+        for number, (line, words) in enumerate(cases):
+            with self.subTest(line=line):
+                program.write_text(before.rstrip("\n") + "\n" + line + "\n", encoding="utf-8",
+                                   newline="\n")
+                self.assert_refused(line, words, "refused%d" % number, r"program\.nx:\d+")
+
+    def test_a_switch_to_nxlang_fails_on_them(self):
+        # Each line builds in strict Nextion syntax. The switch fails before
+        # it writes anything, so it never leaves a folder that no longer
+        # builds.
+        program = self.source / "program.nx"
+        program_before = program.read_text(encoding="utf-8")
+        cases = [("first.nx", "strlen t0.txt,n0.id", "attribute `id` cannot be changed in code"),
+                 ("first.nx", "strlen t0.txt,5", "`strlen` stores its result in argument 2, "
+                  "which must be a variable or an attribute, not a number"),
+                 ("program.nx", 'strlen "abc",5', "`strlen` stores its result in argument 2, "
+                  "which must be a variable or an attribute, not a number"),
+                 ("program.nx", 'strlen "abc",second.n9.id',
+                  "attribute `id` cannot be changed in code")]
+        for number, (file, line, words) in enumerate(cases):
+            with self.subTest(line=line):
+                self.write_code("sys0=1")
+                program.write_text(program_before, encoding="utf-8", newline="\n")
+                if file == "first.nx":
+                    self.write_code(line)
+                else:
+                    program.write_text(program_before.rstrip("\n") + "\n" + line + "\n",
+                                       encoding="utf-8", newline="\n")
+                export_dump(self.source, self.folder / ("strict%d" % number))
+                before = {path: path.read_bytes() for path in self.source.rglob("*")
+                          if path.is_file()}
+                with self.assertRaisesRegex(NxwrightError, r"%s:\d+: `%s`: %s$"
+                                            % (re.escape(file), re.escape(line),
+                                               re.escape(words))):
+                    switch_to_nxlang(self.source)
+                self.assertEqual({path: path.read_bytes() for path in self.source.rglob("*")
+                                  if path.is_file()}, before)
+
+    def test_the_runner_rejects_them_too(self):
+        # Tests and the simulator run the build's checks on the page too.
+        switch_to_nxlang(self.source)
+        self.write_code("strlen t0.txt,n0.id")
+        with self.assertRaisesRegex(NxwrightError, r":2: `strlen t0\.txt,n0\.id`: attribute "
+                                                   r"`id` cannot be changed in code$"):
             SourceFolderRunner(self.source).run("first", [("first", "down")])
 
 

@@ -70,7 +70,7 @@ def preprocess(lines: list, names: ResourceNames = None, objects: ObjectNames = 
                variables: frozenset = None, macros: frozenset = None,
                screen: ScreenModel = None, owner: Owner = None,
                program_pages: dict = None, codec=None, program_globals: dict = None,
-               suggest_nxlang: bool = False) -> list:
+               suggest_nxlang: bool = False, nxlang: bool = False) -> list:
     """Returns `lines`, a list of (line number, text), as lines of text in
     Editor syntax.
     `names` resolves "@pic(...)" and the other resources' names; without it
@@ -100,13 +100,16 @@ def preprocess(lines: list, names: ResourceNames = None, objects: ObjectNames = 
     the error says how to switch. Pass it for code that would be in nxlang
     after the folder switches, and not for macros, which stay in strict
     Nextion syntax.
+    With `nxlang`, the lines were compiled from nxlang, and the argument in
+    which a command stores its result is checked too (code_checks.check_line).
 
     Raises NxwrightError naming the line number of anything it cannot turn
     into Editor syntax.
     """
     return [text for _, text in preprocess_with_places(lines, names, objects, variables, macros,
                                                        screen, owner, program_pages, codec,
-                                                       program_globals, suggest_nxlang)]
+                                                       program_globals, suggest_nxlang,
+                                                       nxlang)]
 
 
 def preprocess_with_places(lines: list, names: ResourceNames = None,
@@ -114,7 +117,7 @@ def preprocess_with_places(lines: list, names: ResourceNames = None,
                            macros: frozenset = None, screen: ScreenModel = None,
                            owner: Owner = None, program_pages: dict = None,
                            codec=None, program_globals: dict = None,
-                           suggest_nxlang: bool = False) -> list:
+                           suggest_nxlang: bool = False, nxlang: bool = False) -> list:
     """Returns what preprocess does, each line as (line number, text): the
     number of the line it comes from. An "else" joined to the "}" before it
     keeps the "}"'s line."""
@@ -136,7 +139,7 @@ def preprocess_with_places(lines: list, names: ResourceNames = None,
             read = with_own_attributes(forms, owner)
         try:
             check_line(read, objects, variables, macros, screen, number, program_pages, codec,
-                       program_globals, suggest_nxlang)
+                       program_globals, suggest_nxlang, nxlang)
         except NxwrightError as error:
             if read == code:
                 raise

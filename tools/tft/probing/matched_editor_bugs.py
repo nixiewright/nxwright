@@ -106,7 +106,7 @@ BUGS = [
              "cannot set. It rejects `s0.id=5` (\"Assignment operation failed\"), but compiles "
              "`strlen t0.txt,s0.id`, which writes to `s0.id`. It also compiles "
              "`ucopy tc0.val,0,2,0`, which writes to a touch capture's `val`.",
-        in_nxlang="`strlen t0.txt,s0.id` and `ucopy tc0.val,0,2,0` compile too.",
+        in_nxlang="The build fails on `strlen t0.txt,s0.id` and on `ucopy tc0.val,0,2,0`.",
         matched_in=(("nxwright/tft/instructions/text_commands.py", "_covered"),
                     ("nxwright/tft/instructions/device_and_buffer_commands.py", "_covered")),
         probes=("text-commands-other-attributes-as-destinations",
@@ -117,7 +117,8 @@ BUGS = [
              "in which a command stores its result, although the command then has nowhere to "
              "store that result. `strlen t1.txt,5` compiles, and so does "
              "`findfile \"sd0/a.txt\",5` on the Intelligent series.",
-        in_nxlang="`strlen t1.txt,5` and `findfile \"sd0/a.txt\",5` compile too.",
+        in_nxlang="The build fails on `strlen t1.txt,5`, and on any other command whose "
+                  "result would go in a number or a quoted text.",
         matched_in=(("nxwright/tft/instructions/text_commands.py", "_covered"),
                     ("nxwright/tft/instructions/file_commands.py", "_covered")),
         probes=("text-commands-operands", "p-commands-p-has-files-of-any-kind")),

@@ -398,7 +398,7 @@ def _compile_page(source_folder: Path, tables: FolderPageTables, read, page: str
         for key, lines in compiled.events.items():
             try:
                 placed[key] = preprocess_with_places(lines, names, objects, screen=screen,
-                                                     codec=codec)
+                                                     codec=codec, nxlang=True)
             except NxwrightError as error:
                 # Its file named, as the build names it.
                 raise error.in_file(file_at_fault(compiled, key, page, names, objects,

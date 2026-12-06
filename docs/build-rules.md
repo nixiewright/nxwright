@@ -220,6 +220,8 @@ Other commands also take a single value in some arguments. The build refuses an 
 
 - Arguments the command only reads: the value `wepo` writes, the value `crcputs` sends, the file `delfile` deletes, the text that `strlen`, `substr`, `spstr`, and `btlen` read, and the separator `spstr` splits on. In nxlang, you can write an expression or a minus before a name in these, and nxlang computes it first ([nxlang-compiled.md](nxlang-compiled.md#how-expressions-are-written)).
 - Arguments where the command puts its result: the variable that `cov`, `covx`, `strlen`, `repo`, and `ucopy` write their result to, and the one `findfile` sets.
+  - In nxlang, the result must go in a variable, or in an attribute that code can change ([Attributes code cannot change](#attributes-code-cannot-change)), so the build fails on `strlen t0.txt,5` and on `strlen t0.txt,t0.id`. This rule also applies to the result of `btlen`, `substr`, `spstr`, and `finddir`.
+  - In strict Nextion syntax, `strlen t0.txt,5` and `strlen t0.txt,t0.id` build, because the Nextion Editor compiles them ([NEXTION_BUGS.md](../NEXTION_BUGS.md)).
 - Arguments of commands that Nextion does not document:
   - every argument of `getv`, `pa_q`, and `sets`;
   - the first argument of `fstr` and `nstr`, and the first two of `i`;
