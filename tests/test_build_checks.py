@@ -2369,13 +2369,13 @@ class MissingObjectTest(_CodeOnFirstTestCase):
 
 
 class ArrayReadOnSeriesTest(_CodeOnFirstTestCase):
-    """A line that reaches `aph`, `drag`, `effect`, `first`, or `time`
-    through `b[]`, on a series where no component has these attributes. The
-    Nextion Editor compiles the line, so the build does too in strict
-    Nextion syntax. A real screen sent the error code 0x1A for the read,
-    and a condition on the attribute counted as true
-    (ResearchNotes/missing-ids-and-attributes-on-a-discovery-screen.md), so
-    in nxlang the build rejects the line."""
+    """A line that reaches `aph`, `drag`, `effect`, `first`, `time`, or
+    `key` through `b[]`, on a series where no component has these
+    attributes. In strict Nextion syntax, the line builds, because the
+    Nextion Editor compiles it. In nxlang, the build fails, because a real
+    screen sent the error code 0x1A for the read, and a condition on the
+    attribute counted as true
+    (ResearchNotes/missing-ids-and-attributes-on-a-discovery-screen.md)."""
 
     def setUp(self):
         super().setUp()
@@ -2387,7 +2387,8 @@ class ArrayReadOnSeriesTest(_CodeOnFirstTestCase):
         lines = [("sys0 = b[%d].aph" % t0, "aph"), ("sys0 = b[n0.val].drag", "drag"),
                  ("if (b[%d].effect == 1) {\n  }" % t0, "effect"),
                  ("sys0 = p[0].b[%d].aph + 1" % t0, "aph"), ("sys0 = b[sys0].time", "time"),
-                 ("sys0 = b[sys0].first", "first")]
+                 ("sys0 = b[sys0].first", "first"), ("sys0 = b[%d].key" % t0, "key"),
+                 ("if (b[n0.val].key == 1) {\n  }", "key")]
         for number, (line, attribute) in enumerate(lines):
             with self.subTest(line=line):
                 self.write_code(line)
@@ -2405,7 +2406,7 @@ class ArrayReadOnSeriesTest(_CodeOnFirstTestCase):
         export_dump(self.source, self.folder / "built")
 
     def test_strict_syntax_compiles_the_read(self):
-        self.write_code("sys0=b[1].aph", "sys0=b[n0.val].drag")
+        self.write_code("sys0=b[1].aph", "sys0=b[n0.val].drag", "sys0=b[n0.val].key")
         export_dump(self.source, self.folder / "built")
 
     def test_a_switch_to_nxlang_fails_on_the_read(self):

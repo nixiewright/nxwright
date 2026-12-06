@@ -547,27 +547,46 @@ def _attribute_entry(text: str, line: str, place: CodePlace, context) -> int:
 # component's: `sys0=page0.x` gave 01 09 00 00 00.
 _PAGE_CODE_ENTRIES = {"type": 0, "id": 1, "vscope": 3, "x": 9, "y": 10, "w": 11,
                       "h": 12, "endx": 13, "endy": 14, "sta": 23}
-# A page's effect, first, and time, and its swipe targets, as code names them
-# on T, K, and F: by the entries P gives them, though the frame writes no
-# entry of them on these series. An effect moves the swipe targets two on,
-# as it moves the sta. The screen holds none of them, and reads 0
-# (nxwright's editor_limits.py), but the Nextion Editor compiles code that
-# names them.
+# The entries that code uses for a page's effect, first, and time on T, K,
+# and F. Those series do not have the three attributes
+# (editor_limits.UNHELD_ATTRIBUTES), and the frame writes no entry for
+# them, but the Nextion Editor compiles code that uses one, with the number
+# that P gives the attribute.
 _PAGE_EFFECT_CODE_ENTRIES = {"effect": 15, "first": 16, "time": 17}
+# The entries that code uses for a page's drag and aph on T, K, and F. The
+# frame writes neither entry on these series, but the Nextion Editor
+# compiled `sys0=page0.drag` and `sys0=page0.aph` with these numbers. They
+# are the numbers that P gives a component's drag and aph
+# (component_types.P_DRAWN_ENTRIES).
+_PAGE_HEAD_CODE_ENTRIES = {"drag": 4, "aph": 6}
+# The entries that code uses on T, K, and F for the pages that a swipe
+# opens: up, down, left, and right. Those series do not have these
+# attributes either, and the Nextion Editor also compiles code that uses
+# one, with the number that P gives the attribute. If the page has an
+# effect, each number is two higher (page_code_entry).
 _PAGE_SWIPE_CODE_ENTRIES = {"up": 19, "down": 20, "left": 21, "right": 22}
 
 
 def page_code_entry(page, name: str, series: str) -> int:
-    """Returns the number, among the page `page`'s own entries on `series`,
-    of the entry of its attribute `name`, as code names it: on P and E, by
-    the names of the entries the frame writes there
-    (component_types.p_page_named_entries); on T, K, and F, by
-    _PAGE_CODE_ENTRIES and its background's, which the frame writes, and by
-    P's entries of its effect and swipe targets, which it does not. Raises
-    KeyError for an attribute the page has no entry of, which nxwright cannot
-    write."""
+    """Returns the number of the entry that code uses for the attribute
+    `name` of the page `page` on the series `series`. The number is the
+    entry's place among the page's own entries.
+
+    On P and E, the entries that the frame writes give the number
+    (component_types.p_page_named_entries). On T, K, and F, the frame
+    writes the entries of _PAGE_CODE_ENTRIES and the entry of the page's
+    background, and code uses their numbers. On those series, the frame
+    writes no entry for the page's drag, aph, effect, first, or time, or
+    for the pages that a swipe opens, so code uses the numbers that the
+    Nextion Editor wrote for them (_PAGE_HEAD_CODE_ENTRIES,
+    _PAGE_EFFECT_CODE_ENTRIES, and _PAGE_SWIPE_CODE_ENTRIES).
+
+    Raises KeyError for an attribute that the page has no entry for.
+    nxwright cannot write code that uses such an attribute."""
     if series in component_types.SERIES_WRITTEN_AS_P:
         return component_types.p_page_named_entries(page)[name]
+    if name in _PAGE_HEAD_CODE_ENTRIES:
+        return _PAGE_HEAD_CODE_ENTRIES[name]
     if name in _PAGE_EFFECT_CODE_ENTRIES:
         return _PAGE_EFFECT_CODE_ENTRIES[name]
     if name in _PAGE_SWIPE_CODE_ENTRIES:

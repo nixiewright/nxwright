@@ -392,8 +392,9 @@ class NxlangWarningTest(FolderTestCase):
 
 class AttributeReads0Test(FolderTestCase):
     """The warning for code that reads an attribute that the folder's screen
-    does not have: a component's aph, drag, effect, first, or time on the
-    Basic, Enhanced, and Discovery series. The screen reads each as 0."""
+    does not have: a component's aph, drag, effect, first, time, or key, or
+    the page's own aph, on the Basic, Enhanced, and Discovery series. The
+    screen reads each as 0."""
 
     def warnings(self) -> list:
         return [(finding.file, finding.line, finding.message) for finding in self.findings()
@@ -420,6 +421,19 @@ class AttributeReads0Test(FolderTestCase):
              for line, attribute in ((2, "aph"), (3, "drag"), (4, "effect"), (6, "first"),
                                      (7, "time"))])
         self.assertEqual([finding.severity for finding in self.findings()], [WARNING] * 5)
+
+    def test_a_key_and_the_page_s_own_aph(self):
+        # A real screen read the key and the page's own aph as 0. The page's
+        # own drag was not measured, so it gets no warning.
+        self.use_screen("NX4832T035")
+        self.write("pages/page0.nx", "on page0.load:\n  sys0 = title.key\n"
+                                     "  sys0 = page0.aph\n  sys0 = page0.drag\n")
+        self.assertEqual(
+            self.warnings(),
+            [("pages/page0.nx", 2, "`title.key` reads as 0: the NX4832T035 does not have "
+                                   "attribute `key`"),
+             ("pages/page0.nx", 3, "`page0.aph` reads as 0: the NX4832T035 does not have "
+                                   "attribute `aph`")])
 
     def test_the_enhanced_and_discovery_series(self):
         self.write("pages/page0.nx", "on page0.load:\n  sys0 = title.aph\n")

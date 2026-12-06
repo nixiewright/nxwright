@@ -152,6 +152,8 @@ PROBES += [
                 other_attribute_probes.reads(other_attribute_probes.ATTRIBUTES), _ONE_OF_EACH),
     _plain_code("other-attributes-read-of-drag-and-effect",
                 other_attribute_probes.DRAG_AND_EFFECT, _ONE_OF_EACH),
+    _plain_code("other-attributes-read-of-key-and-the-page-s-aph",
+                other_attribute_probes.KEY_AND_PAGE, _ONE_OF_EACH),
     _plain_code("other-attributes-set",
                 other_attribute_probes.sets(other_attribute_probes.ATTRIBUTES, "F") + [
                     "t0.bco+=1", "t0.pco-=n0.font", "b0.bco2++", "h0.maxval--",

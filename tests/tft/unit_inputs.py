@@ -648,8 +648,9 @@ def _table(folder) -> dict:
 
 
 # The names a page's own attributes go by in code (statements.page_code_entry).
-_PAGE_CODE_ATTRIBUTES = ("type", "id", "vscope", "x", "y", "w", "h", "endx", "endy", "sta", "bco",
-                         "pic", "effect", "first", "time", "up", "down", "left", "right")
+_PAGE_CODE_ATTRIBUTES = ("type", "id", "vscope", "drag", "aph", "x", "y", "w", "h", "endx", "endy",
+                         "sta", "bco", "pic", "effect", "first", "time", "up", "down", "left",
+                         "right")
 
 
 def decoded_object_named(name: str, object_id: int = 0) -> DecodedObject:

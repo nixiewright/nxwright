@@ -66,10 +66,10 @@ class AttributeOfEntryTest(unittest.TestCase):
                         compared += 1
         # The count is every attribute of the objects of _DECODED's types.
         # It includes the attributes that code can read without an entry on
-        # T, K, and F (component_types.code_entry): the aph, the drag, and
-        # the effect of each object that has them, and the first and the
-        # time of each object that has an effect.
-        self.assertEqual(compared, 16888)
+        # T, K, and F (component_types.code_entry): the aph, the drag, the
+        # effect, and the key of each object that has them, and the first
+        # and the time of each object that has an effect.
+        self.assertEqual(compared, 17522)
 
     def test_an_entry_no_attribute_has(self):
         # The text's entry 2 is empty, and so is every entry past the last

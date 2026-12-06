@@ -70,10 +70,10 @@ class ProbesTest(unittest.TestCase):
                 lines = decoded_lines(CodeRun(0, blocks), page_id, decoded, attribute_of_entry)
                 self.assertEqual(encode_code(lines, place, CompileContext(project)), blocks)
                 checked += 1
-        # The 195 runs of T, K, and F, 64 of them with control statements,
+        # The 196 runs of T, K, and F, 64 of them with control statements,
         # and the 58 of P. P writes code the same way as T, except for its
         # numbers for commands, system variables, and colours.
-        self.assertEqual(checked, 253)
+        self.assertEqual(checked, 254)
 
 
 class FormsTest(unittest.TestCase):

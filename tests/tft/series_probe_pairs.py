@@ -16,6 +16,7 @@ from tools.tft.probing.probe_runner import Probe
 _F_OWN_ATTRIBUTE_PROBES = {
     "f-other-attributes-read",
     "f-other-attributes-read-of-drag-and-effect",
+    "f-other-attributes-read-of-key-and-the-page-s-aph",
     "f-other-attributes-set",
     "f-other-attributes-in-commands",
 }

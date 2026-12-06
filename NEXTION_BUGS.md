@@ -51,11 +51,11 @@ The Nextion Editor accepts a plain number, such as `5`, as the argument in which
 
 **In nxlang:** The build fails on `strlen t1.txt,5`, and on any other command whose result would go in a number or a quoted text.
 
-### Code can read `aph`, `drag`, `effect`, `first`, and `time` on the series that have none
+### Code can read attributes that the screen's series does not have
 
-The Nextion Editor compiles code that reads a component's `aph`, `drag`, `effect`, `first`, or `time` for the Basic, Enhanced, and Discovery series, although those series have none of these attributes. On a Discovery screen, each read after a component's name, as in `sys0=t0.aph`, gave 0, whatever value the project had set.
+The Nextion Editor compiles code that reads a component's `aph`, `drag`, `effect`, `first`, `time`, or `key`, or a page's own `aph` or `drag`, for the Basic, Enhanced, and Discovery series, although those series have none of these attributes. On a Discovery screen, each of these reads gave 0 when the line used the name of the component or the page, as in `sys0=t0.aph`, whatever value the project had set. Only the read of a page's own `drag` was not tried.
 
-**In nxlang:** Code that reads one of these attributes after a component's name, as in `sys0=t0.aph`, compiles too, and `nxwright check` warns that the read gives 0. The build fails on a read through `b[]`, as in `sys0=b[1].aph`, because the screen sends an error code for the read and does not store a value.
+**In nxlang:** A line that reads one of these attributes with the name of its component or page, as in `sys0=t0.aph`, builds too, and `nxwright check` warns that the read gives 0. A read of a page's own `drag` gets no warning. The build fails when the read goes through `b[]`, as in `sys0=b[1].aph`, because the screen sends an error code for that read and does not store a value.
 
 ### The screen redraws components that do not overlap
 

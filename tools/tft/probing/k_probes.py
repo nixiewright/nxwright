@@ -266,6 +266,7 @@ PROBES = [_on_k(probe) for probe in (
     # itself.
     + _named(other_attribute_probes, "other-attributes-read",
              "other-attributes-read-of-drag-and-effect",
+             "other-attributes-read-of-key-and-the-page-s-aph",
              "other-attributes-read-with-an-effect",
              "other-attributes-read-of-pictures-and-variants", "other-attributes-set",
              "other-attributes-in-conditions", "other-attributes-in-commands")

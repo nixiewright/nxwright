@@ -93,7 +93,7 @@ Inside a condition, as in `if(b[2].bco==1)`, reading a missing attribute also an
 Code can use some attributes that the screen's series does not support, for example:
 
 - On the Edge and Intelligent series: a component's `movex`, an object's `objname`, a gauge's `wid`, or any bound ending in `_m`.
-- On the Basic, Enhanced, and Discovery series: a component's `aph`, `drag`, `effect`, `first`, or `time`. In nxlang, `nxwright check` warns about code that reads one of these ([commands.md](commands.md#warnings)).
+- On the Basic, Enhanced, and Discovery series: a component's `aph`, `drag`, `effect`, `first`, `time`, or `key`. In nxlang, `nxwright check` warns about code that reads one of these ([commands.md](commands.md#warnings)).
 
 `UNHELD_ATTRIBUTES` in `nxwright/project/editor_limits.py` has the full list.
 

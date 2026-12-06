@@ -1762,15 +1762,19 @@ def _check_array_reads_on_series(code: str, screen: ScreenModel, number: int):
     """Raises NxwrightError if the line `code` reaches, through `b[]`, an
     attribute that no component has on the series of `screen`
     (editor_limits.ATTRIBUTES_READ_AS_0), as in `sys0=b[1].aph` on the
-    Basic series. The Nextion Editor compiles the line, so only nxlang's
-    build makes this check. A real screen sent the error code 0x1A for the
-    read and did not store a value, and a condition on the attribute
-    counted as true, whatever it compared. That was measured on a Discovery
-    screen, for attributes `aph` and `drag` of a text. The check assumes
-    the same of `effect`, `first`, and `time`, and of the Basic and
-    Enhanced series. If the line gives the component's name, as in
-    `sys0=t0.aph`, the read gives 0 with no error code, so the line builds,
-    and `nxwright check` warns about it (lint.py)."""
+    Basic series. When a real screen ran such a line, it sent the error
+    code 0x1A and did not store a value. A condition on the attribute
+    counted as true, whatever it compared. The Nextion Editor compiles the
+    line, so only nxlang's build makes this check.
+
+    If the line gives the component's name, as in `sys0=t0.aph`, the read
+    gives 0 with no error code, so the line builds, and `nxwright check`
+    warns about it (lint.py).
+
+    The read through `b[]` was measured on a Discovery screen, for a
+    text's `aph`, `drag`, and `key`, and for a number's `key`. The check
+    assumes the same result for `effect`, `first`, and `time`, and on the
+    Basic and Enhanced series."""
     attributes = ATTRIBUTES_READ_AS_0.get(screen.series) if screen is not None else None
     if not attributes:
         return

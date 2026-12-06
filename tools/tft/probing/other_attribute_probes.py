@@ -82,6 +82,12 @@ ATTRIBUTES = {
 # that reads one (ResearchNotes/tft/attributes-in-code.md).
 DRAG_AND_EFFECT = ["sys0=%s.%s" % (name, attribute) for name, type_name in ATTRIBUTES
                    for attribute in ("drag", "effect") if type_has(type_name, attribute)]
+# Lines that read the key of each component above whose type has one, and
+# the page's own aph and drag. T, K, and F have none of the three, but the
+# Nextion Editor compiles code that reads one
+# (ResearchNotes/tft/attributes-in-code.md).
+KEY_AND_PAGE = (["sys0=%s.key" % name for name, type_name in ATTRIBUTES
+                 if type_has(type_name, "key")] + ["sys0=page0.aph", "sys0=page0.drag"])
 # A text and a number that open with an effect, and lines that read the
 # drag, the effect, the first, and the time of each. A component has a first
 # and a time only if it has an effect.
@@ -155,6 +161,9 @@ PROBES = [
     _probe("read", reads(ATTRIBUTES)),
     # The drag and the effect of each type that has them, read.
     _probe("read-of-drag-and-effect", DRAG_AND_EFFECT),
+    # The key of each type that has one, and the page's own aph and drag,
+    # read.
+    _probe("read-of-key-and-the-page-s-aph", KEY_AND_PAGE),
     # The drag, the effect, the first, and the time of a text and a number
     # that open with an effect, read.
     Probe("other-attributes-read-with-an-effect", "T",

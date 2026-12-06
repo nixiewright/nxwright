@@ -262,14 +262,46 @@ UNHELD_ATTRIBUTES = {
 }
 
 
-# The attributes of UNHELD_ATTRIBUTES that were measured on a real screen:
-# a component's aph, drag, effect, first, and time on the Basic, Enhanced,
-# and Discovery series. The Nextion Editor compiles code that reads one, and
-# on an NX4832F035 each read gave 0, whatever value the project had set
-# (ResearchNotes/attributes-a-discovery-screen-lacks.md). In nxlang,
-# `nxwright check` warns about such a read (lint.py, attribute-reads-0).
-ATTRIBUTES_READ_AS_0 = {series: frozenset(["aph", "drag", "effect", "first", "time"])
+# The attributes of a component that code reads as 0 on the Basic,
+# Enhanced, and Discovery series, which have none of them
+# (UNHELD_ATTRIBUTES). The Nextion Editor compiles code that reads one.
+# On an NX4832F035, a Discovery screen, each read gave 0 when the line
+# used the component's name, as in `sys0=t0.aph`, whatever value the
+# project had set (ResearchNotes/attributes-a-discovery-screen-lacks.md
+# and ResearchNotes/missing-ids-and-attributes-on-a-discovery-screen.md).
+# In nxlang, `nxwright check` warns about such a read (lint.py,
+# attribute-reads-0).
+#
+# The screen sends an error code for a read through `b[]`, and does not
+# store a value, so nxlang's build fails on that read
+# (code_checks._check_array_reads_on_series).
+#
+# Of a page's own attributes, only the aph was measured, so for a page,
+# reads_as_0 returns True only for the aph.
+ATTRIBUTES_READ_AS_0 = {series: frozenset(["aph", "drag", "effect", "first", "time", "key"])
                         for series in ("T", "K", "F")}
+
+
+def reads_as_0(type_name: str, attribute: str, series: str) -> bool:
+    """Returns whether code reads the attribute `attribute` as 0 on a
+    screen of the series `series`, such as "T", when the code gives the
+    object by its name, as in `sys0=t0.aph`. `type_name` is the object's
+    type, written the way page files write it, such as "text".
+
+    On an NX4832F035, a read gave 0 for a component's aph, drag, effect,
+    first, time, and key, and for a page's own aph
+    (ResearchNotes/attributes-a-discovery-screen-lacks.md and
+    ResearchNotes/missing-ids-and-attributes-on-a-discovery-screen.md). A
+    page's other attributes were not measured, so reads_as_0 returns False
+    for them.
+
+    reads_as_0 does not check that the type has the attribute, so the
+    caller must."""
+    if series not in ATTRIBUTES_READ_AS_0:
+        return False
+    if type_name == "page":
+        return attribute == "aph"
+    return attribute in ATTRIBUTES_READ_AS_0[series]
 
 
 def screen_holds(type_name: str, attribute: str, series: str) -> bool:

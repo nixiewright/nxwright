@@ -343,6 +343,13 @@ class FixedValue(int):
 P_EFFECT_ENTRIES = {16: ("first", 53, 100, 0, 0x131), 17: ("time", 54, 0xFFFF, 150, 0x232)}
 
 
+# The entry of a component's key in code on T, K, and F. Those series
+# write no entry for a key, but the Nextion Editor compiles code that reads
+# one. It wrote entry 21 for the key of a text, a number, a scrolling text,
+# and an xfloat (ResearchNotes/tft/attributes-in-code.md).
+KEY_CODE_ENTRY = 21
+
+
 def with_p_effect(entries: dict, page_object) -> dict:
     """Returns `entries`, an object's entries on P by number, {entry: (name,
     ...)}, as `page_object`'s are: with its effect's first and time, and
@@ -413,20 +420,21 @@ def code_entry(module, page_object, name: str, series: str) -> int:
     KeyError, because the attribute's number on T belongs to another entry
     on P and E.
 
-    Five attributes do not follow these rules: aph, drag, effect, first,
-    and time. T, K, and F write no entry for any of them, but the Nextion
-    Editor still compiles code that reads one on those series, and writes
-    the entry number that the attribute has on P. P_DRAWN_ENTRIES gives
-    that number for an aph, a drag, or an effect, and P_EFFECT_ENTRIES
-    gives it for a first or a time.
+    Six attributes do not follow these rules: aph, drag, effect, first,
+    time, and key. T, K, and F write no entry for any of them, but the
+    Nextion Editor still compiles code that reads one on those series. For
+    a key, it writes entry 21 (KEY_CODE_ENTRY). For each of the other
+    five, it writes the entry number that the attribute has on P.
+    P_DRAWN_ENTRIES gives that number for an aph, a drag, or an effect, and
+    P_EFFECT_ENTRIES gives it for a first or a time.
 
-    An aph has that number on every series. On T, K, and F, the frame
-    keeps the aph in the record's head and does not write its entry. The
-    other four follow the rules above on P and E.
+    An aph has the number that P_DRAWN_ENTRIES gives on every series, and
+    the other five follow the rules above on P and E. On T, K, and F, the
+    frame keeps the aph in the record's head and does not write its entry.
 
-    Raises KeyError for the aph, the drag, or the effect of a component
-    that has none, such as a timer, and for the first or the time of a
-    component whose effect is 0."""
+    Raises KeyError for the aph, the drag, the effect, or the key of a
+    component that has none, such as a timer, and for the first or the time
+    of a component whose effect is 0."""
     if name == "aph":
         if page_object.attribute("aph") is None:
             raise KeyError(name)
@@ -435,6 +443,10 @@ def code_entry(module, page_object, name: str, series: str) -> int:
         if page_object.attribute(name) is None:
             raise KeyError(name)
         return _entry_named(P_DRAWN_ENTRIES, name)
+    if series not in SERIES_WRITTEN_AS_P and name == "key":
+        if page_object.attribute(name) is None:
+            raise KeyError(name)
+        return KEY_CODE_ENTRY
     if series not in SERIES_WRITTEN_AS_P and name in ("first", "time"):
         if not has_effect(page_object):
             raise KeyError(name)

@@ -43,11 +43,11 @@ but that are likely mistakes. Each has a rule's name:
     with event-left-out, `partial` removes it, but only when every page
     including the file says it. The build and the compile print it too.
   - attribute-reads-0, in nxlang: a page's code that reads the aph, drag,
-    effect, first, or time of one of the page's components, when the
-    folder's screen is of the Basic, Enhanced, or Discovery series
-    (editor_limits.ATTRIBUTES_READ_AS_0). Those series do not have these
-    attributes, so the read gives 0. A line that sets one of them gets no
-    warning, because the build rejects that line.
+    effect, first, time, or key of one of the page's components, or the
+    page's own aph, when the folder's screen is of the Basic, Enhanced, or
+    Discovery series (editor_limits.reads_as_0). Those series do not have
+    these attributes, so the read gives 0. A line that sets one of them
+    gets no warning, because the build rejects that line.
   - page-place, in either language: a page file's x, y, w, or h of its
     page that is not the screen's place and size, on its line. The build
     gives the page the screen's instead, as the Nextion Editor compiles it.
@@ -87,7 +87,7 @@ from nxwright.language.editor_code import hex_written_0x, keep_editor_meaning
 from nxwright.language.nxlang import BYTE_COMMANDS, editor_number, is_constant_line, token_spans
 from nxwright.project.attribute_descriptions import type_has
 from nxwright.project.component_defaults import nxwright_defaults
-from nxwright.project.editor_limits import ATTRIBUTES_READ_AS_0
+from nxwright.project.editor_limits import ATTRIBUTES_READ_AS_0, reads_as_0
 from nxwright.project.media_files import VIDEO_HEAD_SIZE, sound_file_problem, sound_form_problem
 from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
 from nxwright.project.pictures import picture_problem
@@ -474,16 +474,15 @@ def _attributes_reading_0(app: dict, read) -> list:
 def _attributes_reading_0_on_page(app: dict, read, page: str) -> list:
     """Returns the attribute-reads-0 warning Findings of the page `page`.
     There is one for each read of an attribute that gives 0 on the folder's
-    screen (editor_limits.ATTRIBUTES_READ_AS_0), in the page's own .nx file
-    and in the files that it includes. Only a component of the page is
-    checked, given by its name, as in `t0.aph`, or with the page's name
-    first, as in `page0.t0.aph`. A name inside a quoted text is not a read.
-    An attribute that the code sets gets no warning, because the build
-    rejects the line that sets it."""
+    screen (editor_limits.reads_as_0), in the page's own .nx file and in
+    the files that it includes. Only the page and its components are
+    checked, each given by its name, as in `t0.aph` or `page0.aph`, or with
+    the page's name first, as in `page0.t0.aph`. A name inside a quoted
+    text is not a read. An attribute that the code sets gets no warning,
+    because the build rejects the line that sets it."""
     try:
         screen = screen_model(app)
-        attributes = ATTRIBUTES_READ_AS_0.get(screen.series) if screen is not None else None
-        if not attributes:
+        if screen is None or screen.series not in ATTRIBUTES_READ_AS_0:
             return []
         types = types_in_page_data(tomllib.loads(read(page_toml_path(page))))
         texts = {path: read(path) for path in page_code_files(page, read)}
@@ -502,14 +501,13 @@ def _attributes_reading_0_on_page(app: dict, read, page: str) -> list:
                     if third is not None and first != page:
                         continue    # a component of another page
                     name, attribute = (first, second) if third is None else (second, third)
-                    sets = place == 0 and match.start() == 0 and _SETS.match(part, match.end())
-                    if attribute not in attributes or sets:
+                    if place == 0 and match.start() == 0 and _SETS.match(part, match.end()):
                         continue
                     type_name = types.get(name)
                     if isinstance(type_name, int):
                         type_name = TYPE_NAMES.get(type_name)
-                    # A page's own attributes were not measured on a screen.
-                    if (not isinstance(type_name, str) or type_name == "page"
+                    if (not isinstance(type_name, str)
+                            or not reads_as_0(type_name, attribute, screen.series)
                             or not type_has(type_name, attribute)):
                         continue
                     found.append(Finding(
