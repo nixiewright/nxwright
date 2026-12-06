@@ -64,7 +64,7 @@ If one of these probes no longer matches, the new release may have fixed its bug
 
 Some of these bugs make the Nextion Editor reject code that ought to compile, and nxwright's build rejects the same code. The probe of such a bug is a rejection probe (`tools/tft/probing/copied_rejections.py`), which matches while the Nextion Editor still rejects the code with the error that the probe expects.
 
-When you make nxwright match a bug in the Nextion Editor, add the bug to `matched_editor_bugs.py`. If the bug makes the Nextion Editor reject code, add its probe to `copied_rejections.py`.
+When you make nxwright match a bug in the Nextion Editor, add the bug to `matched_editor_bugs.py`. If the bug makes the Nextion Editor reject code, add its probe to `copied_rejections.py`. Then run `python -m tools.nextion_bugs`, which writes the list into [NEXTION_BUGS.md](../../NEXTION_BUGS.md).
 
 nxwright's simulator also matches some bugs in a screen's firmware, which have a list of their own, with checks that run on a real screen ([tools/screen/README.md](../screen/README.md#the-firmwares-bugs)).
 

@@ -51,7 +51,7 @@ Set the value back to 4096 afterwards, since the probe's tests need it.
 
 ## The firmware's bugs
 
-nxwright's simulator does what a real screen does, even where that is a bug. `matched_firmware_bugs.py` lists the firmware's bugs that the simulator matches, each with the checks that show it and the code that matches it. When you make nxwright's simulator match another bug in the firmware, add the bug to the list, with a check that expects what a real screen answered. A bug goes in the list only once a real screen has shown it.
+nxwright's simulator does what a real screen does, even where that is a bug. `matched_firmware_bugs.py` lists the firmware's bugs that the simulator matches, each with the checks that show it and the code that matches it. A bug goes in the list only once a real screen has shown it. When you make nxwright's simulator match another bug in the firmware, add the bug to the list, with a check that expects what a real screen answered. Then run `python -m tools.nextion_bugs`, which writes the list into [NEXTION_BUGS.md](../../NEXTION_BUGS.md).
 
 A later firmware may fix one of these bugs, and nxwright's simulator should then stop matching it. `firmware_bug_probe.py` runs the list's checks on a screen, and reports the bugs that the screen no longer shows. Each check expects what an NX8048P070 answered, so use a screen of the Intelligent series. Follow steps 1 and 2 of [Running it](#running-it), then run the probe with the screen's port.
 

@@ -474,6 +474,7 @@ A few more commands you will use:
 - [docs/screen-code.md](https://github.com/nixiewright/nxwright/blob/main/docs/screen-code.md): how tests and the simulator run Nextion code.
 - [docs/format.md](https://github.com/nixiewright/nxwright/blob/main/docs/format.md): what is known of the Nextion Editor's project file.
 - [docs/dumps.md](https://github.com/nixiewright/nxwright/blob/main/docs/dumps.md): writing a project file out as text with `nxwright dump`, and back with `nxwright write`.
+- [NEXTION_BUGS.md](https://github.com/nixiewright/nxwright/blob/main/NEXTION_BUGS.md): the bugs in the Nextion Editor and in the screen's firmware that nxwright matches on purpose.
 - [ROADMAP.md](https://github.com/nixiewright/nxwright/blob/main/ROADMAP.md): what nxwright may do next.
 - [CHANGELOG.md](https://github.com/nixiewright/nxwright/blob/main/CHANGELOG.md): what changed in each version.
 
