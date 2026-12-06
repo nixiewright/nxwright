@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from nxwright.source.folder_index import FolderIndex, Place, page_of
 from nxwright.source.nx_files import event_label
+from nxwright.source.page_source import page_toml_path
 
 # The protocol's numbers for kinds of symbol.
 CLASS, FIELD, FUNCTION, VARIABLE, CONSTANT, EVENT = 5, 8, 12, 13, 14, 24
@@ -31,6 +32,11 @@ def file_symbols(index: FolderIndex, path: str) -> list:
     """Returns the Symbols of the outline of the folder's file `path`."""
     if page_of(path):
         return _page_symbols(index, page_of(path))
+    if index.page_at(path):
+        return [Symbol(page_object.name, FIELD, page_object.place, page_object.first_line,
+                       page_object.last_line, page_object.type)
+                for page_object in index.page_objects[index.page_at(path)]
+                if page_object.place.path == path]
     nx_file = index.nx_file(path) if path.endswith(".nx") else None
     if nx_file is None:
         return []
@@ -50,7 +56,8 @@ def file_symbols(index: FolderIndex, path: str) -> list:
 
 
 def _page_symbols(index: FolderIndex, page: str) -> list:
-    objects = index.page_objects.get(page, [])
+    objects = [page_object for page_object in index.page_objects.get(page, [])
+               if page_object.place.path == page_toml_path(page)]
     if not objects:
         return []
     symbols = [Symbol(page_object.name, FIELD, page_object.place, page_object.first_line,

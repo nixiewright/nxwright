@@ -247,6 +247,7 @@ async function startServer(searched: NxwrightSearch): Promise<void> {
     documentSelector: [
       { scheme: "file", language: "nxwright" },
       { scheme: "file", pattern: "**/pages/*.page.toml" },
+      { scheme: "file", pattern: "**/*.components.toml" },
       { scheme: "file", pattern: "**/app.toml" },
       // SVG pictures and the files they use, so that the picture editor
       // can draw a picture from their unsaved text.

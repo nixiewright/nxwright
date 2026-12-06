@@ -790,9 +790,13 @@ class ArrangeTest(ComponentsTestCase):
     def names(self) -> list:
         return [table["name"] for table in self.tables()]
 
+    def apply(self, edits: dict):
+        """Applies {path: [TextEdit]} to the folder's files."""
+        for path, file_edits in edits.items():
+            self.write(path, applied(self.text(path), file_edits))
+
     def place(self, places: dict):
-        edits = place_components(self.index(), self.read(), "page0", places)
-        self.write("pages/page0.page.toml", applied(self.text("pages/page0.page.toml"), edits))
+        self.apply(place_components(self.index(), self.read(), "page0", places))
 
     def reorder(self, names: list, direction: str):
         edits = reorder_components(self.index(), self.read(), "page0", names, direction)
@@ -825,15 +829,12 @@ class ArrangeTest(ComponentsTestCase):
         self.assertEqual(places["b0"], [15, 20, 100, 2])
 
     def test_locked_and_unlocked(self):
-        edits = lock_components(self.index(), self.read(), "page0", ["b0", "b2"], True)
-        self.write("pages/page0.page.toml", applied(self.text("pages/page0.page.toml"), edits))
+        self.apply(lock_components(self.index(), self.read(), "page0", ["b0", "b2"], True))
         self.assertEqual([table.get("lockobj") for table in self.tables()], [None, 1, None, 1])
         # Locking a component locked already leaves it so.
-        edits = lock_components(self.index(), self.read(), "page0", ["b2"], True)
-        self.write("pages/page0.page.toml", applied(self.text("pages/page0.page.toml"), edits))
+        self.apply(lock_components(self.index(), self.read(), "page0", ["b2"], True))
         self.assertEqual([table.get("lockobj") for table in self.tables()], [None, 1, None, 1])
-        edits = lock_components(self.index(), self.read(), "page0", ["b0"], False)
-        self.write("pages/page0.page.toml", applied(self.text("pages/page0.page.toml"), edits))
+        self.apply(lock_components(self.index(), self.read(), "page0", ["b0"], False))
         # Unlocked is the default, which the table leaves out.
         self.assertEqual([table.get("lockobj") for table in self.tables()], [None, None, None, 1])
         uri = uri_of(self.root / "pages/page0.page.toml")
@@ -841,8 +842,7 @@ class ArrangeTest(ComponentsTestCase):
         self.assertEqual(list(reply["changes"]), [uri])
 
     def group(self, names: list, grouped: bool = True):
-        edits = group_components(self.index(), self.read(), "page0", names, grouped)
-        self.write("pages/page0.page.toml", applied(self.text("pages/page0.page.toml"), edits))
+        self.apply(group_components(self.index(), self.read(), "page0", names, grouped))
 
     def groups(self) -> list:
         return [(table.get("groupid0"), table.get("groupid1")) for table in self.tables()]

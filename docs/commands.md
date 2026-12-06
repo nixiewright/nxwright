@@ -74,6 +74,7 @@ nxwright extract thermostat.HMI app
 
 - The folder must not exist yet, or be empty. For any other folder, extract fails and changes nothing.
 - The app is named after the project file: `thermostat.HMI` gives `thermostat`.
+- Each page file holds all of its page's components. A project file does not record which components came from an included file ([Shared components](source-folder.md#shared-components)).
 - Close the project in the Nextion Editor before you extract it, because the Nextion Editor locks a project it has open.
 - Extract drops blank lines from the project's code, and warns about each event, macro, or `program.s` that had any. This does not change the app, because the Nextion Editor compiles blank lines to nothing.
 - If the project contains something a source folder cannot represent, such as a control character in code, extract stops with an error before writing anything.

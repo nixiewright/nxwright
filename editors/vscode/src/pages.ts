@@ -38,7 +38,10 @@ export function nxOf(pageFile: vscode.Uri): vscode.Uri {
 export interface PageObject {
   name: string;
   type: string;
-  // The lines of its table in the page file.
+  // The file holding its table: the page file, or a file it includes. An
+  // older toolchain does not give it.
+  uri?: string;
+  // The lines of its table in that file.
   firstLine: number;
   lastLine: number;
   // Its type's events, and whether each has code. An older toolchain does
@@ -47,6 +50,12 @@ export interface PageObject {
   // True when no event can be added to it, because it or its page is
   // locked. An older toolchain does not give it.
   eventsLocked?: boolean;
+}
+
+// The URI of the file holding the table of `entry`, an object of the page
+// whose .page.toml file is `toml`.
+export function tableUri(entry: { uri?: string }, toml: vscode.Uri): string {
+  return entry.uri ?? toml.toString();
 }
 
 export class Pages {
@@ -123,24 +132,29 @@ export class Pages {
     this.selectionChanged.fire(toml);
   }
 
-  // Selects the object whose table holds the cursor of the shown page's .page.toml file.
+  // Selects the object whose table holds the cursor of the shown page's
+  // .page.toml file, or of a file it includes.
   cursorMoved(editor: vscode.TextEditor): void {
-    if (editor.document.uri.toString() !== this.shownToml?.toString()) {
+    const toml = this.shownToml;
+    if (!toml) {
       return;
     }
+    const uri = editor.document.uri.toString();
     const line = editor.selection.active.line;
     const found = this.shownObjects.find((entry) =>
+      vscode.Uri.parse(tableUri(entry, toml)).toString() === uri &&
       entry.firstLine <= line && line <= entry.lastLine);
     if (found) {
-      this.select(this.shownToml, found.name);
+      this.select(toml, found.name);
     }
   }
 
-  // Lists the objects again after a pause, once the shown page's file or
-  // any .nx file changes. An edit to a .nx file can change which events
-  // have code.
+  // Lists the objects again after a pause, once the shown page's file, a
+  // file it may include, or any .nx file changes. An edit to a .nx file can
+  // change which events have code.
   changed(uri: vscode.Uri): void {
-    if (uri.toString() === this.shownToml?.toString() || uri.fsPath.endsWith(".nx")) {
+    if (uri.toString() === this.shownToml?.toString() || uri.fsPath.endsWith(".nx") ||
+        uri.fsPath.endsWith(".components.toml")) {
       // A list asked for before the change no longer counts.
       this.asked++;
       if (this.refreshing) {

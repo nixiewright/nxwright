@@ -90,7 +90,7 @@ from nxwright.language_server.nxlang_switch import nxlang_switch
 from nxwright.language_server.page_editing import (component_events, default_event,
                                                    key_binding, locked_objects, object_events,
                                                    properties, what_locks_events)
-from nxwright.source.page_edits import attribute_edits, page_lock_edits
+from nxwright.source.page_edits import attribute_edits, component_file, page_lock_edits
 from nxwright.language_server.page_components import (add_component, clear_events,
                                                        component_types, copy_components,
                                                        delete_components, group_components,
@@ -110,7 +110,7 @@ from nxwright.project.screen_copy import ROTATIONS
 from nxwright.project.screen_models import MODELS, model_named
 from nxwright.language.nxlang_samples import MORE_FEATURES, panel_sections
 from nxwright.language.resource_names import LISTS, NOUNS
-from nxwright.source.resource_numbers import (PAGE, PAGE_FILE_SUFFIX, as_name, number_files,
+from nxwright.source.resource_numbers import (PAGE, TABLE_FILE_SUFFIXES, as_name, number_files,
                                               page_number_as_name, placed_numbers,
                                               placed_page_numbers)
 from nxwright.source.source_folder import (LANGUAGES, NXLANG, SOURCE_FORMAT, add_page, app_name,
@@ -577,7 +577,7 @@ class NxwrightServer(LanguageServer):
         those on lines that did not change, and the first of the four is a
         CurrentLines, which gives only the files' lines."""
         found = self._root_and_path(uri)
-        if found is None or not found[1].endswith((".nx", PAGE_FILE_SUFFIX)):
+        if found is None or not found[1].endswith((".nx",) + TABLE_FILE_SUFFIXES):
             return None
         root, path = found
         # While a change waits to be checked, finding the numbers again
@@ -659,7 +659,7 @@ class NxwrightServer(LanguageServer):
             # Only the argument of `page` can be written as a name. A number given
             # to `dp` stays a number.
             for path in number_files(index, folder.app):
-                if path.endswith(PAGE_FILE_SUFFIX):
+                if path.endswith(TABLE_FILE_SUFFIXES):
                     continue
                 for number in placed_page_numbers(folder, index, path):
                     name = page_number_as_name(folder, number)
@@ -717,8 +717,8 @@ class NxwrightServer(LanguageServer):
 
     def _page_objects(self, params: dict):
         """Returns the objects of the page that the request's file belongs
-        to, the page itself first. Each object comes with the lines of its
-        table, its events (page_editing.object_events), and "eventsLocked",
+        to, the page itself first. Each object comes with the "uri" of the
+        file holding its table, the lines of its table, its events (page_editing.object_events), and "eventsLocked",
         true when no event can be added to it (page_editing.locked_objects).
         The lines are used to select the object whose table the cursor is
         in. The page file is read line by line, so the objects of a
@@ -734,6 +734,7 @@ class NxwrightServer(LanguageServer):
         locked = locked_objects(read, page)
         return {"page": page,
                 "objects": [{"name": entry.name, "type": entry.type,
+                             "uri": uri_of(index.root / entry.place.path),
                              "firstLine": entry.first_line, "lastLine": entry.last_line,
                              "events": its_events, "eventsLocked": entry.name in locked}
                             for entry, its_events in zip(index.page_objects[page], events)]}
@@ -823,7 +824,7 @@ class NxwrightServer(LanguageServer):
         index, page = self._unlocked_page_of(params)
         edits = place_components(index, self._texts.folder_reader(index.root), page,
                                  params["places"])
-        return self._workspace_edit(index, {page_toml_path(page): edits})
+        return self._workspace_edit(index, edits)
 
     def _reorder_components(self, params: dict) -> dict:
         """Returns the protocol's WorkspaceEdit moving the components `names`
@@ -840,7 +841,7 @@ class NxwrightServer(LanguageServer):
         index, page = self._unlocked_page_of(params)
         edits = lock_components(index, self._texts.folder_reader(index.root), page,
                                 params["names"], params["locked"] is True)
-        return self._workspace_edit(index, {page_toml_path(page): edits})
+        return self._workspace_edit(index, edits)
 
     def _lock_page(self, params: dict) -> dict:
         """Returns the protocol's WorkspaceEdit that locks the page if
@@ -889,7 +890,7 @@ class NxwrightServer(LanguageServer):
         index, page = self._unlocked_page_of(params)
         edits = group_components(index, self._texts.folder_reader(index.root), page,
                                  params["names"], params["grouped"] is True)
-        return self._workspace_edit(index, {page_toml_path(page): edits})
+        return self._workspace_edit(index, edits)
 
     def _paste_components(self, params: dict) -> dict:
         """Returns {"edit", "names"}: the protocol's WorkspaceEdit pasting the
@@ -925,9 +926,11 @@ class NxwrightServer(LanguageServer):
 
     def _component_properties(self, params: dict) -> dict:
         """Returns what the properties panel shows of the object `name` of
-        the page (page_editing.properties)."""
+        the page (page_editing.properties), with the "uri" of the file
+        holding its table."""
         index, page, name = self._page_object(params)
-        return properties(index, self._texts.folder_reader(index.root), page, name)
+        found = properties(index, self._texts.folder_reader(index.root), page, name)
+        return dict(found, uri=uri_of(index.root / found["path"]))
 
     def _set_attributes(self, params: dict) -> dict:
         """Returns the protocol's WorkspaceEdit setting `values`, {attribute:
@@ -940,7 +943,7 @@ class NxwrightServer(LanguageServer):
         edits = attribute_edits(index, self._texts.folder_reader(index.root), page, name,
                                 params["values"],
                                 nearest_colours=params.get("nearestColours") is True)
-        return self._workspace_edit(index, {page_toml_path(page): edits})
+        return self._workspace_edit(index, {component_file(index, page, name): edits})
 
     def _key_binding(self, params: dict) -> dict:
         """Returns what setting the `key` of the object `name` to `key`

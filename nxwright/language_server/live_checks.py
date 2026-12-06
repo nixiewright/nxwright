@@ -245,6 +245,9 @@ class LiveChecks:
                 pages.update(index.pages_naming(page_of(path)))
             elif path.endswith(".nx"):
                 pages.update(index.pages_using(path))
+            for page in index.pages_including(path):
+                pages.add(page)
+                pages.update(index.pages_naming(page))
         return pages
 
     def _send(self, root: Path, index: FolderIndex, state: _FolderState, waiting=(),

@@ -113,6 +113,12 @@ component: to the end of the ID order, or right after the page, keeping
 their order. As deleting does, this changes IDs, so that an ID written as a
 number then names another.
 
+A component whose table is in a file the page file includes
+(page_includes.py) is changed in that file. Deleting it is refused when
+other pages include the file too. In the ID order, an include table moves
+as one table, past which the page's own components move; a component of the
+included file is refused a move of its own.
+
 The edits count columns in Python's characters; the server gives them to
 the editor in its own units (server.py).
 """
@@ -130,7 +136,7 @@ from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
 from nxwright.source.definitions import dotted_names
 from nxwright.source.folder_index import line_tokens
 from nxwright.language_server.page_editing import value_kind
-from nxwright.source.page_edits import attribute_edits, edited_text
+from nxwright.source.page_edits import attribute_edits, component_file, edited_text
 from nxwright.source.references import references
 from nxwright.project.attribute_descriptions import described_by_type
 from nxwright.project.attribute_values import number_from_bytes
@@ -141,7 +147,8 @@ from nxwright.source.folder_check import check_folder
 from nxwright.source.nx_files import event_heading, read_event_heading, with_code_added
 from nxwright.project.toml_lines import KEY_LINE
 from nxwright.source.page_source import (attribute_value, component_properties, page_data,
-                                         page_nx_path, page_toml_error, page_toml_path)
+                                         page_nx_path, page_text, page_toml_error,
+                                         page_toml_path)
 from nxwright.source.source_folder import folder_defines, folder_lister, read_page_toml
 
 
@@ -214,6 +221,7 @@ def delete_components(index, read, page: str, names: list) -> dict:
     left_out = {}       # {path: set of line numbers}
     for name in names:
         found = objects[name]
+        _refuse_shared_table(index, page, found)
         removed.setdefault(found.place.path, set()).update(
             _table_lines(index.lines(found.place.path), found))
         _add_code_lines(index, page, name, removed, left_out)
@@ -249,10 +257,10 @@ def copy_components(index, read, page: str, names: list) -> dict:
     (_refuse_unread_code)."""
     _components_named(index, page, names, "copied")
     _refuse_unread_code(index, read, page)
-    lines = index.lines(page_toml_path(page))
     tables = []
     for entry in index.page_objects[page][1:]:
         if entry.name in names:
+            lines = index.lines(entry.place.path)
             tables.append("".join(lines[number] + "\n" for number in _table_lines(lines, entry)))
     code = []
     for name in names:
@@ -350,14 +358,12 @@ def paste_parts(index, read, exists, page: str, names: list, text: str, code: li
     if "code" in parts:
         _refuse_unread_code(index, read, page)
     page_toml = read_page_toml(read, page)
-    path = page_toml_path(page)
-    page_text = read(path)
     types = {table.get("name"): table.get("type") for table in _page_tables(read, page)}
     copied_values = _copied_values(copied, page_toml) if "attributes" in parts else []
     # A part the copied table cannot give, such as a size it lacks, changes nothing.
     placed = [part for part, keys in (("size", ("w", "h")), ("position", ("x", "y")))
               if part in parts and all(isinstance(copied.get(key), int) for key in keys)]
-    page_edits, notes = [], []
+    edits, notes = {}, []
     for name in names:
         values = {}
         has_place = "x" in _type_defaults(page_toml, types[name]).names()
@@ -372,11 +378,11 @@ def paste_parts(index, read, exists, page: str, names: list, text: str, code: li
         values.update(_attribute_values(name, types[name], copied["type"], copied_values,
                                         page_toml, notes))
         if values:
-            page_edits += attribute_edits(index, read, page, name, values)
-    new_page_text = edited_text(page_text, page_edits)
+            _add_attribute_edits(edits, index, read, page, name, values)
     if checked:
-        _refuse_breaking(index, read, exists, page, {path: new_page_text}, "pasting parts")
-    edits = {path: page_edits} if page_edits else {}
+        _refuse_breaking(index, read, exists, page,
+                         {path: edited_text(read(path), file_edits)
+                          for path, file_edits in edits.items()}, "pasting parts")
     created = []
     if "code" in parts and code:
         for nx_path, (old_text, new_text) in _pasted_code(index, read, exists, page, names,
@@ -647,46 +653,57 @@ def _regrouped(tables: list, components: list) -> list:
     return [new.get(pair) for pair in pairs]
 
 
-def place_components(index, read, page: str, places: dict) -> list:
-    """Returns the protocol's TextEdits of the page file placing several
-    components of `page` at once, `places` being {name: {"x", "y", "w",
-    "h"}}. Raises NxwrightError for a width or height under the Editor's
+def place_components(index, read, page: str, places: dict) -> dict:
+    """Returns {path: [TextEdit]} placing several components of `page` at
+    once, `places` being {name: {"x", "y", "w", "h"}}, in the files holding
+    their tables. Raises NxwrightError for a width or height under the Editor's
     least, which the build refuses too, and as setting each attribute would
     (page_edits.attribute_edits)."""
     _components_named(index, page, list(places), "placed")
-    edits = []
+    edits = {}
     for name, place in places.items():
         if place["w"] < LEAST_SIDE or place["h"] < LEAST_SIDE:
             raise NxwrightError("`%s` would be %d by %d. It must be at least %d by %d."
                                 % (name, place["w"], place["h"], LEAST_SIDE, LEAST_SIDE))
-        edits += attribute_edits(index, read, page, name,
-                                 {key: place[key] for key in ("x", "y", "w", "h")})
+        _add_attribute_edits(edits, index, read, page, name,
+                             {key: place[key] for key in ("x", "y", "w", "h")})
     return edits
 
 
-def lock_components(index, read, page: str, names: list, locked: bool) -> list:
-    """Returns the protocol's TextEdits of the page file locking the
-    components `names` of `page`, or unlocking them."""
+def lock_components(index, read, page: str, names: list, locked: bool) -> dict:
+    """Returns {path: [TextEdit]} locking the components `names` of `page`,
+    or unlocking them, in the files holding their tables."""
     _components_named(index, page, names, "locked like a component", ": use Lock page")
-    edits = []
+    edits = {}
     for name in names:
-        edits += attribute_edits(index, read, page, name, {"lockobj": 1 if locked else 0})
+        _add_attribute_edits(edits, index, read, page, name, {"lockobj": 1 if locked else 0})
     return edits
 
 
-def group_components(index, read, page: str, names: list, grouped: bool) -> list:
-    """Returns the protocol's TextEdits of the page file giving the
-    components `names` of `page` a new group of their own, or taking them
-    out of theirs."""
+def group_components(index, read, page: str, names: list, grouped: bool) -> dict:
+    """Returns {path: [TextEdit]} giving the components `names` of `page` a
+    new group of their own, or taking them out of theirs, in the files
+    holding their tables."""
     _components_named(index, page, names, "grouped", "")
     pair = {"groupid0": NO_GROUP, "groupid1": 0}
     if grouped:
-        path = page_toml_path(page)
-        pair["groupid0"] = new_groupid0(_page_tables(read, page))
-    edits = []
+        pages = {page}
+        for name in names:
+            pages.update(index.pages_including(component_file(index, page, name)))
+        pair["groupid0"] = new_groupid0([table for each in sorted(pages)
+                                         for table in _page_tables(read, each)])
+    edits = {}
     for name in names:
-        edits += attribute_edits(index, read, page, name, pair)
+        _add_attribute_edits(edits, index, read, page, name, pair)
     return edits
+
+
+def _add_attribute_edits(edits: dict, index, read, page: str, name: str, values: dict):
+    """Adds to `edits`, {path: [TextEdit]}, those setting `values` of the
+    component `name` of `page` (page_edits.attribute_edits)."""
+    found = attribute_edits(index, read, page, name, values)
+    if found:
+        edits.setdefault(component_file(index, page, name), []).extend(found)
 
 
 def reorder_components(index, read, page: str, names: list, direction: str) -> list:
@@ -698,9 +715,16 @@ def reorder_components(index, read, page: str, names: list, direction: str) -> l
     if direction not in ("forward", "backward", "front", "back"):
         raise NxwrightError("components move forward, backward, to the front, or to the back, "
                             "not %s" % direction)
-    _components_named(index, page, names, "moved")
-    tables = index.page_objects[page][1:]
-    order = [entry.name for entry in tables]
+    for name, found in _components_named(index, page, names, "moved").items():
+        if found.include is not None:
+            raise NxwrightError("%s is in %s: move its include table in the page file instead"
+                                % (name, found.place.path))
+    # The page file's own tables, an include table standing for the
+    # components of its file.
+    units = sorted([entry for entry in index.page_objects[page][1:] if entry.include is None]
+                   + index.page_includes.get(page, []), key=lambda unit: unit.first_line)
+    order = [getattr(unit, "name", number) for number, unit in enumerate(units)]
+    tables = dict(zip(order, units))
     if direction in ("front", "back"):
         new_order = _moved_to_an_end(order, set(names), direction == "front")
     else:
@@ -710,7 +734,7 @@ def reorder_components(index, read, page: str, names: list, direction: str) -> l
     path = page_toml_path(page)
     text = read(path)
     lines = text.split("\n")
-    own = {entry.name: _table_lines(lines, entry) for entry in tables}
+    own = {key: _table_lines(lines, table) for key, table in tables.items()}
     head = lines[:own[order[0]].start]
     tail = lines[own[order[-1]].stop:]
     body = "\n\n".join("\n".join(lines[number] for number in own[name]) for name in new_order)
@@ -757,7 +781,7 @@ def _page_tables(read, page: str) -> list:
     `read(path)`, their placeholders filled in (page_data). Raises
     NxwrightError for a file that does not read."""
     try:
-        return page_data(read(page_toml_path(page)), page,
+        return page_data(page_text(read, page), page,
                          folder_defines(read)).get("component", [])
     except tomllib.TOMLDecodeError as error:
         raise page_toml_error(error, page) from None
@@ -853,6 +877,15 @@ def _names_with_included_code(index, page: str) -> dict:
                 if not block.is_function:
                     found.setdefault(block.name, path)
     return found
+
+
+def _refuse_shared_table(index, page: str, found):
+    """Raises NxwrightError when the table of the component `found` of
+    `page` is in a file other pages include too: deleting it there would
+    delete it from those pages."""
+    if found.include is not None and index.pages_including(found.place.path) != [page]:
+        raise NxwrightError("%s is in %s, which other pages include too"
+                            % (found.name, found.place.path))
 
 
 def _refuse_shared_code(index, page: str, name: str, path: str):

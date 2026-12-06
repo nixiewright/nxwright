@@ -25,7 +25,7 @@ from nxwright.language_server.attributes import (attribute_markdown, has_attribu
                                                  type_defaults)
 from nxwright.language_server.file_texts import uri_of
 from nxwright.source.folder_index import (APP_FILE, FolderIndex, file_start,
-                                          line_tokens, page_of, picture_of)
+                                          line_tokens, picture_of)
 from nxwright.source.references import targets_at
 from nxwright.project.zi_font import ONE_BYTE_ENCODINGS, UTF8, font_facts, parse_font_header
 from nxwright.source.page_source import page_toml_path
@@ -153,9 +153,9 @@ def _attribute(index: FolderIndex, path: str, line: int, column: int):
     lines = index.lines(path) or []
     if line >= len(lines):
         return None
-    page = page_of(path)
+    page = index.page_at(path)
     if page is not None:
-        found = _attribute_in_page_file(index, page, lines[line], line, column)
+        found = _attribute_in_page_file(index, page, path, lines[line], line, column)
     elif path.endswith(".nx"):
         found = _attribute_in_code(index, path, lines[line], column)
     else:
@@ -188,14 +188,17 @@ def _attribute_in_code(index: FolderIndex, path: str, text: str, column: int):
     return tokens[at][1], [page_object.type for page_object in objects]
 
 
-def _attribute_in_page_file(index: FolderIndex, page: str, text: str, line: int, column: int):
+def _attribute_in_page_file(index: FolderIndex, page: str, path: str, text: str, line: int,
+                            column: int):
     """Returns (the attribute, [the type of its table's object]) for the key
-    at `column` of a page file's line, or None."""
+    at `column` of a line of `page`'s page file, or of a file it includes,
+    `path`, or None."""
     key = _KEY.match(text)
     if key is None or not key.start(1) <= column <= key.end(1):
         return None
     for page_object in index.page_objects.get(page, []):
-        if page_object.first_line < line <= page_object.last_line:
+        if (page_object.place.path == path
+                and page_object.first_line < line <= page_object.last_line):
             return key[1], [page_object.type]
     return None
 

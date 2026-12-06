@@ -218,17 +218,17 @@ def _uses_by_name(index: FolderIndex, listed: str, name: str) -> list:
 
 def _uses_in_page_files(folder, index: FolderIndex, kind: str, ids: range, own: int,
                         name: str) -> list:
-    """Returns where the page files use a resource of `kind`, in an attribute
-    that takes one. A use is a number in `ids`, written in the page file or
-    taken from the defaults, a use of the resource itself where it is `own`,
-    its own ID; or the resource's `name`, given through a define's
-    placeholder, such as "%LOGO%".
+    """Returns where the page files, and the files they include, use a
+    resource of `kind`, in an attribute that takes one. A use is a number in
+    `ids`, written in the file or taken from the defaults, a use of the
+    resource itself where it is `own`, its own ID; or the resource's `name`,
+    given through a define's placeholder, such as "%LOGO%".
     _uses_by_name finds a name written directly in the page file."""
     uses = []
-    for page in folder.app["pages"]:
-        path = page_toml_path(page)
-        text = "\n".join(index.lines(path))
-        data = page_data(text, page, folder.app.get("defines"))
+    pages = {page_toml_path(page): page for page in folder.app["pages"]}
+    for path in list(pages) + index.component_files():
+        text = "\n".join(index.lines(path) or [])
+        data = page_data(text, pages.get(path) or index.page_at(path), folder.app.get("defines"))
         written = tomllib.loads(text)
         for table, as_written in zip(_tables(data), _tables(written)):
             object_type = TYPES_BY_NAME.get(table.get("type"))

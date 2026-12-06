@@ -310,15 +310,15 @@ def read_nx_file(path: str, text: str) -> NxFile:
                   frozenset(words["strict"]))
 
 
-def resolve(including: str, written: str, number: int) -> str:
+def resolve(including: str, written: str, number: int, suffix: str = ".nx") -> str:
     """Returns the source folder path of an include written in file `including`.
 
-    Raises NxwrightError unless it is a relative path with "/", ending in .nx,
-    that stays inside the source folder.
+    Raises NxwrightError unless it is a relative path with "/", ending in
+    `suffix`, that stays inside the source folder.
     """
-    if not written.endswith(".nx"):
-        raise NxwrightError("included files must use the `.nx` extension", file=including,
-                            line=number)
+    if not written.endswith(suffix):
+        raise NxwrightError("included files must use the `%s` extension" % suffix,
+                            file=including, line=number)
     if "\\" in written:
         raise NxwrightError("`%s` must use `/`, not `\\`" % written, file=including, line=number)
     if written.startswith("/") or ":" in written:

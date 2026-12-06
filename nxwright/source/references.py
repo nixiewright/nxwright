@@ -4,8 +4,8 @@ All References.
 A place uses a name when Ctrl+click there would open the name's definition
 (definitions.py), so the two can never disagree. The search reads each
 place where the name's text stands as a whole word, in the folder's .nx
-files, its page files, and app.toml, and keeps those whose definitions
-include the name's. An included file is used by the include lines that
+files, its page files and the files they include, and app.toml, and keeps
+those whose definitions include the name's. An included file is used by the include lines that
 name it, however each writes its path.
 
 On a definition itself, such as a component's table or a constant's `const`
@@ -81,7 +81,7 @@ def _declarations_without_lookup(index: FolderIndex) -> list:
 
 def _searched_files(index: FolderIndex) -> list:
     pages = [page_toml_path(page) for page in index.pages]
-    return index.code_files() + pages + [APP_FILE]
+    return index.code_files() + pages + index.component_files() + [APP_FILE]
 
 
 def _occurrences(file: str, number: int, text: str, names) -> list:
