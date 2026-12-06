@@ -162,6 +162,14 @@ def type_has(type_name: str, name: str) -> bool:
 
 
 @functools.cache
+def some_type_has(name: str) -> bool:
+    """Whether code may give `name` after a component of at least one type
+    (type_has). No stricter check is possible for a component whose type is
+    not known when the project is built, such as one reached through `b[]`."""
+    return any(type_has(type_name, name) for type_name in TYPES_BY_NAME)
+
+
+@functools.cache
 def _attribute_names(type_name: str):
     """The attributes nxwright's component defaults list for the type, a
     frozenset, or None for a type they do not hold."""

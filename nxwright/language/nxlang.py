@@ -127,6 +127,7 @@ from nxwright.language.code_lines import (LABEL, OWN_ATTRIBUTE, chain_parts, com
                                           outside_strings, split_line)
 from nxwright.language.code_preprocessor import message_with_both_lines, with_own_attributes
 from nxwright.language.resource_names import REFERENCE_TEXT
+from nxwright.project.attribute_descriptions import some_type_has
 from nxwright.project.device_settings import TextCodec
 from nxwright.project.editor_language import (EDITOR_COLOURS, EDITOR_PROGRAM_VARIABLES,
                                               EDITOR_SYSTEM_VARIABLES,
@@ -217,6 +218,12 @@ _TEXT_PIECE = re.compile(r"\\.|.", re.DOTALL)
 # character (_lined_up_cut).
 _HALF_WIDTH_KATAKANA = re.compile("[\uff61-\uff9f]")
 STRING_LITERAL = re.compile(r'"(?:\\.|[^"\\])*"')
+# The opening `b[` of a component reached through the screen's arrays, as
+# in `b[1]` (_check_array_attributes).
+_SCREEN_ARRAY = re.compile(r"\bb\s*\[")
+# The attribute after the closing bracket, as in the `.foo` of `b[1].foo`.
+# A name followed by a parenthesis is a method call, and does not match.
+_ATTRIBUTE_AFTER_ARRAY = re.compile(r"\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\s*\()")
 _CONST_LINE = re.compile(r"const\b")
 _INCLUDE_LINE = re.compile(r"include\b")
 FUNCTION_SIGNATURE = re.compile(r"function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)\s*"
@@ -1810,6 +1817,35 @@ def _check_no_own_attribute(code: str, number: int, where: str):
                             % where, line=number)
 
 
+def _check_array_attributes(code: str, number: int):
+    """Raises NxwrightError if the name after a component reached through
+    `b[]` is not an attribute of any component type, as in `b[1].foo` or
+    `p[0].b[1].foo`. The Nextion Editor compiles any name after `b[]`, and
+    the screen then sends the error code 0x1A when the code runs. The
+    component's type is not known when the project is built, so a name
+    passes if at least one type has it. A name before a parenthesis is a
+    method call, which has its own check (Parser.method_call)."""
+    bare = STRING_LITERAL.sub('""', code)
+    for array in _SCREEN_ARRAY.finditer(bare):
+        end = _after_closing_bracket(bare, array.end())
+        attribute = _ATTRIBUTE_AFTER_ARRAY.match(bare, end) if end is not None else None
+        if attribute and not some_type_has(attribute[1]):
+            raise NxwrightError("`%s` is not an attribute of any component type" % attribute[1],
+                                line=number)
+
+
+def _after_closing_bracket(code: str, start: int):
+    """Returns the place after the `]` that closes the `[` just before
+    `start`, or None if the line does not close it. Brackets may be nested,
+    as in `b[b[1].val]`."""
+    depth = 1
+    for place in range(start, len(code)):
+        depth += {"[": 1, "]": -1}.get(code[place], 0)
+        if depth == 0:
+            return place + 1
+    return None
+
+
 def is_constant_line(text: str) -> bool:
     """True for a `const` line of program.nx or of a page's preamble."""
     return _CONST_LINE.match(text.lstrip(" \t")) is not None
@@ -2516,6 +2552,7 @@ class _EventCompiler:
     def _compile_line(self, number: int, text: str, following: list):
         indent, code, comment = split_line(text, number)
         _check_no_own_attribute(code, number, _IN_A_FUNCTION if self.function else _IN_NO_EVENT)
+        _check_array_attributes(code, number)
         if self.pending is not None and code != "{":
             raise NxwrightError("expected `{` on the line after `if`, `while`, `for`, or `else`",
                                 line=number)

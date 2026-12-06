@@ -82,10 +82,13 @@ BUGS = [
     EditorBug(
         title="An attribute reached through `b[]` is not checked",
         what="The Nextion Editor does not check the name or the kind of an attribute reached "
-             "through the screen's arrays. `b[1].foo=5` compiles although no component has a "
+             "through `b[]`. `b[1].foo=5` compiles although no component has a "
              "`foo` attribute, and `b[2].val=\"a\"` compiles although it puts text in a number.",
-        in_nxlang="`b[1].foo=5` compiles too. Text put in a number, as in `b[2].val=\"a\"`, is "
-                  "rejected.",
+        in_nxlang="The build fails if the name after `b[]` is not an attribute of any "
+                  "component type, as in `b[1].foo=5`, or if the line puts text in a number, "
+                  "as in `b[2].val=\"a\"`. A name that is an attribute of at least one type "
+                  "still compiles, because the component that `b[1]` reaches depends on "
+                  "which page is showing when the code runs.",
         matched_in=(("nxwright/tft/statements.py", "indirect_covered"),),
         probes=("indirect-assignments",)),
     EditorBug(

@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.0] - 2026-11-25
+
+- nxlang now reports an error for a name after `b[]` that no component type has, as in `b[1].foo`.
+
 ### [0.5.6] - 2026-11-23
 
 - `nxwright compile` now compiles a `for` with a method call in its first part.

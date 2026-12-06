@@ -707,6 +707,42 @@ class RefusalTest(unittest.TestCase):
             with self.subTest(code=code), self.assertRaisesRegex(NxwrightError, message):
                 compile_lines(code)
 
+    def test_an_attribute_that_no_component_type_has_fails_through_the_screens_arrays(self):
+        # The Nextion Editor compiles any name after b[]. The type of the
+        # component is not known until the code runs, so nxlang can only
+        # tell that no type at all has the name.
+        for code in ("b[1].foo = 5", "x.val = b[1].foo", "p[0].b[1].foo = 5",
+                     "if (b[a.val].foo == 1) {\n}", "strlen b[1].foo,x.val",
+                     "strlen t0.txt,b[1].foo", "vis b[1].foo,0", 'b[1].foo = "a"',
+                     "x.val = b[b[1].val].foo", "x.val = b[b[1].foo].val",
+                     'x.val = b[1] . foo'):
+            with self.subTest(code=code), self.assertRaisesRegex(
+                    NxwrightError, ":1: `foo` is not an attribute of any component type$"):
+                compile_lines(code)
+
+    def test_an_attribute_that_some_component_type_has_compiles_through_the_screens_arrays(self):
+        for code, compiled in [("b[1].val = 5", ["b[1].val=5"]),
+                               ('b[1].txt = "a"', ['b[1].txt="a"']),
+                               ("p[0].b[1].bco = 5", ["p[0].b[1].bco=5"]),
+                               ("x.val = b[1].id", ["x.val=b[1].id"]),
+                               ("x.val = b[1].endx", ["x.val=b[1].endx"]),
+                               ("x.val = b[a.val + 1].val", ["x.val=b[a.val+1].val"]),
+                               ("vis b[1],0", ["vis b[1],0"]),
+                               # A text that only looks like code is left alone.
+                               ('t0.txt = "b[1].foo"', ['t0.txt="b[1].foo"'])]:
+            with self.subTest(code=code):
+                self.assertEqual(compile_lines(code), compiled)
+
+    def test_the_check_of_a_name_after_the_screens_arrays_leaves_other_lines_alone(self):
+        # A name before a parenthesis is a method call, and a bracket that
+        # is never closed has no name after it. The check skips both, and
+        # leaves the line to the rest of the compiler.
+        self.assertEqual(compile_lines("b[1].foo(1)"), ["b[1].foo(1)"])
+        for code, message in [("x.val = b[1].foo (1)", r":1: unexpected `\(`$"),
+                              ("x.val = b[1.foo", ":1: expected `]`$")]:
+            with self.subTest(code=code), self.assertRaisesRegex(NxwrightError, message):
+                compile_lines(code)
+
     def test_generated_prefix_is_refused_for_components(self):
         with self.assertRaisesRegex(NxwrightError, "component `__x` may not start with"):
             compile_lines("x.val = 1", components=COMPONENTS + ["__x"])

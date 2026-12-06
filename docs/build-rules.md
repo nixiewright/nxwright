@@ -143,7 +143,9 @@ The build stops at the first line that uses something that does not exist:
   - Without the page's name, the line is refused. The Nextion Editor's message depends on the line: "Invalid Variables" for `sys0=n0.val`, "Invalid Page ID" for `page n0.val`, and "Invalid Component ID" for `vis n0.val,0`.
   - If `n0` is of local scope, `sys0=page0.n0.val` is refused too ("Invalid Variables").
 
-Not checked: a component chosen as the code runs, as in `b[3].txt`, and a number in a component's place, as in `tsw 255,0`.
+Not checked: a component chosen when the code runs, as in `b[3].txt`, and a number in a component's place, as in `tsw 255,0`.
+
+In nxlang, the build does check the name of the attribute after `b[]`. It fails on a line such as `b[3].foo=5`, where no component type has a `foo` attribute, because the screen would send the error code 0x1A (invalid variable) when the line runs. The build cannot tell which component `b[3]` will be, so the name only has to be an attribute of at least one component type. In strict Nextion syntax, `b[3].foo=5` still builds, because the Nextion Editor compiles it ([NEXTION_BUGS.md](../NEXTION_BUGS.md)).
 
 ### `'&name&'`, an attribute of the event's own object
 
