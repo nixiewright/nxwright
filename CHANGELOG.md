@@ -6,7 +6,7 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ### [0.6.1] - 2026-12-06
 
-- Consisent with a real screen, the simulator now sends the success code of a typed instruction that changes page, when `bkcmd` is 1 or 3.
+- Consistent with a real screen, the simulator now sends the success code of a typed instruction that changes page, when `bkcmd` is 1 or 3.
 
 ### [0.6.0] - 2026-11-25
 
