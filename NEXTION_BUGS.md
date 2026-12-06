@@ -55,7 +55,7 @@ The Nextion Editor accepts a plain number, such as `5`, as the argument in which
 
 The Nextion Editor compiles code that reads a component's `aph`, `drag`, `effect`, `first`, or `time` for the Basic, Enhanced, and Discovery series, although those series have none of these attributes. A project can still set them, but on a Discovery screen each read gave 0, whatever value the project had set.
 
-**In nxlang:** Code that reads one of these attributes compiles on the Basic, Enhanced, and Discovery series too.
+**In nxlang:** Code that reads one of these attributes compiles too, and `nxwright check` warns that the read gives 0.
 
 ### The screen redraws components that do not overlap
 

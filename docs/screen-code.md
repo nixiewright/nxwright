@@ -93,7 +93,7 @@ Inside a condition, as in `if(b[2].bco==1)`, reading a missing attribute also an
 Code can use some attributes that the screen's series does not support, for example:
 
 - On the Edge and Intelligent series: a component's `movex`, an object's `objname`, a gauge's `wid`, or any bound ending in `_m`.
-- On the Basic, Enhanced, and Discovery series: a component's `aph`, `drag`, `effect`, `first`, or `time`.
+- On the Basic, Enhanced, and Discovery series: a component's `aph`, `drag`, `effect`, `first`, or `time`. In nxlang, `nxwright check` warns about code that reads one of these ([commands.md](commands.md#warnings)).
 
 `UNHELD_ATTRIBUTES` in `nxwright/project/editor_limits.py` has the full list.
 
@@ -101,7 +101,7 @@ A simulation knows the screen's series. When an attribute is not supported on th
 
 - Event code reads the attribute as 0. That is a number, so storing it in a `txt` is ignored (0x1C).
 - Storing a value in the attribute has no effect, and answers 0x1C, a failed assignment.
-- A typed line that uses the attribute, or `b[]` reaching it, answers 0x1A.
+- Using the attribute in a line typed on the serial line, or reaching it through `b[]`, answers 0x1A, an invalid variable.
 - The panel draws the component with the page file's value.
 
 A test has no series, so event code in a test reads the value the test gives.

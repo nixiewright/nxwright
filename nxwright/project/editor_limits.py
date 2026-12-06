@@ -262,6 +262,16 @@ UNHELD_ATTRIBUTES = {
 }
 
 
+# The attributes of UNHELD_ATTRIBUTES that were measured on a real screen:
+# a component's aph, drag, effect, first, and time on the Basic, Enhanced,
+# and Discovery series. The Nextion Editor compiles code that reads one, and
+# on an NX4832F035 each read gave 0, whatever value the project had set
+# (ResearchNotes/attributes-a-discovery-screen-lacks.md). In nxlang,
+# `nxwright check` warns about such a read (lint.py, attribute-reads-0).
+ATTRIBUTES_READ_AS_0 = {series: frozenset(["aph", "drag", "effect", "first", "time"])
+                        for series in ("T", "K", "F")}
+
+
 def screen_holds(type_name: str, attribute: str, series: str) -> bool:
     """Returns whether a screen of the series `series`, as "P", holds the
     attribute `attribute` of a component of the type `type_name`, as page

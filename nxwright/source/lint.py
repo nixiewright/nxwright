@@ -42,6 +42,12 @@ but that are likely mistakes. Each has a rule's name:
     no page including it has, which is probably a typo in its heading. As
     with event-left-out, `partial` removes it, but only when every page
     including the file says it. The build and the compile print it too.
+  - attribute-reads-0, in nxlang: a page's code that reads the aph, drag,
+    effect, first, or time of one of the page's components, when the
+    folder's screen is of the Basic, Enhanced, or Discovery series
+    (editor_limits.ATTRIBUTES_READ_AS_0). Those series do not have these
+    attributes, so the read gives 0. A line that sets one of them gets no
+    warning, because the build rejects that line.
   - page-place, in either language: a page file's x, y, w, or h of its
     page that is not the screen's place and size, on its line. The build
     gives the page the screen's instead, as the Nextion Editor compiles it.
@@ -51,7 +57,8 @@ A file the build would refuse gets no warnings: its errors come first.
 checks one page at a time, finds them in two parts instead:
   - page_warnings, the warnings that can be found by reading one page alone:
     left-to-right, unused-function, number-past-32-bits, event-never-runs,
-    and page-place, for that page's code and its page file;
+    attribute-reads-0, and page-place, for that page's code and its page
+    file;
   - shared_warnings, the others. Three rules need the code of several
     pages: unused-constant, event-left-out, and event-unused. The code of
     program.nx and of the files it includes belongs to no page, so its
@@ -71,13 +78,16 @@ resource:
 """
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 import tomllib
 
 from nxwright import NxwrightError, listed_in_words, place_text
-from nxwright.language.code_lines import command_word, minus_is_sign, split_line
+from nxwright.language.code_lines import STRING, command_word, minus_is_sign, split_line
 from nxwright.language.editor_code import hex_written_0x, keep_editor_meaning
 from nxwright.language.nxlang import BYTE_COMMANDS, editor_number, is_constant_line, token_spans
+from nxwright.project.attribute_descriptions import type_has
 from nxwright.project.component_defaults import nxwright_defaults
+from nxwright.project.editor_limits import ATTRIBUTES_READ_AS_0
 from nxwright.project.media_files import VIDEO_HEAD_SIZE, sound_file_problem, sound_form_problem
 from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
 from nxwright.project.pictures import picture_problem
@@ -85,7 +95,7 @@ from nxwright.project.screen_arithmetic import int32
 from nxwright.project.toml_lines import key_line
 from nxwright.source.nx_files import (FUNCTION_HEADING, PageFiles, event_blocks,
                                       read_event_heading, read_nx_file, read_page_files)
-from nxwright.source.device_keys import settings_from_keys
+from nxwright.source.device_keys import screen_model, settings_from_keys
 from nxwright.source.page_source import page_data, page_nx_path, page_toml_path
 from nxwright.source.source_folder import (check_picture_file, check_picture_source, code_files,
                                            is_svg_picture, line_naming, page_code_files,
@@ -100,6 +110,14 @@ ERROR, WARNING = "error", "warning"
 # names are easy to take for the events' names.
 _EVENT_PANE_NAMES = {"preinit": ("Preinitialize Event", "load"),
                      "postinit": ("Postinitialize Event", "loadend")}
+# A component's attribute in code, as in `t0.aph`, or with its page's name
+# first, as in `page0.t0.aph`. An attribute after `b[]`, as in `b[1].aph`,
+# does not match.
+_ATTRIBUTE_IN_CODE = re.compile(
+    r"(?<![\w.\]])([A-Za-z_]\w*)\.([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?")
+# An operator that sets the attribute written before it, as in
+# `t0.aph = 5` or `t0.aph++`.
+_SETS = re.compile(r"\s*(?:\+\+|--|(?:<<|>>|[-+*/%&|^])?=(?!=))")
 
 
 @dataclass(frozen=True)
@@ -129,6 +147,7 @@ def warnings(app: dict, read) -> list:
         files = code_files(app, read)
         return (_unused_constants(files, read) + _unused_functions(files, read)
                 + _numbers_past_32_bits(files, read) + _events_never_run(app, read)
+                + _attributes_reading_0(app, read)
                 + _left_out_events(app, read) + _page_places(app, read))
     return _left_to_right(app, read) + _events_never_run(app, read) + _page_places(app, read)
 
@@ -152,6 +171,7 @@ def page_warnings(app: dict, read, page: str) -> list:
         found = _unused_functions_of_page(page, paths, read) if paths else []
         for path in paths:
             found += _numbers_past_32_bits_in_file(path, read)
+        found += _attributes_reading_0_on_page(app, read, page)
     else:
         found = _left_to_right_in_file(page_nx_path(page), read)
     return (found + _events_never_run_on_page(app, read, page, nxwright_defaults())
@@ -437,6 +457,65 @@ def _events_never_run_on_page(app: dict, read, page: str, defaults: dict) -> lis
         if meant in events:
             message += ". The Nextion Editor's %s is %s" % (pane_name, meant)
         found.append(Finding(file, block.number, WARNING, message, "event-never-runs"))
+    return found
+
+
+def _attributes_reading_0(app: dict, read) -> list:
+    """Returns the attribute-reads-0 warning Findings of the folder. A read
+    in a file that several pages include gets one warning."""
+    found = []
+    for page in app["pages"]:
+        for finding in _attributes_reading_0_on_page(app, read, page):
+            if finding not in found:
+                found.append(finding)
+    return found
+
+
+def _attributes_reading_0_on_page(app: dict, read, page: str) -> list:
+    """Returns the attribute-reads-0 warning Findings of the page `page`.
+    There is one for each read of an attribute that gives 0 on the folder's
+    screen (editor_limits.ATTRIBUTES_READ_AS_0), in the page's own .nx file
+    and in the files that it includes. Only a component of the page is
+    checked, given by its name, as in `t0.aph`, or with the page's name
+    first, as in `page0.t0.aph`. A name inside a quoted text is not a read.
+    An attribute that the code sets gets no warning, because the build
+    rejects the line that sets it."""
+    try:
+        screen = screen_model(app)
+        attributes = ATTRIBUTES_READ_AS_0.get(screen.series) if screen is not None else None
+        if not attributes:
+            return []
+        types = types_in_page_data(tomllib.loads(read(page_toml_path(page))))
+        texts = {path: read(path) for path in page_code_files(page, read)}
+    except (NxwrightError, tomllib.TOMLDecodeError):
+        return []   # the build reports what it cannot read
+    found = []
+    for path, text in texts.items():
+        for number, line in enumerate(text.split("\n"), start=1):
+            try:
+                code = split_line(line, number)[1]
+            except NxwrightError:
+                continue    # the build reports a line it cannot read
+            for place, part in enumerate(STRING.split(code)[::2]):
+                for match in _ATTRIBUTE_IN_CODE.finditer(part):
+                    first, second, third = match.groups()
+                    if third is not None and first != page:
+                        continue    # a component of another page
+                    name, attribute = (first, second) if third is None else (second, third)
+                    sets = place == 0 and match.start() == 0 and _SETS.match(part, match.end())
+                    if attribute not in attributes or sets:
+                        continue
+                    type_name = types.get(name)
+                    if isinstance(type_name, int):
+                        type_name = TYPE_NAMES.get(type_name)
+                    # A page's own attributes were not measured on a screen.
+                    if (not isinstance(type_name, str) or type_name == "page"
+                            or not type_has(type_name, attribute)):
+                        continue
+                    found.append(Finding(
+                        path, number, WARNING, "`%s.%s` reads as 0: the %s does not have "
+                        "attribute `%s`" % (name, attribute, screen.name, attribute),
+                        "attribute-reads-0"))
     return found
 
 

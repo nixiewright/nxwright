@@ -390,6 +390,90 @@ class NxlangWarningTest(FolderTestCase):
         self.assertEqual(self.warnings(), [("pages/page0.nx", 4, "unused-function")])
 
 
+class AttributeReads0Test(FolderTestCase):
+    """The warning for code that reads an attribute that the folder's screen
+    does not have: a component's aph, drag, effect, first, or time on the
+    Basic, Enhanced, and Discovery series. The screen reads each as 0."""
+
+    def warnings(self) -> list:
+        return [(finding.file, finding.line, finding.message) for finding in self.findings()
+                if finding.rule == "attribute-reads-0"]
+
+    def give_title_an_effect(self):
+        """Gives page0's text `title` an opening effect, so that it has a
+        first and a time."""
+        def edit(tables: list):
+            tables[1]["effect"] = 1
+        self.write("pages/page0.page.toml",
+                   edited_page_file(self.text("pages/page0.page.toml"), edit))
+
+    def test_each_attribute_on_a_basic_screen(self):
+        self.use_screen("NX4832T035")
+        self.give_title_an_effect()
+        self.write("pages/page0.nx", "on page0.load:\n  sys0 = title.aph\n"
+                                     "  sys0 = title.drag + 1\n  if (title.effect == 1) {\n  }\n"
+                                     "  sys0 = title.first\n  sys0 = page0.title.time\n")
+        self.assertEqual(
+            self.warnings(),
+            [("pages/page0.nx", line, "`title.%s` reads as 0: the NX4832T035 does not have "
+                                      "attribute `%s`" % (attribute, attribute))
+             for line, attribute in ((2, "aph"), (3, "drag"), (4, "effect"), (6, "first"),
+                                     (7, "time"))])
+        self.assertEqual([finding.severity for finding in self.findings()], [WARNING] * 5)
+
+    def test_the_enhanced_and_discovery_series(self):
+        self.write("pages/page0.nx", "on page0.load:\n  sys0 = title.aph\n")
+        for model in ("NX4832K035", "NX4832F035"):
+            with self.subTest(model=model):
+                self.use_screen(model)
+                self.assertEqual(self.warnings(), [
+                    ("pages/page0.nx", 2, "`title.aph` reads as 0: the %s does not have "
+                                          "attribute `aph`" % model)])
+
+    def test_a_screen_that_has_the_attributes(self):
+        # The folder's screen is of the Intelligent series.
+        self.write("pages/page0.nx", "on page0.load:\n  sys0 = title.aph\n  sys0 = title.drag\n")
+        self.assertEqual(self.warnings(), [])
+
+    def test_what_is_not_a_read_of_the_attribute(self):
+        # A quoted text, a comment, and an attribute that the screen has.
+        self.use_screen("NX4832T035")
+        self.write("pages/page0.nx", 'on page0.load:\n  title.txt = "title.aph"\n'
+                                     "  sys0 = title.x // title.aph\n  sys0 = title.bco\n")
+        self.assertEqual(self.warnings(), [])
+
+    def test_a_line_that_sets_the_attribute_gets_an_error_and_no_warning(self):
+        self.use_screen("NX4832T035")
+        self.write("pages/page0.nx", "on page0.load:\n  title.aph = 5\n")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual([finding.severity for finding in self.findings()], [ERROR])
+
+    def test_a_read_in_a_file_that_two_pages_include_gets_one_warning(self):
+        self.use_screen("NX4832T035")
+        self.write("pages/lib/shared.nx", "on title.up:\n  sys0 = title.aph\n")
+        for page in ("page0", "second"):
+            self.write("pages/%s.nx" % page, 'include "lib/shared.nx"\n')
+        self.assertEqual([place[:2] for place in self.warnings()], [("pages/lib/shared.nx", 2)])
+
+    def test_the_warnings_by_page_are_those_of_the_whole_folder(self):
+        self.use_screen("NX4832T035")
+        self.write("pages/lib/shared.nx", "on title.up:\n  sys0 = title.aph\n")
+        self.write("pages/page0.nx", 'include "lib/shared.nx"\n\non page0.load:\n'
+                                     "  sys0 = title.drag\n")
+        self.write("pages/second.nx", 'include "lib/shared.nx"\n')
+        assert_warnings_by_page_match(self, {"attribute-reads-0"})
+
+
+class AttributeReads0InStrictSyntaxTest(FolderTestCase):
+    """A folder in strict Nextion syntax gets no attribute-reads-0 warning."""
+    language = "nextion"
+
+    def test_a_read_on_a_basic_screen(self):
+        self.use_screen("NX4832T035")
+        self.write("pages/page0.nx", "on page0.load:\n  sys0=title.aph\n")
+        self.assertEqual([finding.rule for finding in self.findings()], [])
+
+
 class EditorLanguageWarningTest(FolderTestCase):
     language = "nextion"
 
