@@ -683,6 +683,17 @@ class _CodeOnFirstTestCase(SourceFolderTestCase):
         names = [data["page"]["name"]] + [table["name"] for table in data["component"]]
         return names.index(name)
 
+    def use_a_basic_screen(self):
+        """Sets the folder's screen to an NX4832T035, and removes d0 from the
+        page `first`, because only the Intelligent series has data records."""
+        edit_text(self.source / "pages" / "first.page.toml",
+                  '\n[[component]]\nname = "d0"\ntype = "data-record"\nx = 0\ny = 40\n'
+                  'w = 200\nh = 100\n', "")
+        app = self.source / "app.toml"
+        data = tomllib.loads(app.read_text(encoding="utf-8"))
+        data["screen"] = "NX4832T035"
+        app.write_text(tomli_w.dumps(data), encoding="utf-8", newline="\n")
+
 
 class DataRecordCallTest(_CodeOnFirstTestCase):
     """A data record's calls. The build refuses those the Editor refused as
@@ -2104,17 +2115,6 @@ class WriteThroughArrayTest(_CodeOnFirstTestCase):
     real screen sent the error code 0x1C for it and did not change the
     attribute (ResearchNotes/writes-through-b-on-a-real-screen.md)."""
 
-    def use_a_basic_screen(self):
-        """Sets the folder's screen to an NX4832T035, and removes d0 from the
-        page `first`, because only the Intelligent series has data records."""
-        edit_text(self.source / "pages" / "first.page.toml",
-                  '\n[[component]]\nname = "d0"\ntype = "data-record"\nx = 0\ny = 40\n'
-                  'w = 200\nh = 100\n', "")
-        app = self.source / "app.toml"
-        data = tomllib.loads(app.read_text(encoding="utf-8"))
-        data["screen"] = "NX4832T035"
-        app.write_text(tomli_w.dumps(data), encoding="utf-8", newline="\n")
-
     def assert_refused(self, line: str, words: str, built: str):
         self.write_code(line)
         with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `.*`: %s$" % re.escape(words)):
@@ -2202,6 +2202,76 @@ class WriteThroughArrayTest(_CodeOnFirstTestCase):
         with self.assertRaisesRegex(NxwrightError, r":2: `.*`: attribute `id` cannot be changed "
                                                    r"in code$"):
             SourceFolderRunner(self.source).run("first", [("first", "down")])
+
+
+class AssignmentInAForHeadTest(_CodeOnFirstTestCase):
+    """An assignment in the first or the last part of a `for`'s head. The
+    Nextion Editor 1.68.2 checks each of these parts the same way as a line
+    of its own. It refused `for(t0.id=0;sys0<3;sys0++)` and
+    `for(sys0=0;sys0<3;t0.id++)` ("Assignment operation failed"), and
+    `for(t0.x=0;sys0<3;sys0++)` on the Basic series. It compiled
+    `for(b[1].id=0;sys0<3;b[2].id++)`, because it also compiles a write
+    through `b[]` on a line of its own."""
+
+    def assert_refused(self, head: str, words: str, built: str):
+        self.write_code(head, "{", "}")
+        with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `.*`: %s$" % re.escape(words)):
+            export_dump(self.source, self.folder / built)
+
+    def test_an_attribute_that_code_cannot_change(self):
+        for number, head in enumerate(("for(n0.id=0;sys0<3;sys0++)",
+                                       "for(sys0=0;sys0<3;n0.id++)",
+                                       "for(first.n0.endx=0;sys0<3;sys0++)")):
+            with self.subTest(head=head):
+                attribute = "endx" if "endx" in head else "id"
+                self.write_code(head, "{", "}")
+                with self.assertRaisesRegex(
+                        NxwrightError, r"first\.nx:2: `%s`: attribute `%s` cannot be changed in "
+                                       r"code$" % (re.escape(head), attribute)):
+                    export_dump(self.source, self.folder / ("refused%d" % number))
+
+    def test_an_attribute_that_the_series_does_not_let_code_change(self):
+        self.use_a_basic_screen()
+        for number, head in enumerate(("for(t0.x=0;sys0<3;sys0++)",
+                                       "for(sys0=0;sys0<3;t0.x++)")):
+            with self.subTest(head=head):
+                self.assert_refused(head, "on the NX4832T035, attribute `x` cannot be changed "
+                                          "in code", "refused%d" % number)
+
+    def test_the_heads_the_editor_compiles(self):
+        # An attribute that code can change, a comparison with an attribute
+        # that it cannot change, and a write through `b[]`.
+        n0 = self.id_of("n0")
+        self.write_code("for(n0.val=0;n0.val<3;n0.val++)", "{", "}",
+                        "for(sys0=0;sys0<n0.id;sys0++)", "{", "}",
+                        "for(b[%d].id=0;sys0<3;b[%d].id++)" % (n0, n0), "{", "}")
+        export_dump(self.source, self.folder / "built")
+
+    def test_in_nxlang(self):
+        switch_to_nxlang(self.source)
+        for number, head in enumerate(("for (n0.id = 0; sys0 < 3; sys0++) {",
+                                       "for (sys0 = 0; sys0 < 3; n0.id++) {")):
+            with self.subTest(head=head):
+                self.write_code(head, "}")
+                with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `.*`: attribute `id` "
+                                                           r"cannot be changed in code$"):
+                    export_dump(self.source, self.folder / ("refused%d" % number))
+
+    def test_nxlang_rejects_a_write_through_the_screens_arrays(self):
+        # The Nextion Editor compiles these heads, and the screen rejects the
+        # write (WriteThroughArrayTest).
+        switch_to_nxlang(self.source)
+        n0 = self.id_of("n0")
+        for number, head in enumerate(("for (b[%d].id = 0; sys0 < 3; sys0++) {" % n0,
+                                       "for (sys0 = 0; sys0 < 3; b[%d].id++) {" % n0,
+                                       "for (sys0 = 0; sys0 < 3; b[n0.val].id++) {")):
+            with self.subTest(head=head):
+                self.write_code(head, "}")
+                with self.assertRaisesRegex(NxwrightError, r"first\.nx:2: `.*`: attribute `id` "
+                                                           r"cannot be changed in code$"):
+                    export_dump(self.source, self.folder / ("refused%d" % number))
+        self.write_code("for (b[%d].val = 0; b[%d].val < 3; b[%d].val++) {" % (n0, n0, n0), "}")
+        export_dump(self.source, self.folder / "built")
 
 
 class EditorCommandTest(_CodeOnFirstTestCase):

@@ -12,6 +12,7 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 - `nxwright compile` now compiles code that reads a component's `drag`, `effect`, `first`, or `time`.
 - `nxwright check` now warns about nxlang code that reads an attribute the screen does not have.
 - nxlang now reports an error for `b[1].id=5`, a write through `b[]` that the screen rejects.
+- The build now fails on a `for` whose first or last part sets an attribute that code cannot change.
 
 ### [0.5.6] - 2026-11-23
 

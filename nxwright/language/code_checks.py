@@ -1691,13 +1691,15 @@ def check_nxlang_only(code: str, objects: ObjectNames, screen: ScreenModel, numb
 def _check_array_write(code: str, objects: ObjectNames, screen: ScreenModel, number: int):
     """Raises NxwrightError if the line `code` uses `b[]` to set an
     attribute that code cannot change, as in `b[1].id=5` or
-    `p[0].b[n0.val].id++` (_refuse_array_write). The Nextion Editor
-    compiles such a line, so only nxlang's build makes this check. When the
-    screen runs the line, it sends the error code 0x1C (failed assignment)
-    and does not change the attribute."""
-    target = _ARRAY_ATTRIBUTE.match(code)
-    if target is not None and _SETS.match(code, target.end()):
-        _refuse_array_write(code, target[0], objects, screen, number)
+    `p[0].b[n0.val].id++` (_refuse_array_write). The write can be the whole
+    line, or the first or last part of a `for`'s head (_assigning_parts).
+    The Nextion Editor compiles such a write, so only nxlang's build makes
+    this check. When the screen runs the line, it sends the error code 0x1C
+    (failed assignment) and does not change the attribute."""
+    for part in _assigning_parts(code):
+        target = _ARRAY_ATTRIBUTE.match(part)
+        if target is not None and _SETS.match(part, target.end()):
+            _refuse_array_write(code, target[0], objects, screen, number)
 
 
 def _refuse_array_write(code: str, written: str, objects: ObjectNames, screen: ScreenModel,
@@ -1903,17 +1905,34 @@ def _arguments_in_words(count: int) -> str:
 
 
 def _check_assigned_attribute(code: str, objects: ObjectNames, number: int):
-    """Raises NxwrightError for a line assigning to an attribute code cannot
-    change, of the page's own object or of another page's, which the Editor
-    refused to compile ("Assignment operation failed"); or to a method,
-    which code calls, as `d0.insert("a^b")`, and the Editor refused to
-    compile assigned ("Invalid Variables"). The message names the page, as
-    a line of a file several pages include may be refused for one alone. A
-    name it cannot tell the type of, and one the type does not have, are
+    """Raises NxwrightError if the line `code` assigns to an attribute that
+    code cannot change, or to a method such as `d0.insert`. The assignment
+    can be the whole line, or the first or last part of a `for`'s head
+    (_assigning_parts), and the attribute can belong to an object of this
+    page or of another page. The Nextion Editor refused to compile an
+    assignment to such an attribute ("Assignment operation failed"), and an
+    assignment to a method ("Invalid Variables"). If this check cannot tell
+    the type of a name, or the type does not have the name, the line is
     left to other checks."""
-    assigned = _assigned_attribute(code, objects)
-    if assigned is not None:
-        _refuse_fixed_attribute(code, *assigned, number)
+    for part in _assigning_parts(code):
+        assigned = _assigned_attribute(part, objects)
+        if assigned is not None:
+            _refuse_fixed_attribute(code, *assigned, number)
+
+
+def _assigning_parts(code: str) -> list:
+    """Returns the parts of the line `code` that can be an assignment: the
+    first and the last part of a `for`'s head, or the whole of any other
+    line. The Nextion Editor checks each of those two parts the same way
+    as a line of its own: it refused `for(t0.id=0;sys0<3;sys0++)` and
+    `for(sys0=0;sys0<3;t0.id++)` ("Assignment operation failed"). Splitting
+    the head at its semicolons is safe, because a text in a `for`'s head
+    must not contain a semicolon (_check_value_and_head)."""
+    head = _BLOCK_HEAD.match(code)
+    if head is None or head[1] != "for":
+        return [code]
+    parts = code[head.end():].removesuffix(")").split(";")
+    return parts[:1] + parts[2:3]
 
 
 def _refuse_fixed_attribute(code: str, type_name: str, attribute: str, number: int):
@@ -1933,15 +1952,18 @@ def _refuse_fixed_attribute(code: str, type_name: str, attribute: str, number: i
 
 
 def _check_series_assignment(code: str, objects: ObjectNames, screen: ScreenModel, number: int):
-    """Raises NxwrightError for a line assigning to an attribute that code
-    can change on other series, and not on the series of `screen`
-    (code_cannot_change_on_series), which the Editor refused to compile
-    ("Assignment operation failed"). A name the type does not have is left
-    to _check_type_names, and one it cannot tell the type of to the
-    Editor."""
-    assigned = _assigned_attribute(code, objects)
-    if assigned is not None:
-        _refuse_attribute_fixed_on_series(code, *assigned, screen, number)
+    """Raises NxwrightError if the line `code` assigns to an attribute that
+    code can change on other series, but not on the series of `screen`
+    (code_cannot_change_on_series). The assignment can be the whole line,
+    or the first or last part of a `for`'s head (_assigning_parts). The
+    Nextion Editor refused to compile such an assignment ("Assignment
+    operation failed"). A name that the type does not have is left to
+    _check_type_names, and a name whose type this check cannot tell is left
+    to the Nextion Editor."""
+    for part in _assigning_parts(code):
+        assigned = _assigned_attribute(part, objects)
+        if assigned is not None:
+            _refuse_attribute_fixed_on_series(code, *assigned, screen, number)
 
 
 def _refuse_attribute_fixed_on_series(code: str, type_name: str, attribute: str,
