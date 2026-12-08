@@ -15,6 +15,7 @@ import * as vscode from "vscode";
 import { LanguageClient, LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 import { activeFile } from "./activeFile";
 import { AgentChannel } from "./agentChannelServer";
+import { BrandSwitchChoices, DevicePreview, switchBrand } from "./brandSwitch";
 import { CurrentProject, NO_PROJECT_ERROR, projectFileKey } from "./currentProject";
 import { EditorCodeViews } from "./editorCodeViews";
 import { FontPanels } from "./fontPanel";
@@ -172,6 +173,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("nxwright.changeScreen", () => changeDevice("screen")),
     vscode.commands.registerCommand("nxwright.changeRotation", () => changeDevice("rotation")),
     vscode.commands.registerCommand("nxwright.changeEncoding", () => changeDevice("encoding")),
+    vscode.commands.registerCommand("nxwright.switchBrand", () => switchToOtherBrand()),
     vscode.commands.registerCommand("nxwright.chooseProjectFile", () => chooseProjectFile(context)),
     vscode.commands.registerCommand("nxwright.upgrade", upgrade),
     ...nxlangPanel.register(),
@@ -518,6 +520,61 @@ async function changeDevice(setting: "screen" | "rotation" | "encoding"): Promis
                             : setting === "encoding" ? "character encoding" : setting} ` +
                           `of ${name}...`);
   }
+}
+
+// Switches the current project to a screen of the other brand, Nextion or
+// TJC. The user chooses among the screens the language server offers (see
+// src/brandSwitch.ts), and the switch runs `nxwright device --screen` as a
+// task.
+async function switchToOtherBrand(): Promise<void> {
+  const folder = await activeSourceFolder();
+  if (!folder || refusedForUnsaved(folder, "switching to a screen of the other brand")) {
+    return;
+  }
+  if (!client) {
+    void showErrorWithSetting("nxwright: Cannot switch to a screen of the other brand " +
+                              "because the language server is not running. Please check the " +
+                              "nxwright.command setting.");
+    return;
+  }
+  const server = client;
+  let choices: BrandSwitchChoices;
+  try {
+    choices = await server.sendRequest<BrandSwitchChoices>("nxwright/brandSwitch",
+                                                           { folder: folder.fsPath });
+  } catch (error) {
+    void vscode.window.showErrorMessage(`nxwright: ${errorText(error)}`);
+    return;
+  }
+  const name = await currentProject?.nameOf(folder) ?? appName(null, folder.fsPath);
+  await switchBrand(name, choices, {
+    warn: async (message, button, detail) =>
+      (await vscode.window.showWarningMessage(message, { modal: true, detail }, button))
+        === button,
+    pick: async (title, items) => {
+      const picked = await vscode.window.showQuickPick(
+        items.map((item, index) => ({ ...item, index })), { title, matchOnDescription: true });
+      return picked?.index;
+    },
+    preview: async (model) => {
+      try {
+        return await server.sendRequest<DevicePreview>("nxwright/devicePreview",
+                                                       { folder: folder.fsPath, screen: model });
+      } catch (error) {
+        void vscode.window.showErrorMessage(`nxwright: ${errorText(error)}`);
+        return undefined;
+      }
+    },
+    confirm: async (message, detail, buttons) =>
+      await vscode.window.showWarningMessage(message, { modal: true, detail }, ...buttons),
+    switchTo: async (model) => {
+      await runSubcommand("device", ["device", folder.fsPath, "--screen", model],
+                          `switching ${name} to the ${model} screen...`);
+    },
+    fail: async (message) => {
+      void vscode.window.showErrorMessage(`nxwright: ${message}`);
+    },
+  });
 }
 
 async function upgrade(): Promise<void> {

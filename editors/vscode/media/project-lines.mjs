@@ -49,6 +49,13 @@ export function projectLines(project) {
       { edit: "nxwright.changeEncoding", title: "Change the character encoding" },
     ]);
   }
+  if (info?.brand) {
+    const other = info.brand === "TJC" ? "Nextion" : "TJC";
+    lines.push([{ text: `Screen brand: ${info.brand} (` },
+                { link: "nxwright.switchBrand", text: `switch to ${other}`,
+                  title: `Switch to a ${other} screen` },
+                { text: ")" }]);
+  }
   if (info?.language === "nextion") {
     // Strict Nextion syntax can be switched to nxlang, which a link says
     // plainly; nxlang cannot be switched back.

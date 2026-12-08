@@ -21,6 +21,12 @@ from nxwright.source.source_folder import read_app
 BRANDS = {brand.name.lower(): brand for brand in (NEXTION, TJC)}
 
 
+def other_brand(brand):
+    """Returns the brand that is not `brand`: TJC for Nextion, and Nextion
+    for TJC."""
+    return TJC if brand == NEXTION else NEXTION
+
+
 class NoAnswer(NxwrightError):
     """Raised when the switch must ask the user something and cannot: there
     is no terminal, or its input ended."""

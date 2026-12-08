@@ -780,7 +780,7 @@ nxwright device app --brand TJC
 
 In a folder for a Nextion screen, `--brand TJC` lists the TJC screens that have the same size in pixels, and asks which one to switch to. `--brand Nextion` does the same the other way round. When some of these screens also have the same diagonal, only those are listed. Screens whose series behaves like yours come first, marked `same series`. `--brand` cannot be combined with the other options.
 
-- If the other brand has no screen of the same size, `device` offers those of the closest bigger size. If none is as big as yours, it offers the biggest ones, and the parts of your pages past the new screen's edges will be cut off.
+- If the other brand has no screen of the same size, `device` offers those of the closest bigger size. If none is as big as yours, it offers the biggest ones.
 - Before writing anything, `device` lists the errors the build would report on the screen you chose, and the components that would reach past its edges. Only some series report a component past the edge as an error ([What a series refuses](build-rules.md#what-a-series-refuses)), so on the other series, the list of those components is the only warning you get.
 - If `device` cannot switch to the screen you chose, for example because a picture is partly transparent and the new screen cannot store transparency, you can choose another.
 

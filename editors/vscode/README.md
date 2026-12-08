@@ -53,7 +53,7 @@ The extension adds two side bars:
 - **nxwright**, for the project: its settings, pictures, fonts, and media, the simulator, and the buttons that build, compile, and upload it.
 - **nxwright page**, for the page you are working on: the list of pages, the page's components, and the attributes of the selected component.
 
-You can change the screen model, rotation, and character encoding from the Project section of the nxwright side bar. The section also has a button for each stage on your app's way to the screen:
+You can change the screen model, rotation, and character encoding from the Project section of the nxwright side bar, or switch the project between Nextion and TJC screens. The section also has a button for each stage on your app's way to the screen:
 
 - **Build HMI** writes the project file (`.HMI`), which the Nextion Editor opens. If you work with nxwright alone, you need no project file.
 - **Compile TFT** writes the TFT file that the screen runs. Use the link button beside the project file to choose whether Compile TFT also writes the project file, so that the two stay in step.
@@ -144,6 +144,7 @@ All commands are in the command palette, under "nxwright:". Most of them do what
 | Change the screen model | Changes the screen model, and resizes every page. |
 | Change the rotation | Changes the rotation, resizes every page, and rotates fonts and videos. |
 | Change the character encoding | Changes the encoding, and converts the fonts. |
+| Switch to a screen of the other brand | Switches between Nextion and TJC screens, offering those of the same size, or the closest bigger ones ([nxwright device](../../docs/commands.md#a-screen-of-the-other-brand)). |
 | Upgrade the source folder to the current format | Converts a folder made by an older version of nxwright. |
 | Add a keyboard page | Adds one of nxwright's keyboard pages. For the Chinese keyboard, you also choose a font with Chinese characters. |
 | Add an animation | Makes an animation from pictures, or from a GmovMaker file. |

@@ -45,6 +45,15 @@ test("a project in strict Nextion syntax, with no file chosen", () => {
   assert.equal(shown.steps[0].button.command, undefined);
 });
 
+test("the screen's brand, with a link to switch to the other one", () => {
+  const nextion = projectLines({ ...PROJECT, info: { ...INFO, brand: "Nextion" } });
+  assert.equal(written(nextion.lines[1]), "Screen brand: Nextion ([switch to TJC])");
+  assert.equal(nextion.lines[1][1].link, "nxwright.switchBrand");
+  const tjc = projectLines({ ...PROJECT, info: { ...INFO, screen: "TJC8048X570",
+                                                 brand: "TJC" } });
+  assert.equal(written(tjc.lines[1]), "Screen brand: TJC ([switch to Nextion])");
+});
+
 test("a project in nxlang has no link to switch", () => {
   const shown = projectLines({ ...PROJECT, info: { ...INFO, language: "nxlang" } });
   assert.deepEqual(shown.lines[1], [{ text: "Syntax: nxlang" }]);

@@ -2,7 +2,7 @@
   "name": "nxwright-language",
   "displayName": "nxwright",
   "description": "Design, write, simulate, test, compile, and upload Nextion screen apps in VS Code.",
-  "version": "0.3.21",
+  "version": "0.3.22",
   "publisher": "nxwright",
   "icon": "images/icon.png",
   "license": "Apache-2.0",
@@ -302,6 +302,11 @@
       {
         "command": "nxwright.changeEncoding",
         "title": "Change the character encoding",
+        "category": "nxwright"
+      },
+      {
+        "command": "nxwright.switchBrand",
+        "title": "Switch to a screen of the other brand",
         "category": "nxwright"
       },
       {

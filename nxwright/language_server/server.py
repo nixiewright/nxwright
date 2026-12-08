@@ -74,8 +74,10 @@ from pygls.protocol import LanguageServerProtocol
 
 from nxwright import NxwrightError, installed_version
 
+from nxwright.source.brand_switch import other_brand
 from nxwright.language_server.completion import completions, signature
 from nxwright.source.definitions import definitions
+from nxwright.source.device_change import preview_device_change
 from nxwright.language_server.file_texts import FileTexts, path_of, uri_of
 from nxwright.source.folder_index import FolderIndex, Place, find_source_folder
 from nxwright.language_server.font_panel import (FontPanelAnswers, font_file_details,
@@ -107,7 +109,7 @@ from nxwright.source.formatting import format_folder
 from nxwright.source.page_source import page_header_of_text, page_toml_path
 from nxwright.project.device_settings import DEFAULT_ENCODING, ENCODINGS, DeviceSettings
 from nxwright.project.screen_copy import ROTATIONS
-from nxwright.project.screen_models import MODELS, model_named
+from nxwright.project.screen_models import MODELS, model_named, models_like
 from nxwright.language.nxlang_samples import MORE_FEATURES, panel_sections
 from nxwright.language.resource_names import LISTS, NOUNS
 from nxwright.source.resource_numbers import (PAGE, TABLE_FILE_SUFFIXES, as_name, number_files,
@@ -257,6 +259,8 @@ class NxwrightServer(LanguageServer):
                                "addPage": self._add_page,
                                "addEmulator": self._add_emulator,
                                "newFolderChoices": self._new_folder_choices,
+                               "brandSwitch": self._brand_switch,
+                               "devicePreview": self._device_preview,
                                "newSourceFolder": self._new_source_folder}.items():
             self._answers(_OWN + method, answer)
 
@@ -978,8 +982,9 @@ class NxwrightServer(LanguageServer):
           - "name", "language", and "pages";
           - "resources", the names of each kind of resource under the name of
             its list, such as "fonts";
-          - "screen", "size" (such as "800 x 480"), "rotation", and
-            "encoding", if app.toml gives the screen's settings;
+          - "screen", "brand" (such as "Nextion"), "size" (such as
+            "800 x 480"), "rotation", and "encoding", if app.toml gives the
+            screen's settings;
           - "emulator", the full path of the MCU emulator's file, if the
             project has an MCU emulator (source/mcu_table.py).
         The format is read first, because app.toml's other keys are read only
@@ -1001,11 +1006,48 @@ class NxwrightServer(LanguageServer):
                        resources={listed: app[listed] for listed in LISTS.values()})
         if "screen" in app:
             model = model_named(app["screen"])
-            project.update(screen=model.name, size="%d x %d" % (model.width, model.height),
+            project.update(screen=model.name, brand=model.brand.name,
+                           size="%d x %d" % (model.width, model.height),
                            rotation=app["rotation"], encoding=app["encoding"])
         if "mcu" in app:
             project.update(emulator=str(emulator_file(folder, app["mcu"])))
         return project
+
+    def _brand_switch(self, params: dict) -> dict:
+        """Returns the screen models of the other brand that the source
+        folder `folder` can switch to, found by screen_models.models_like.
+        The result has:
+          - "brand", the other brand's name;
+          - "kind", how the size of those models compares with the
+            folder's screen: screen_models.SAME_SIZE, BIGGER_SIZE, or
+            NONE_AS_BIG;
+          - "screen" and "size", the folder's screen model and its size;
+          - "models", each {"name", "size", "specs", "sameSeries"}, in the
+            order to offer them.
+        Raises NxwrightError when app.toml does not give the screen model."""
+        app = read_app(Path(params["folder"]))
+        if "screen" not in app:
+            raise NxwrightError("app.toml does not give the screen model")
+        model = model_named(app["screen"])
+        brand = other_brand(model.brand)
+        match = models_like(model, brand)
+        return {"brand": brand.name, "kind": match.kind, "screen": model.name,
+                "size": "%d x %d" % (model.width, model.height),
+                "models": [{"name": other.name, "size": "%d x %d" % (other.width, other.height),
+                            "specs": other.specs, "sameSeries": other.series == model.series}
+                           for other in match.models]}
+
+    def _device_preview(self, params: dict) -> dict:
+        """Returns what changing the source folder `folder` to the screen
+        model `screen` would cause, without writing anything
+        (device_change.preview_device_change). The result has:
+          - "refusals", the errors the build would report;
+          - "pastTheEdge", the components that would reach past the
+            screen's edges;
+          - "impossible", why the change cannot be made, or None."""
+        preview = preview_device_change(Path(params["folder"]), params["screen"])
+        return {"refusals": preview.refusals, "pastTheEdge": preview.past_the_edge,
+                "impossible": preview.impossible}
 
     def _add_emulator(self, params: dict) -> dict:
         """Adds an MCU emulator to the source folder of the request's file,

@@ -4,9 +4,13 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.16] - 2026-12-07
+
+- The language server has two new requests. `nxwright/brandSwitch` lists the other brand's screens that a project can switch to, and `nxwright/devicePreview` lists the errors a change of screen would cause, without changing anything. The VS Code extension's new command Switch to a screen of the other brand uses them.
+
 ### [0.6.15] - 2026-12-07
 
-- `nxwright device --brand TJC` or `--brand Nextion` switches a folder to a screen of the other brand.
+- `nxwright device --brand TJC` moves your project to a TJC screen of the same size, and `--brand Nextion` moves it back. If several screens fit, it asks which one to use.
 
 ### [0.6.14] - 2026-12-07
 
@@ -378,6 +382,10 @@ nxwright now takes your app all the way to the screen, on Windows, Linux, and ma
 First public release.
 
 ## VS Code extension
+
+### [0.3.22] - 2026-12-07
+
+- You can now move a project between Nextion and TJC screens, from the Project section or with the command Switch to a screen of the other brand. The extension now needs nxwright 0.6.16 or later.
 
 ### [0.3.21] - 2026-12-06
 

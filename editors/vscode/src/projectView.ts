@@ -23,7 +23,7 @@ const PAGE_COMMANDS = new Set(["nxwright.build", "nxwright.compile", "nxwright.c
                                "nxwright.importProject", "nxwright.chooseProject",
                                "nxwright.switchToNxlang", "nxwright.chooseProjectFile",
                                "nxwright.changeScreen", "nxwright.changeRotation",
-                               "nxwright.changeEncoding"]);
+                               "nxwright.changeEncoding", "nxwright.switchBrand"]);
 
 // What the page draws.
 export interface ProjectShown {
