@@ -45,17 +45,19 @@ with what each one belongs to. A readable name does not have the
 original's checksum, so the check compares names by their text, and does
 not compare the file's checksum, which covers the names.
 
-nxwright also knows how the Nextion Editor versions from 1.60.1 on lay out
-their files, so a file made by one of them is decompiled too. Its folder
-is not compiled, because nxwright compiles for Nextion screens only with
-the firmware of the Nextion Editor 1.68.2, and the command writes the
-folder with a warning that the round trip check is disabled.
+nxwright also knows how older versions lay out their files, from 1.60.1 on
+for the Nextion Editor and from 1.60.2 on for the TJC Editor, so it
+decompiles their files too. nxwright compiles only with the firmware of the
+Nextion Editor 1.68.2 and the TJC Editor 1.68.3, so the command cannot check
+the folder of such a file, and writes it with a warning that the round trip
+check is disabled.
 
 The command fails on a file made by a Nextion Editor older than 1.60.1 or
-later than 1.68.2, or by a TJC Editor other than 1.68.3. A later version
-may number its commands differently, and the round trip check would not
-catch that, because code read with the wrong numbers compiles back into
-the same bytes.
+later than 1.68.2, or by a TJC Editor older than 1.60.2 or later than
+1.68.3. A later version may number its commands differently, and the round
+trip check would not catch that, because code read with the wrong numbers
+compiles back into the same bytes. The command also fails on a file for the
+TJC series X2, X3, or X7 made by a TJC Editor older than 1.68.3.
 
 The command exits with:
 

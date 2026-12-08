@@ -1,0 +1,14 @@
+"""The probes of the TJC Editor 1.68.1, on T0, K0, T1, and X5 (release_probes.py),
+whose user code is kept as fixtures. Keep them with the TJC Editor 1.68.1, from
+the folder unpacked from its archive, and an Editor name of its own, with the
+Editor tool's Python (tools\\editor\\build\\venv\\Scripts\\python.exe), from
+nxwright's folder:
+
+  set NXWRIGHT_EDITOR=<the folder>\\USART HMI.exe
+  set NXWRIGHT_EDITOR_NAME=agent-a-tjc-1681
+  <the tool's Python> -m tools.tft.probe keep tjc_editor_1_68_1_probes --version 1.68.1
+"""
+from tools.tft.probing import release_probes
+
+VERSION = (1, 68, 1)
+PROBES = release_probes.program_probes(VERSION, tjc=True)

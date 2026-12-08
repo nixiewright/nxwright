@@ -58,10 +58,24 @@ class ReadTest(unittest.TestCase):
                 tft = read_tft(made_tft(series, version=(1, 68, 3), brand=TJC), series)
                 self.assertEqual((tft.brand, tft.version, tft.problems), (TJC, (1, 68, 3), []))
 
-    def test_a_tjc_file_of_another_version_is_refused(self):
-        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.68.2, but nxwright "
-                                    "reads only the files of the TJC Editor 1.68.3"):
-            read_tft(made_tft("T", brand=TJC), "old.tft")
+    def test_a_tjc_file_older_than_every_release_probed_is_refused(self):
+        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.60.1, but nxwright "
+                                    "reads only the files of the TJC Editor 1.60.2 to 1.68.3"):
+            read_tft(made_tft("T", version=(1, 60, 1), brand=TJC, macros_unset=True,
+                              first_blocks=2), "old.tft")
+
+    def test_an_older_tjc_file_is_read_by_the_rules_of_its_version(self):
+        # The TJC Editor 1.65.5 lays out its files like the Nextion Editor
+        # 1.65, which writes 0xffffffff and 0xffff when there are no macros.
+        tft = read_tft(made_tft("T", version=(1, 65, 5), brand=TJC, macros_unset=True), "a.tft")
+        self.assertEqual((tft.brand, tft.version, tft.problems), (TJC, (1, 65, 5), []))
+
+    def test_an_older_tjc_file_of_an_x_series_is_refused(self):
+        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.65.5, but nxwright "
+                                    "reads files for the series X2 only if the TJC Editor "
+                                    "1.68.3 made them"):
+            read_tft(made_tft("P", version=(1, 65, 5), brand=TJC, series_code=4,
+                              macros_unset=True), "x2.tft")
 
     def test_a_letter_of_no_brand_is_refused(self):
         data = bytearray(made_tft("T"))

@@ -165,11 +165,11 @@ class TjcProjectTest(unittest.TestCase):
         self.assertEqual([json.loads(line) for line in printed.getvalue().splitlines()],
                          [{"event": "firmware-missing", "version": "1.68.3", "brand": "TJC"}])
 
-    def test_a_tjc_file_of_another_version_is_refused(self):
+    def test_a_tjc_file_of_a_later_version_is_refused(self):
         data = bytearray(self.compiled().data)
-        data[0x17] = 2
-        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.68.2, but nxwright "
-                                    "reads only the files of the TJC Editor 1.68.3"):
+        data[0x17] = 4
+        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.68.4, but nxwright "
+                                    "reads only the files of the TJC Editor 1.60.2 to 1.68.3"):
             read_tft(bytes(data), "app.tft", check=False)
 
     def test_a_project_of_the_series_x3_is_built(self):
@@ -390,12 +390,15 @@ class TjcProjectTest(unittest.TestCase):
             self.assertEqual(listing_command.main([str(file)]), 0)
         self.assertIn("page0", printed.getvalue())
 
-    def test_a_tjc_version_without_its_nextion_rules_is_not_decoded(self):
-        tft = read_tft(self.compiled().data, "app.tft")
-        with mock.patch.object(decoded_file, "TJC_FILES_LIKE_NEXTION", {}), \
-                self.assertRaisesRegex(DecodeError, "the file was made by the TJC Editor 1.68.3, "
-                                       "whose files nxwright cannot decode"):
-            read_decoded(tft)
+    def test_a_tjc_model_in_a_file_of_a_version_tjc_never_wrote_is_not_decoded(self):
+        # The file has the Nextion Editor's brand letter, so read_tft reads it
+        # at 1.68.4. Its model is a TJC model, though, and the TJC Editor's
+        # rules end at 1.68.3.
+        data = made_tft("T", version=(1, 68, 4),
+                        device_id=model_named("TJC4832T035").device_id)
+        with self.assertRaisesRegex(DecodeError, "the file was made by the TJC Editor 1.68.4, "
+                                    "whose files nxwright cannot decode"):
+            read_decoded(read_tft(data, "app.tft"))
 
 
 if __name__ == "__main__":

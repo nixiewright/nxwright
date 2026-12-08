@@ -463,36 +463,44 @@ def drop(name: str, target: ProbeTarget = NEXTION_TARGET) -> bool:
 
 
 def kept_from_the_editor(probes: list, tool, version: tuple, say=print):
-    """Has `tool`'s Nextion Editor write each probe of `probes`' TFT file,
-    and keeps the pieces the probe's `theirs` cuts from it as the probe's
-    fixtures, comparing them with nothing: the probes are of an older
-    Nextion Editor, of `version`, such as (1, 63, 3), whose files nxwright does
-    not write. `say` is given a line for each probe kept. Raises ProbeError,
-    keeping no fixtures of the probe, for a probe that keeps none, and for a
-    file of another version, as when NXWRIGHT_EDITOR names another Nextion
-    Editor than the probes are of. Every file is checked before any probe's
-    fixtures are written, so that a refused run keeps none."""
+    """Has `tool`'s editor write the TFT file of each probe in `probes`, and
+    keeps the pieces that the probe's `theirs` cuts from the file as the
+    probe's fixtures, without comparing them with anything. The probes are of
+    an older release of the Nextion Editor or the TJC Editor, at `version`,
+    such as (1, 63, 3), whose files nxwright does not write. `say` is given a
+    line for each probe kept. Raises ProbeError if a probe keeps no fixtures,
+    if the probes are for the editor that `tool` does not drive, or if a file
+    was written by a version other than `version`, which happens when
+    NXWRIGHT_EDITOR points at another release. Every file is checked before any fixtures are written,
+    so a run that raises keeps none."""
     _refuse_bad_probes(probes)
     without = [probe.name for probe in probes if probe.fixtures is None]
     if without:
-        raise ProbeError("probes of an older Nextion Editor are kept as fixtures, which these "
-                         "keep none of: %s" % ", ".join(without))
+        raise ProbeError("the probes of an older release must keep fixtures, but these keep "
+                         "none: %s" % ", ".join(without))
+    # The probes of a TJC Editor release keep their fixtures in folders that
+    # start with "tjc-" (release_probes.fixtures_of), and need the TJC Editor.
+    editor = tool.target.name
+    of_tjc = {probe.fixtures.startswith("tjc-") for probe in probes}
+    if of_tjc != {tool.target is not NEXTION_TARGET}:
+        raise ProbeError("these probes are for %s, but NXWRIGHT_EDITOR is set to %s"
+                         % ("the TJC Editor" if True in of_tjc else "the Nextion Editor", editor))
     pieces = []
     for probe in probes:
         data = editor_tft(probe, tool)
         try:
-            written = read_tft(data, "the Nextion Editor's file", check=False).version
+            written = read_tft(data, "%s's file" % editor, check=False).version
         except TftFileError as error:
-            raise ProbeError("%s: the Nextion Editor's file could not be read: %s"
-                             % (probe.name, error)) from None
+            raise ProbeError("%s: failed to read %s's file: %s"
+                             % (probe.name, editor, error)) from None
         if written != tuple(version):
-            raise ProbeError("%s: the Nextion Editor's file is of %s, not %s: NXWRIGHT_EDITOR "
-                             "names another Nextion Editor" % (probe.name, version_text(written),
-                                                              version_text(version)))
+            raise ProbeError("%s: %s wrote a file of version %s, not %s. NXWRIGHT_EDITOR is set to "
+                             "another release." % (probe.name, editor, version_text(written),
+                                                   version_text(version)))
         pieces.append(probe.theirs(data))
     for probe, kept in zip(probes, pieces):
         _write_fixtures(probe, kept)
-        say("%s: kept, as the Nextion Editor %s writes it" % (probe.name, version_text(version)))
+        say("%s: kept, as %s %s writes it" % (probe.name, editor, version_text(version)))
 
 
 def editor_tft(probe: Probe, tool) -> bytes:
@@ -501,7 +509,7 @@ def editor_tft(probe: Probe, tool) -> bytes:
     compares nothing and records nothing, so that research can read a file
     that no probe checks yet."""
     with tempfile.TemporaryDirectory(prefix="nxwright-probe-") as work:
-        tft = tool.write_tft(_built(probe, Path(work)), BUILD / _TFT)
+        tft = tool.write_tft(_built(probe, Path(work), tool.target), BUILD / _TFT)
     try:
         return tft.read_bytes()
     finally:

@@ -8,15 +8,29 @@ of them. Each command above one it lacks, in the same table, is then one
 less for each, and so is each system variable above a lacked one
 (ResearchNotes/tft/older-editors.md, Where each change begins):
 
-  - T and K lack spstr before 1.61.1, and getv before 1.65.0;
-  - P lacks spstr before 1.61.1; xnum, cuts, cfguart, and the system
-    variable scache before 1.63.1; and beep, meup, gets, sets, getv, and
-    beepset, with two commands nxwright has no name for, 0x0b of table 4 and
-    0x1f of table 8, before 1.65.0;
-  - F lacks xnum, cuts, gets, and sets before 1.65.0, beep before 1.67.1,
-    and cfgpio and the GPIO pins' system variables before 1.68.1. Before
-    1.68.1, its other system variables and its colours take T's numbers,
-    but lowpower and portbusy, which take F's.
+  - T and K lack spstr before 1.61.1, and getv before 1.65.0.
+  - P lacks:
+      - spstr before 1.61.1;
+      - xnum, cuts, cfguart, and the system variable scache before 1.63.1;
+      - beep, meup, gets, sets, and beepset before 1.64;
+      - getv, and two commands nxwright has no name for (0x0b of table 4
+        and 0x1f of table 8), before 1.65.0.
+
+    No Nextion Editor 1.64 is known, so the change at 1.64 was seen only in
+    the TJC Editor 1.64.1.
+  - F lacks:
+      - spstr before 1.61.1;
+      - repo, wepo, getv, and piccolor before 1.63.1;
+      - xnum, cuts, gets, and sets before 1.65.0;
+      - beep before 1.67.1;
+      - cfgpio and the GPIO pins' system variables before 1.68.1.
+
+    Before 1.68.1, F's other system variables and its colours take T's
+    numbers, except lowpower and portbusy, which take F's. The Nextion
+    Editor has no F series before 1.63.1, so the ranges before 1.63.1 come
+    from the TJC Editor's T1, which nxwright compiles as F. From 1.65.5 on,
+    the TJC Editor's T1 also gets some commands earlier than the Nextion
+    Editor's F (firmware_versions.nextion_rules_of).
 
 OLDER gives these, by series, as ranges that each begin at the release
 where probes of every release show the change begins. A series' first
@@ -61,19 +75,26 @@ COUNTED_LABELS = (1, 68, 2)
 # The commands and system variables each range lacks, as (table, number) on
 # 1.68.2.
 _GETV_T, _GETV_K, _SPSTR = (4, 0x1a), (4, 0x1e), (8, 0x03)
-# P's of 1.63.1 to 1.63.3: 0x0b, beep, meup, gets, sets, and getv of table
-# 4, and 0x1f and beepset of table 8.
-_P_BEFORE_1_65 = frozenset({(4, 0x0b), (4, 0x13), (4, 0x14), (4, 0x1b), (4, 0x1c), (4, 0x25),
-                            (8, 0x1f), (8, 0x22)})
+# P's of 1.64: 0x0b and getv of table 4, and 0x1f of table 8. Only the TJC
+# Editor 1.64.1 showed these, because no Nextion Editor 1.64 is known.
+_P_BEFORE_1_65 = frozenset({(4, 0x0b), (4, 0x25), (8, 0x1f)})
+# P's of 1.63.1 to 1.63.3 also: beep, meup, gets, and sets of table 4, and
+# beepset of table 8.
+_P_BEFORE_1_64 = _P_BEFORE_1_65 | {(4, 0x13), (4, 0x14), (4, 0x1b), (4, 0x1c), (8, 0x22)}
 # P's before 1.63.1 also: xnum, cuts, and cfguart, and the system variable
 # scache.
-_P_BEFORE_1_63 = _P_BEFORE_1_65 | {(4, 0x10), (4, 0x1d), (8, 0x23)}
+_P_BEFORE_1_63 = _P_BEFORE_1_64 | {(4, 0x10), (4, 0x1d), (8, 0x23)}
 _SCACHE = frozenset({(8, 0x11)})
 # F's of 1.67.1: cfgpio; before 1.67.1 also beep; before 1.65.0 also xnum,
 # gets, sets, and cuts.
 _F_BEFORE_1_68 = frozenset({(8, 0x0d)})
 _F_BEFORE_1_67 = _F_BEFORE_1_68 | {(4, 0x11)}
 _F_BEFORE_1_65 = _F_BEFORE_1_67 | {(4, 0x0e), (4, 0x19), (4, 0x1a), (4, 0x1b)}
+# F's before 1.63.1 also: repo, wepo, and getv of table 4, and piccolor of
+# table 8. The Nextion Editor has no F before 1.63.1, so these come from the
+# TJC Editor's T1, in its releases 1.61.7 and 1.60.2. OLDER adds spstr before
+# 1.61.1.
+_F_BEFORE_1_63 = _F_BEFORE_1_65 | {(4, 0x0f), (4, 0x10), (4, 0x21), (8, 0x22)}
 _F_OWN = frozenset({"lowpower", "portbusy"})
 # By series: (the first version not in a range, the numbers of the range),
 # oldest first. A range holds from the version that ends the one before it.
@@ -85,8 +106,11 @@ OLDER = {
     # P's spstr is 0x04 of table 8.
     "P": (((1, 61, 1), OlderNumbers(_P_BEFORE_1_63 | {(8, 0x04)}, _SCACHE)),
           ((1, 63, 1), OlderNumbers(_P_BEFORE_1_63, _SCACHE)),
+          ((1, 64, 0), OlderNumbers(_P_BEFORE_1_64)),
           ((1, 65, 0), OlderNumbers(_P_BEFORE_1_65))),
-    "F": (((1, 65, 0), OlderNumbers(_F_BEFORE_1_65, operands_as="T", own=_F_OWN)),
+    "F": (((1, 61, 1), OlderNumbers(_F_BEFORE_1_63 | {_SPSTR}, operands_as="T", own=_F_OWN)),
+          ((1, 63, 1), OlderNumbers(_F_BEFORE_1_63, operands_as="T", own=_F_OWN)),
+          ((1, 65, 0), OlderNumbers(_F_BEFORE_1_65, operands_as="T", own=_F_OWN)),
           ((1, 67, 1), OlderNumbers(_F_BEFORE_1_67, operands_as="T", own=_F_OWN)),
           ((1, 68, 1), OlderNumbers(_F_BEFORE_1_68, operands_as="T", own=_F_OWN))),
 }

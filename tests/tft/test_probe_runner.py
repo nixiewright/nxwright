@@ -25,7 +25,7 @@ from nxwright.project.device_settings import TextCodec
 from nxwright.project.dumper import ProjectDumper
 from nxwright.project.page_block import Event
 from nxwright.project.page_text import page_from_text
-from nxwright.project.screen_models import model_named
+from nxwright.project.screen_models import TJC, model_named
 from nxwright.source.project_files import build
 from nxwright.tft import firmware as tft_firmware
 from tools.tft.probing import (component_probes, copied_rejections, first_probes,
@@ -45,13 +45,16 @@ class FakeTool:
     the folder given, as the Editor names it, and counts its calls. Its
     calls numbered in `refused`, from 1, stop as the Editor tool stops when
     the Nextion Editor refuses a project. It counts the times it is asked to
-    close the Editor's messages too."""
+    close the Editor's messages too. Its `target` is the editor it stands for,
+    the Nextion Editor unless given."""
 
-    def __init__(self, editor_bytes: bytes = b"tft", refused: frozenset = frozenset()):
+    def __init__(self, editor_bytes: bytes = b"tft", refused: frozenset = frozenset(),
+                 target=None):
         self.editor_bytes = editor_bytes
         self.refused = refused
         self.calls = 0
         self.closings = 0
+        self.target = probe_runner.NEXTION_TARGET if target is None else target
 
     def write_tft(self, project: Path, folder: Path) -> Path:
         self.calls += 1
@@ -731,6 +734,27 @@ class KeptFromTheEditorTest(RunnerTestCase):
             self.keep_quietly([first, second], TwoFiles())
         self.assertFalse((self.fixtures / "editor").exists())
 
+    def test_probes_of_one_editor_kept_with_the_other(self):
+        # The TJC Editor's probes keep their fixtures under tjc-, and need the
+        # TJC Editor; the Nextion Editor's need the Nextion Editor.
+        tjc_probe = Probe("tjc-editor-1-65-5-t-program", "T", None, None,
+                          lambda data: {"code": data[:5]}, "tjc-editor-1-65-5")
+        with self.assertRaisesRegex(ProbeError, "these probes are for the TJC Editor, but "
+                                    "NXWRIGHT_EDITOR is set to the Nextion Editor"):
+            self.keep_quietly([tjc_probe], FakeTool(self.OLDER), (1, 65, 5))
+        with self.assertRaisesRegex(ProbeError, "these probes are for the Nextion Editor"):
+            self.keep_quietly([self.older_probe()],
+                              FakeTool(self.OLDER, target=probe_runner.TJC_TARGET))
+
+    def test_a_tjc_release_s_file_kept(self):
+        older = made_tft("T", version=(1, 65, 5), brand=TJC)
+        tjc_probe = Probe("tjc-editor-1-65-5-t-program", "T", None, None,
+                          lambda data: {"code": data[:5]}, "tjc-editor-1-65-5")
+        self.keep_quietly([tjc_probe], FakeTool(older, target=probe_runner.TJC_TARGET),
+                          (1, 65, 5))
+        self.assertEqual((self.fixtures / "tjc-editor-1-65-5" / tjc_probe.name / "code.bin")
+                         .read_bytes(), older[:5])
+
     def test_cut_refuses_them(self):
         with self.assertRaisesRegex(ProbeError, "nothing of nxwright's"):
             probe_runner.cut_probes([self.older_probe()], say=lambda line: None)
@@ -1034,14 +1058,13 @@ class TjcCommandTest(unittest.TestCase):
         making.assert_not_called()
         self.assertIn("the TJC Editor has no series E", errors.getvalue())
 
-    def test_keep_works_only_with_the_nextion_editor(self):
+    def test_keep_works_with_the_tjc_editor(self):
         with (mock.patch.object(probe_command, "EditorTool", self.tjc_tool()),
               mock.patch.object(probe_command, "kept_from_the_editor") as kept,
-              mock.patch("sys.stderr", io.StringIO()) as errors):
-            code = probe_command.main(["keep", "first_probes", "--version", "1.63.3"])
-        self.assertEqual(code, 2)
-        kept.assert_not_called()
-        self.assertIn("keep works only with the Nextion Editor", errors.getvalue())
+              mock.patch("sys.stdout", io.StringIO())):
+            code = probe_command.main(["keep", "tjc_editor_1_65_5_probes", "--version", "1.65.5"])
+        self.assertEqual(code, 0)
+        self.assertEqual(kept.call_args.args[2], (1, 65, 5))
 
 
 class CommandTest(unittest.TestCase):

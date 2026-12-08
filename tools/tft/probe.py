@@ -52,7 +52,7 @@ write too. Such a run only compares files: it writes no fixtures, and keeps
 a record of its own. It leaves out the E-series probes, because TJC has no E
 series. It leaves out the rejection probes too, because they look for the
 Nextion Editor's errors in English, and the TJC Editor writes its errors in
-Chinese. keep and research work only with the Nextion Editor.
+Chinese. research works only with the Nextion Editor.
 
 With --tjc-series X2, X3, or X7, run checks only the P probes, on
 TJC8048X250, TJC8048X350, or TJC8048X750 in place of TJC8048X550. Each
@@ -77,13 +77,16 @@ still its fixtures, and that its pieces put back together give each of its
 fixtures, and writes nothing for a probe whose checks fail. It exits with 1
 when one fails.
 
-keep has an older Nextion Editor write the TFT file of each probe the module
-lists, and keeps the file's pieces as the probe's fixtures, comparing them
-with nothing, as nxwright writes no file of that version
-(probe_runner.kept_from_the_editor). NXWRIGHT_EDITOR names that Editor's
-program, and NXWRIGHT_EDITOR_NAME a dedicated Editor of its own, apart from
-the agent's 1.68.2 one. A file of another version than --version gives is
-refused, and so is a probe that keeps no fixtures. It exits with 2 when it
+keep has an older release of the Nextion Editor or the TJC Editor write the
+TFT file of each probe that the module lists. It keeps the file's pieces as
+the probe's fixtures without comparing them with anything, because nxwright
+does not write files of that version (probe_runner.kept_from_the_editor).
+The probes of a TJC Editor release, such as tjc_editor_1_65_5_probes, keep
+their fixtures in a folder of their own (release_probes.fixtures_of).
+NXWRIGHT_EDITOR gives that release's program, and NXWRIGHT_EDITOR_NAME a
+dedicated Editor of its own, apart from the agent's usual one. keep fails if
+a file is not of the version that --version gives, if a probe keeps no
+fixtures, or if the probes are for the other editor. It exits with 2 when it
 cannot go on.
 
 drop deletes the Nextion Editor's file kept for a probe that did not match.
@@ -186,7 +189,6 @@ def main(arguments: list) -> int:
         if options.action == "keep":
             probes = _probes_of(options.module)
             with EditorTool() as tool:
-                _refuse_other_than_nextion(tool, "keep")
                 kept_from_the_editor(probes, tool, options.version)
             print("%d kept" % len(probes))
             return 0

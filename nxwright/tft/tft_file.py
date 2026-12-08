@@ -51,7 +51,8 @@ from nxwright import NxwrightError
 from nxwright.project.media_files import screen_crc
 from nxwright.project.screen_models import BRANDS, NEXTION, Brand, series_of_code
 
-from nxwright.tft.firmware_versions import version_text, versions_of
+from nxwright.tft.firmware_versions import (TJC_RELEASES_PROBED, nextion_rules_of,
+                                            version_text, versions_of)
 
 # Each Nextion series' letter, by its code. Header 1 stores the code at byte
 # 0x15, and the project file's manifest stores the same code
@@ -520,8 +521,9 @@ class TftFile:
 
     @property
     def layout(self) -> Layout:
-        """The Layout of the file, by its version (layout_of)."""
-        return layout_of(self.version)
+        """The Layout of the file, taken from the Nextion Editor version whose
+        rules the file follows (layout_of, firmware_versions.nextion_rules_of)."""
+        return layout_of(nextion_rules_of(self.brand, self.version, self.series))
 
     @property
     def device_id(self) -> bytes:
@@ -573,7 +575,10 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
       - a Nextion Editor older than OLDEST_VERSION_READ made the file;
       - no brand has the letter that header 1 gives;
       - the editor of a brand other than Nextion made the file, in a version
-        nxwright does not read (firmware_versions.versions_of);
+        outside the releases probed (firmware_versions.nextion_rules_of);
+      - the editor of a brand other than Nextion made the file for a series
+        with a series code of its own, such as TJC's X2, in a release older
+        than the ones nxwright compiles with (firmware_versions.versions_of);
       - the file's section is not where header 1 gives it.
     With `check`, it also raises when any checksum, size, or place the file
     states does not hold, listing every one. Without `check`, those go in the
@@ -604,12 +609,22 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
     if brand is None:
         raise TftFileError("%s: unknown brand letter 0x%02x in header 1"
                            % (where, data[_BRAND_LETTER]))
-    if brand != NEXTION and _version_of(data) not in versions_of(brand):
-        # nxwright has only seen files of these versions. Another version of
-        # this editor may not lay out its file the way the Nextion Editor of
-        # the same version does.
-        raise TftFileError("%s was made by %s %s, but nxwright reads only the files of %s %s"
-                           % (where, brand.editor, version_text(_version_of(data)), brand.editor,
+    if brand != NEXTION and nextion_rules_of(brand, _version_of(data)) is None:
+        # nxwright reads only the versions from the oldest to the newest
+        # release whose files the probes compared with the Nextion Editor's.
+        # A version outside that range may lay out its files differently.
+        raise TftFileError("%s was made by %s %s, but nxwright reads only the files of %s %s "
+                           "to %s" % (where, brand.editor, version_text(_version_of(data)),
+                                      brand.editor, version_text(TJC_RELEASES_PROBED[0]),
+                                      version_text(TJC_RELEASES_PROBED[-1])))
+    if (brand != NEXTION and SERIES.get(data[_SERIES_CODE]) is None
+            and _version_of(data) not in versions_of(brand)):
+        # No probe checked the files that older releases write for TJC's X2,
+        # X3, and X7, which have series codes of their own.
+        raise TftFileError("%s was made by %s %s, but nxwright reads files for the series %s "
+                           "only if %s %s made them"
+                           % (where, brand.editor, version_text(_version_of(data)),
+                              series_of_code(brand, data[_SERIES_CODE])[1], brand.editor,
                               " or ".join(map(version_text, sorted(versions_of(brand))))))
     # The section starts at the section size, header 1's 0x34, and runs for
     # header 1's 0x40 bytes, up to the user code.

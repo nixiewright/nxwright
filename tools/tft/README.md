@@ -101,6 +101,19 @@ python -m tools.tft.probe run release_sample --again --tjc-series X2
 
 The P probes then run on TJC8048X250 for X2, TJC8048X350 for X3, or TJC8048X750 for X7, all the same size as TJC8048X550, and the run leaves out the other probes. Each of these models has its own base folder, such as `tools/tft/probes/tjc-x2/`, and its own list of matched probes and kept files.
 
+To keep fixtures from an older release of the TJC Editor, run `keep` on the release's module of probes, such as `tjc_editor_1_65_5_probes`. `keep` has the release compile each probe, and saves the pieces of its file as fixtures, without comparing them, in a folder for that release, such as `tests/tft/fixtures/tjc-editor-1-65-5/`:
+
+```
+python -m tools.tft.probe keep tjc_editor_1_65_5_probes --version 1.65.5
+```
+
+The older releases come only as setup programs. To unpack one without installing it:
+
+1. Run the setup program with `/extract:<folder>`. This writes an MSI file next to the setup program.
+2. Run `msiexec /a <the MSI file> /qn TARGETDIR=<folder>`.
+
+When one of these releases starts, it shows an Update window. Close that window so that `keep` can drive the release.
+
 ## Areas
 
 An area is a subject that the probes cover. All the modules below are in `tools/tft/probing/`.

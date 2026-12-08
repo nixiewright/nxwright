@@ -72,12 +72,53 @@ TJC_VERSIONS = {
         "syscom.bin": "61e2b717e70d2955eb82a1508dabab5250b5f818979dbc73fe466a8393947022",
     },
 }
-# Maps each TJC Editor version the compile takes to a Nextion Editor version.
-# The TFT files of the two lay out the user code and number the commands the
-# same way, apart from the table of sines (frame.SINE_TABLE). The decompiler
-# therefore reads a TJC Editor's file the same way as a file of that Nextion
-# Editor version.
-TJC_FILES_LIKE_NEXTION = {(1, 68, 3): (1, 68, 2)}
+# The TJC Editor's releases whose TFT files the probes compared with the
+# Nextion Editor's (ResearchNotes/tjc-editor.md, Older releases). The two
+# editors share their version numbers. A TJC Editor file lays out its user
+# code and numbers its commands the same way as the Nextion Editor's file of
+# the same version, apart from the table of sines (frame.SINE_TABLE) and the
+# exceptions in _TJC_AHEAD. The decompiler therefore reads it as a file of
+# that Nextion Editor version. A TJC version between two of these releases
+# gets the rules of its range, the same way as a Nextion Editor version that
+# no probe saw.
+TJC_RELEASES_PROBED = ((1, 60, 2), (1, 61, 7), (1, 64, 1), (1, 65, 5), (1, 66, 1), (1, 66, 2),
+                       (1, 66, 3), (1, 67, 1), (1, 67, 2), (1, 67, 6), (1, 68, 1), (1, 68, 2),
+                       (1, 68, 3))
+# Where the TJC Editor got a change before the Nextion Editor did. Each
+# entry is (series, first TJC version, Nextion version), and a series of None
+# means every series. From that TJC version up to, but not including, that
+# Nextion version, the TJC Editor's files follow the Nextion version given.
+#   - From 1.67.6 on, the files of every series are laid out like the
+#     Nextion Editor 1.68.1's, and those of P have cdx.dll, which the Nextion
+#     Editor has from 1.68.1 on.
+#   - T1, which nxwright compiles as F, has beep from 1.65.5 on and the GPIO
+#     commands from 1.67.2 on. The Nextion Editor's F has them from 1.67.1
+#     and 1.68.1 on.
+# T1 lacks beep at 1.64.1, and no release between 1.64.1 and 1.65.5 was
+# probed, so a version in between follows the Nextion Editor of its own
+# number.
+_TJC_AHEAD = (("F", (1, 65, 5), (1, 67, 1)), ("F", (1, 67, 2), (1, 68, 1)),
+              (None, (1, 67, 6), (1, 68, 1)))
+
+
+def nextion_rules_of(brand: Brand, version: tuple, series: str = None):
+    """Returns the Nextion Editor version whose rules apply to the TFT files
+    that `brand`'s editor writes at `version`, for `series` if given. For the
+    Nextion Editor, that is `version` itself. For the TJC Editor, it is the
+    Nextion Editor version of the same number, or the later one that
+    _TJC_AHEAD gives for the series. It is never newer than the newest
+    matched Nextion Editor version, so the TJC Editor 1.68.3 follows the
+    Nextion Editor 1.68.2. Returns None for a TJC Editor version outside the
+    releases probed (TJC_RELEASES_PROBED)."""
+    version = tuple(version)
+    if brand == NEXTION:
+        return version
+    if not TJC_RELEASES_PROBED[0] <= version <= TJC_RELEASES_PROBED[-1]:
+        return None
+    for ahead_series, start, nextion in _TJC_AHEAD:
+        if ahead_series in (None, series) and start <= version < nextion:
+            return nextion
+    return min(version, max(MATCHED_VERSIONS))
 
 
 def versions_of(brand: Brand) -> dict:

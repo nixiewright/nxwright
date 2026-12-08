@@ -45,8 +45,7 @@ from nxwright.source.keyboards import CHINESE_INPUT, KEYBOARD_PAGES, keyboard
 
 from nxwright.tft import component_types, frame, label_numbers
 from nxwright.tft.decompiling import DecodeError, numbers
-from nxwright.tft.firmware_versions import (MATCHED_VERSIONS, TJC_FILES_LIKE_NEXTION,
-                                            version_text)
+from nxwright.tft.firmware_versions import MATCHED_VERSIONS, nextion_rules_of, version_text
 from nxwright.tft.packaging import (FONT_HEADER, FONT_PLACE_FIELD, LARGE_SECTIONS, MEDIA_HEADER,
                              MEDIA_PLACE_FIELD, MEMORY_FILE_SERIES, MEMORY_FILE_STORAGE_PLACE,
                              ONE_TIME_UPDATE_PLACE, PICTURE_HEADER, PICTURE_PLACE_FIELD,
@@ -359,23 +358,21 @@ def read_decoded(tft: TftFile) -> DecodedFile:
     decoded_user_code raises it, and for a file whose user code the reader
     could not split, or whose model or encoding nxwright does not know.
 
-    A file for a TJC screen records a TJC Editor version.
-    firmware_versions.TJC_FILES_LIKE_NEXTION maps that version to the
-    Nextion Editor version whose files are laid out the same way, and the
-    file is decoded as a file of that Nextion Editor version. The decoded
-    file's `version` is then that Nextion Editor version."""
+    A file for a TJC screen records a TJC Editor version, and is decoded as
+    a file of the Nextion Editor version whose rules it follows
+    (firmware_versions.nextion_rules_of). The decoded file's `version` is
+    then that Nextion Editor version."""
     model = model_with_id(tft.device_id)
     if model is None:
         raise DecodeError("no model nxwright knows has this device ID", 0, tft.device_id)
-    version = tft.version
-    if model.brand != NEXTION:
-        version = TJC_FILES_LIKE_NEXTION.get(version)
-        # read_tft already fails on a TJC file whose version is not in
-        # firmware_versions.TJC_VERSIONS. This check matters only if a
-        # version is added to TJC_VERSIONS but not to TJC_FILES_LIKE_NEXTION.
-        if version is None:
-            raise DecodeError("the file was made by %s %s, whose files nxwright cannot decode"
-                              % (model.brand.editor, version_text(tft.version)))
+    version = nextion_rules_of(model.brand, tft.version, tft.series)
+    # read_tft already fails on a TJC file of a version nxwright does not
+    # read. This check matters only when the file's model is of another brand
+    # than its brand letter, such as a TJC model in a file with the Nextion
+    # Editor's letter.
+    if version is None:
+        raise DecodeError("the file was made by %s %s, whose files nxwright cannot decode"
+                          % (model.brand.editor, version_text(tft.version)))
     encoding = ENCODINGS.get(tft.header_2_value(_ENCODING))
     if encoding is None:
         raise DecodeError("header 2 gives an encoding nxwright does not know", 0,

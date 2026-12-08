@@ -53,6 +53,7 @@ from typing import NamedTuple, Optional
 
 from nxwright import NxwrightError
 from nxwright.project.screen_copy import decode_screen_copy
+from nxwright.project.screen_models import NEXTION, Brand
 from nxwright.project.zi_font import turned_font
 
 from nxwright.tft import frame
@@ -62,7 +63,7 @@ from nxwright.tft.decompiling.decoded_file import FONT_ROW, PICTURE_ROW, resourc
 from nxwright.tft.decompiling.folder import written_folder
 from nxwright.tft.decompiling.resources import picture_blocks, stored_font_blocks
 from nxwright.tft.firmware import firmware_from_tft
-from nxwright.tft.firmware_versions import MATCHED_VERSIONS, matched_versions_text, version_text
+from nxwright.tft.firmware_versions import matched_versions_text, version_text, versions_of
 from nxwright.tft.matching import project_needs, refuse_unmatched
 from nxwright.tft.packaging import Firmware, package
 from nxwright.tft.project import Project
@@ -110,7 +111,7 @@ def round_trip(tft_bytes: bytes, where: str, folder: Path) -> RoundTrip:
     original = read_tft(tft_bytes, where)
     written = written_folder(original, folder)
     names = written.names
-    warning = _older_editor_warning(original.version)
+    warning = _older_editor_warning(original.version, original.brand)
     if warning is not None:
         return RoundTrip(original, None, [], names, warning)
     firmware = firmware_from_tft(tft_bytes, where, original.series, original.series_code)
@@ -205,12 +206,13 @@ def _with_the_files_fonts(project: Project, files: list) -> Project:
     return replace(project, blocks={**project.blocks, **kept})
 
 
-def _older_editor_warning(version: tuple) -> Optional[str]:
-    """Returns the warning for a file of the Nextion Editor's `version` when
-    it is older than every version nxwright was tested with, or None."""
-    oldest = min(MATCHED_VERSIONS)
-    if version >= oldest:
+def _older_editor_warning(version: tuple, brand: Brand = NEXTION) -> Optional[str]:
+    """Returns the warning for a file made by `brand`'s editor at `version`,
+    if nxwright has no firmware of that version to compile with
+    (versions_of). Returns None if it has. A version later than those nxwright compiles
+    with never gets here, because read_tft and the decoder fail on it."""
+    if version in versions_of(brand):
         return None
-    return ("this file was made by the Nextion Editor %s. nxwright compiles only with the firmware "
-            "of the Nextion Editor %s, so the round trip check is disabled."
-            % (version_text(version), matched_versions_text()))
+    return ("this file was made by %s %s. nxwright compiles only with the firmware of %s %s, so "
+            "the round trip check is disabled."
+            % (brand.editor, version_text(version), brand.editor, matched_versions_text(brand)))

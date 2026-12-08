@@ -93,13 +93,17 @@ class TestedVersionTest(unittest.TestCase):
 
     def test_the_screens_and_commands_docs_give_only_the_recorded_versions(self):
         # These two documents give the version in several sentences, so the
-        # test looks at every version in them. The only others allowed are
-        # 1.60.1, the oldest version whose files the decompile reads, and the
-        # TJC Editor's tested version, right after "TJC Editor".
+        # test looks at every version in them. The only other versions
+        # allowed are 1.60.1, the oldest Nextion Editor version whose files
+        # the decompile reads, and the TJC Editor's tested version. That
+        # version may come right after "TJC Editor", or end the range
+        # "1.60.2 to ... of the TJC Editor".
         version = latest_release.tested_version()
+        tjc_versions_read = "1.60.2 to %s of the TJC Editor" % latest_release.tested_tjc_version()
         for name in ("screens.md", "commands.md"):
             with self.subTest(document=name):
                 text = (_NXWRIGHT / "docs" / name).read_text(encoding="utf-8")
+                text = text.replace(tjc_versions_read, "of the TJC Editor")
                 self.assertEqual(_versions_in(_without_tjc_version(text)), {"1.60.1", version})
 
     def test_the_tjc_version_is_allowed_only_after_tjc_editor(self):

@@ -21,12 +21,13 @@ from nxwright import NxwrightError
 from nxwright.project.screen_copy import (FORMAT_COMPRESSED, OPAQUE, ScreenPixels,
                                           decode_screen_copy, encode_alphas, encode_screen_copy,
                                           screen_copy_format, stored_order)
+from nxwright.project.screen_models import TJC
 from nxwright.project.zi_font import turned_font
 from nxwright.cli import main
 from nxwright.tft.commands.compile import compile_project
 from nxwright.tft.decompiling import DecodeError
 from nxwright.tft.decompiling.compared import mismatches
-from nxwright.tft.decompiling.round_trip import compiled_again, round_trip
+from nxwright.tft.decompiling.round_trip import _older_editor_warning, compiled_again, round_trip
 from nxwright.tft.decompiling.decoded_file import FONT_ROW, decoded_user_code, read_decoded
 from nxwright.tft.decompiling.folder import folder_files, written_folder
 from nxwright.tft.decompiling.resources import stored_font_blocks
@@ -292,6 +293,13 @@ class FontsByCharactersTest(unittest.TestCase):
 
 
 class OlderEditorFilesTest(unittest.TestCase):
+
+    def test_the_warning_for_an_older_tjc_editor_s_file(self):
+        self.assertEqual(_older_editor_warning((1, 65, 5), TJC),
+                         "this file was made by the TJC Editor 1.65.5. nxwright compiles only "
+                         "with the firmware of the TJC Editor 1.68.3, so the round trip check "
+                         "is disabled.")
+        self.assertIsNone(_older_editor_warning((1, 68, 3), TJC))
 
     def test_each_probe_of_1_63_3_gives_the_folder_of_1_68_2(self):
         # Each probe of the Nextion Editor 1.63.3 keeps its file's user code,

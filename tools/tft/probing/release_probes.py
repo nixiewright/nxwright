@@ -1,15 +1,21 @@
-"""The probes of the Nextion Editor's releases where a change of numbers or
-layout begins, from 1.60.1 to 1.68.1, whose TFT files nxwright does not write:
-each is kept as the release writes it, compared with nothing
-(probe_runner.kept_from_the_editor), so that the decompiler's tests read the
-numbers each release gives (decompiling/numbers.py,
+"""The probes of older releases of the Nextion Editor and the TJC Editor,
+whose TFT files nxwright does not write. Each probe keeps the pieces of the
+release's file as its fixtures, without comparing them with anything
+(probe_runner.kept_from_the_editor). The decompiler's tests then read the
+numbers that each release gives its code (decompiling/numbers.py,
 ResearchNotes/tft/older-editors.md, Where each change begins).
 
-A module for each release, such as editor_1_61_1_probes.py, gives its
-probes, as `probe keep` keeps every probe of the module it is given. Each
-release has one probe of program.s for each series it has: the commands and
-system variables whose numbers change across the releases, and the command
-just above each gap, but those the release lacks, which it refuses.
+The Nextion Editor's probes cover each release from 1.60.1 to 1.68.1 where a
+change of numbers or layout begins. The TJC Editor's probes cover its
+releases from 1.60.2 to 1.68.2, on T0, K0, T1, and X5, with fixtures of
+their own (fixtures_of). Each release has a module of its own, such as
+editor_1_61_1_probes.py or tjc_editor_1_65_5_probes.py, because `probe keep`
+keeps every probe of the module it is given.
+
+Each release has one probe of program.s for each series. It uses the
+commands and system variables whose numbers change across the releases, and
+the command just above each gap. It leaves out the ones that the release
+lacks, because the release refuses them.
 
 The Nextion Editor 1.60.1 opens nxwright's projects of P only when each page
 has the attribute disup, which later releases dropped, so its probes of P
@@ -50,21 +56,46 @@ _REFUSED = {
     (1, 67, 1): {"F": {"cfgpio", "pio0", "pwmf"}},
     (1, 68, 1): {"F": set(), "E": set()},
 }
+# The lines that each older TJC Editor release refuses, on T0, K0, T1, and
+# X5, found by compiling the lines in each release. Each series is given by
+# the letter nxwright uses for it, such as F for T1.
+_F_GPIO = {"cfgpio", "pio0", "pwmf"}
+_F_BEFORE_1_65 = _F_GPIO | {"beep", "xnum", "cuts", "gets", "sets"}
+_F_BEFORE_1_63 = _F_BEFORE_1_65 | {"getv", "repo", "wepo", "piccolor"}
+_TJC_REFUSED = {
+    (1, 60, 2): {"T": {"getv", "spstr"}, "K": {"getv", "spstr"}, "P": _P_BEFORE_1_63 | {"spstr"},
+                 "F": _F_BEFORE_1_63 | {"spstr"}},
+    (1, 61, 7): {"T": {"getv"}, "K": {"getv"}, "P": _P_BEFORE_1_63, "F": _F_BEFORE_1_63},
+    (1, 64, 1): {"T": {"getv"}, "K": {"getv"}, "P": {"getv"}, "F": _F_BEFORE_1_65},
+    (1, 65, 5): {"T": set(), "K": set(), "F": _F_GPIO, "P": set()},
+    (1, 66, 1): {"T": set(), "K": set(), "F": _F_GPIO, "P": set()},
+    (1, 66, 2): {"T": set(), "K": set(), "F": _F_GPIO, "P": set()},
+    (1, 66, 3): {"T": set(), "K": set(), "F": _F_GPIO, "P": set()},
+    (1, 67, 1): {"T": set(), "K": set(), "F": _F_GPIO, "P": set()},
+    (1, 67, 2): {"T": set(), "K": set(), "F": set(), "P": set()},
+    (1, 67, 6): {"T": set(), "K": set(), "F": set(), "P": set()},
+    (1, 68, 1): {"T": set(), "K": set(), "F": set(), "P": set()},
+    (1, 68, 2): {"T": set(), "K": set(), "F": set(), "P": set()},
+}
 
 
-def fixtures_of(version: tuple) -> str:
+def fixtures_of(version: tuple, tjc: bool = False) -> str:
     """Returns the folder of the fixtures of the probes of the Nextion Editor
-    `version`, such as editor-1-61-1, which starts each probe's name too."""
-    return "editor-%d-%d-%d" % version
+    `version`, such as editor-1-61-1, or, with `tjc`, of the TJC Editor
+    `version`, such as tjc-editor-1-67-1. The folder's name also starts each
+    probe's name."""
+    return ("tjc-editor-%d-%d-%d" if tjc else "editor-%d-%d-%d") % version
 
 
-def program_probes(version: tuple) -> list:
+def program_probes(version: tuple, tjc: bool = False) -> list:
     """Returns the probes of program.s of the Nextion Editor `version`, one
-    for each series it has."""
+    for each series it has. With `tjc`, returns those of the TJC Editor
+    `version`, one for each of T0, K0, T1, and X5."""
+    refused_by_series = (_TJC_REFUSED if tjc else _REFUSED)[version]
     return [_kept(version, "%s-program" % series.lower(), series,
                   statement_probes.program_lines([line for line in _LINES[series]
-                                                  if _named(line) not in refused]))
-            for series, refused in _REFUSED[version].items()]
+                                                  if _named(line) not in refused]), tjc)
+            for series, refused in refused_by_series.items()]
 
 
 def layout_probes(version: tuple, projects: dict) -> list:
@@ -95,12 +126,13 @@ def _page_with_disup(text: str) -> str:
     return head + start + body + end + tail
 
 
-def _kept(version: tuple, name: str, series: str, change) -> Probe:
+def _kept(version: tuple, name: str, series: str, change, tjc: bool = False) -> Probe:
     """Returns the probe named after `name` on `series`, which makes `change`
-    to its base folder, kept as the Nextion Editor `version` writes it."""
+    to its base folder, kept as the Nextion Editor `version` writes it, or
+    with `tjc` the TJC Editor `version`."""
     built_change = with_disup if version == (1, 60, 1) and series == "P" else None
-    return Probe("%s-%s" % (fixtures_of(version), name), series, change, None,
-                 frame_probes.editor_pieces, fixtures_of(version), built_change=built_change)
+    return Probe("%s-%s" % (fixtures_of(version, tjc), name), series, change, None,
+                 frame_probes.editor_pieces, fixtures_of(version, tjc), built_change=built_change)
 
 
 def _named(line: str) -> str:
