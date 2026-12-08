@@ -13,20 +13,27 @@ import os
 from pathlib import Path
 from unittest import mock
 
-from nxwright.project.screen_models import NEXTION
+from nxwright.project.screen_models import NEXTION, TJC
 from nxwright.tft import firmware, firmware_versions
 from nxwright.tft.tft_file import SERIES
 from tests.tft.made_tft import made_tft
 
 STAND_IN_VERSION = (1, 68, 2)
 STAND_IN_TJC_VERSION = (1, 68, 3)
+# The series codes of TJC's X3, X2, and X7, each with a main firmware file
+# of its own.
+X_SERIES_CODES = (2, 4, 5)
 
 
 def made_firmware_files() -> dict:
-    """Returns the made-up firmware files of every series, by name."""
+    """Returns the made-up firmware files of every series, by name, TJC's
+    X2, X3, and X7 included."""
     files = {}
     for series in SERIES.values():
         files.update(firmware.firmware_from_tft(made_tft(series), "made.tft", series).files)
+    for code in X_SERIES_CODES:
+        made = made_tft("P", version=STAND_IN_TJC_VERSION, brand=TJC, series_code=code)
+        files.update(firmware.firmware_from_tft(made, "made.tft", "P", code).files)
     return files
 
 

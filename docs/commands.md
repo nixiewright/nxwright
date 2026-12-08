@@ -150,7 +150,7 @@ nxwright compile thermostat.HMI thermostat.tft
 
 `compile` turns a source folder, or a project file, into a TFT file, the file a Nextion or TJC screen runs.
 
-- The TJC series X2, X3, and X7 are not supported yet.
+- Compiling for the TJC series X2, X3, and X7 is experimental, because nxwright's TFT files for these series have not been compared with the TJC Editor's yet.
 - If the project has something nxwright cannot compile, such as a number too large for its attribute, the compile lists every problem, and does not write any file.
 - A sound at 22050 samples a second must be 16-bit, mono or stereo, or the compile fails. A sound at any other rate needs ffmpeg to convert it: either the ffmpeg on your PATH, or the program you give with `--ffmpeg`. Without ffmpeg, the compile fails.
 - `--project-file <file.HMI>` also saves the project file that the compile builds from a source folder, so that you have one that always matches the TFT file. The pages of that project file are locked ([build](#build)), unless you give `--no-lock`. The locks do not change the TFT file.
@@ -249,7 +249,7 @@ nxwright tft-compare old.tft new.tft
 
 `tft-read`, `tft-listing`, and `tft-compare` show what is inside a TFT file, whether nxwright, the Nextion Editor, or the TJC Editor 1.68.3 made it.
 
-- `tft-read` prints the file's series of screens, the Nextion Editor version it records, its table of sections, and the parts and pages of its app. It then checks the file's checksums, sizes, and places, prints each one that is wrong, and exits with 1 if it found one.
+- `tft-read` prints which series of screens the file is for, which editor made it and in which version, its table of sections, and the parts and pages of its app. It then checks the file's checksums, sizes, and places, prints each one that is wrong, and exits with 1 if it found one.
 - `tft-listing` prints what the app in the file contains: its settings, its int variables, `program.s`, its macros, each page with its components and their code, and the pictures and fonts.
 - `tft-compare` compares two TFT files part by part. For each part that differs, it prints where the difference starts, with the bytes around it. It exits with 1 when the files differ.
 

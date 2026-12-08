@@ -2,14 +2,16 @@
 
   nxwright tft-read <file.tft>
 
-Prints the file's series, its Nextion Editor's version, its section's table,
-and its user code's parts and pages, then each checksum, size, or place that
-does not hold. Exits with 1 when one does not.
+Prints the file's series, which editor wrote it and in which version, the
+table of its section, and the parts and pages of its user code. Then prints each
+checksum, size, or place that is wrong, and exits with 1 if it finds one.
 """
 import argparse
 from pathlib import Path
 import sys
 
+from nxwright.project.screen_models import series_of_code
+from nxwright.tft.firmware_versions import version_text
 from nxwright.tft.tft_file import TftFileError, read_tft
 
 
@@ -30,8 +32,8 @@ def main(arguments: list) -> int:
 
 def describe(tft) -> list:
     """Returns the lines that describe `tft`'s parts, then its problems."""
-    lines = ["%s: %d bytes, series %s, written by the Nextion Editor %d.%d.%d" % (
-        tft.where, len(tft.data), tft.series, *tft.version),
+    lines = ["%s: %d bytes, series %s, written by %s %s" % (
+        tft.where, len(tft.data), _series(tft), tft.brand.editor, version_text(tft.version)),
         "section at 0x%x, user code at 0x%x" % (tft.section_place, tft.user_code_place)]
     for number, row in enumerate(tft.table):
         if row.place or row.size:
@@ -52,3 +54,12 @@ def describe(tft) -> list:
     if not tft.problems:
         lines.append("every checksum, size, and place holds")
     return lines
+
+
+def _series(tft) -> str:
+    """Returns the series of `tft` as its letter, such as "P". If the editor
+    that made `tft` gives the series another name, returns that name
+    followed by the letter, such as "X2 (P)"."""
+    found = series_of_code(tft.brand, tft.series_code)
+    name = tft.series if found is None else found[1]
+    return tft.series if name == tft.series else "%s (%s)" % (name, tft.series)

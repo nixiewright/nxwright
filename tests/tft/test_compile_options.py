@@ -182,7 +182,8 @@ class CompileOptionsTest(unittest.TestCase):
     def test_firmware_missing_only_when_no_download_was_allowed(self):
         # A download allowed, which then failed, is not offered again.
         no_firmware = mock.Mock(firmware=None, skipped=("the download failed",))
-        with mock.patch.object(compile_command, "find_firmware", lambda *arguments: no_firmware):
+        with mock.patch.object(compile_command, "find_firmware",
+                               lambda *arguments, **keywords: no_firmware):
             with self.assertRaises(compile_command.FirmwareMissing):
                 compile_command.compile_folder(self.source, self.tft,
                                                asker=compile_command.TerminalAsker(False,

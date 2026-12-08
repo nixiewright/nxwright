@@ -45,11 +45,8 @@ from nxwright.tft.project import Project
 from nxwright.tft.reasons import NOT_SUPPORTED_YET
 from nxwright.tft.tft_file import (HEADER_1_SIZE, HEADER_2_END, HEADER_2_WORDS, MACRO_ENTRY_SIZE,
                             TABLE_ROWS, TABLE_SIZE, UserCode, VARIABLE_SIZE, byte_form_crc,
-                            encode_f_header_2, file_checksum, firmware_names, header_2_key,
-                            series_crc)
-# Each series' letter, by its code in a TFT file. Its name in tft_file,
-# SERIES, here names the series packaging's probes matched (matching.py).
-from nxwright.tft.tft_file import SERIES as SERIES_BY_CODE
+                            encode_f_header_2, file_checksum, firmware_names,
+                            has_firmware_names, header_2_key, series_crc)
 
 # The series this module's probes matched (matching.py): T, K in k_probes.py,
 # P in p_probes.py, E in e_probes.py, and F in f_probes.py.
@@ -159,14 +156,12 @@ def _firmware_taken(need) -> bool:
 
 
 def compiled_for(model: ScreenModel) -> bool:
-    """Whether the compile writes TFT files for `model`. It does for a Nextion
-    model, and for a model of another brand when its series has the same series
-    code as the Nextion series it behaves like. TJC's T0, K0, T1, and X5 do.
-    TJC's X2, X3, and X7 have codes of their own, and their firmware may number
-    the commands differently."""
-    # This uses SERIES_BY_CODE because MATCHED calls the function while the
-    # module loads, before _SERIES_CODES is set.
-    return model.series in SERIES and SERIES_BY_CODE.get(model.series_code) == model.series
+    """Whether the compile writes TFT files for `model`. It does when this
+    module's probes matched the model's series, and nxwright knows the
+    firmware files of its series code. The series code matters for TJC's X2,
+    X3, and X7: they are compiled as P, but each has a series code and a
+    main firmware file of its own (tft_file.firmware_names)."""
+    return model.series in SERIES and has_firmware_names(model.series_code)
 
 
 # What packaging has matched with probes (matching.py).
@@ -176,6 +171,10 @@ def compiled_for(model: ScreenModel) -> bool:
 # also matched with animations, videos, and sounds.
 # The firmware of the TJC Editor 1.68.3 was matched on one model of each of
 # the T0, K0, T1, and X5 series, with the probes that can run on a TJC model.
+# TJC's X2, X3, and X7 are compiled as P, each with its own series code and
+# main firmware file. nxwright's TFT files for them have not been compared
+# with the TJC Editor's yet, so the compile warns that compiling for them is
+# experimental (compile_warnings in commands/compile.py).
 MATCHED = [
     Rule("firmware", None, "the firmware of the Nextion Editor %s, or for a TJC model, of the "
          "TJC Editor %s" % (matched_versions_text(), matched_versions_text(TJC)),
@@ -186,8 +185,8 @@ MATCHED = [
     Rule("series", "E", "the Edge series"),
     Rule("series", "F", "the Discovery series"),
     # Each screen model of these series that nxwright knows and compiles
-    # for (compiled_for): models differ in their device ID and screen size
-    # alone, which header 1 gives.
+    # for (compiled_for): models of one series differ in their device ID and
+    # screen size alone, which header 1 gives.
     *[Rule("model", model.name, "%s, %d by %d" % (model.name, model.width, model.height))
       for model in MODELS if compiled_for(model)],
     *[Rule("rotation", str(degrees), "%d degrees" % degrees) for degrees in (0, 90, 180, 270)],
@@ -230,7 +229,6 @@ MEMORY_FILE_SERIES = ("P", "E")
 # device settings' one-time update, a byte each, and of the memory file's
 # storage size, 4 bytes, on MEMORY_FILE_SERIES.
 ROTATION_PLACE, ONE_TIME_UPDATE_PLACE, MEMORY_FILE_STORAGE_PLACE = 0x14, 0x16, 0x48
-_SERIES_CODES = {letter: code for code, letter in SERIES_BY_CODE.items()}
 # Header 1 holds zeros up to 0x4C, but for its fields with values.
 _HEADER_1_FILL = 0x4C
 # Header 1 holds 0xFF from 0x4C to its checksum, but for zeros from 0x54 to
@@ -277,7 +275,7 @@ def _section(project: Project, firmware: Firmware, series: str, section_size: in
     multiple of `section_size`, and its table's rows as (place, size). Its
     sounds are resampled with `ffmpeg` where the Nextion Editor resamples
     them (_sound_as_written)."""
-    names = firmware_names(series)
+    names = firmware_names(series, project.settings.model.series_code)
     parts = [firmware.files[name] for name in names]
     # The device settings that ignore image or library resources leave the
     # pictures or the fonts out of the file. Their row stays, empty.
@@ -431,7 +429,7 @@ def _header_1(project: Project, user_code: UserCode, firmware: Firmware, rows: l
     # Nextion Editor's file of a project that sets it, and the build of the
     # Editor's version, a byte each.
     header[ROTATION_PLACE] = settings.rotation // 90
-    header[ROTATION_PLACE + 1] = _SERIES_CODES[series]
+    header[ROTATION_PLACE + 1] = model.series_code
     header[ONE_TIME_UPDATE_PLACE] = int(settings.one_time_update)
     header[ONE_TIME_UPDATE_PLACE + 1] = build
     struct.pack_into("<HHHH", header, 0x0C, max(model.width, model.height),
@@ -450,7 +448,8 @@ def _header_1(project: Project, user_code: UserCode, firmware: Firmware, rows: l
     if series not in LARGE_SECTIONS:
         # The main firmware file, row 1, and two of its own values, at its
         # offsets 1 and 5. P and E give 0 in these fields.
-        main_place, main = section_size + rows[1][0], firmware.files[firmware_names(series)[1]]
+        main_place = section_size + rows[1][0]
+        main = firmware.files[firmware_names(series, model.series_code)[1]]
         offset_1, offset_5 = struct.unpack_from("<II", main, 1)
         values.update({0x04: main_place + offset_1, 0x08: offset_5,
                        0x1E: section_size + second[0], 0x26: main_place, 0x2A: rows[1][1]})

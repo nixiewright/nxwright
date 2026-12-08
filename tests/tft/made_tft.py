@@ -57,12 +57,17 @@ def made_user_code(pages: int = 1, variables: int = 3, first_blocks: list = None
 def made_tft(series: str = "T", user_code: UserCode = None, pictures: bytes = b"",
              fonts: bytes = b"a font", version: tuple = (1, 68, 2), macros_unset: bool = False,
              first_blocks: int = 1, second_firmware: bool = True,
-             brand: Brand = NEXTION) -> bytes:
+             brand: Brand = NEXTION, series_code: int = None,
+             device_id: bytes = None) -> bytes:
     """Returns a TFT file of `series` holding `user_code`, `pictures`, and
     `fonts`, and made-up firmware files. The file looks written by the editor
     of `brand` at `version`: header 1 gives that version and the brand's
-    letter, and the file's checksum uses the letter too. Each of these writes the file as an
-    older Nextion Editor does (ResearchNotes/tft/older-editors.md):
+    letter, and the file's checksum uses the letter too. Header 1 gives
+    `series_code`, by default the code of the Nextion series `series`, and
+    `device_id`, by default one of DEVICE_IDS.
+
+    Each of these options writes the file the way an older Nextion Editor
+    does (ResearchNotes/tft/older-editors.md):
 
     - `macros_unset`: with no macros, header 1 gives the macros' table's
       place as 0xffffffff and their number as 0xffff;
@@ -72,7 +77,8 @@ def made_tft(series: str = "T", user_code: UserCode = None, pictures: bytes = b"
       file, whose row of the section's table is then empty."""
     user_code = made_user_code() if user_code is None else user_code
     section_size = 0x20000 if series in ("P", "E") else 0x10000
-    device_id = DEVICE_IDS[series]
+    device_id = DEVICE_IDS[series] if device_id is None else device_id
+    series_code = _SERIES_CODES[series] if series_code is None else series_code
     # Firmware files of made-up bytes, the main one (row 1) holding the two
     # values header 1 copies from its offsets 1 and 5.
     files = [b"input" * 3] + [b"\x00" + struct.pack("<II", 0x46, 0xD34C) + b"main"]
@@ -101,7 +107,7 @@ def made_tft(series: str = "T", user_code: UserCode = None, pictures: bytes = b"
     header_1 = bytearray(b"\xff" * HEADER_1_SIZE)
     header_1[:0x4C] = bytes(0x4C)
     header_1[0x01:0x04] = bytes([*version[:2], brand.tft_letter])
-    header_1[0x14:0x18] = bytes([0, _SERIES_CODES[series], 0, version[2]])
+    header_1[0x14:0x18] = bytes([0, series_code, 0, version[2]])
     header_1[0x2E:0x32] = device_id
     main_place, second = section_size + rows[1][0], rows[2]
     values = {0x18: section_size + second[0] if second_firmware else 0, 0x22: second[1],

@@ -141,6 +141,18 @@ class ScreenModel:
         return _PICTURE_FORMATS[self.series]
 
 
+def series_of_code(brand: Brand, series_code: int):
+    """Returns (series, name) for the series that `brand`'s files store as
+    `series_code`. `series` is the letter of the Nextion series it behaves
+    like, and `name` is what `brand`'s editor calls it. For example, TJC's
+    code 4 gives ("P", "X2"), and Nextion's code 3 gives ("P", "P"). Returns
+    None when no model of `brand` has that code."""
+    for model in MODELS:
+        if model.brand == brand and model.series_code == series_code:
+            return model.series, model.brand_series or model.series
+    return None
+
+
 def device_id_of(full_name: str) -> bytes:
     """Returns the device ID of the model whose full name is `full_name`,
     such as "NX3224T024_011", as manifest bytes 16 to 19 store it."""

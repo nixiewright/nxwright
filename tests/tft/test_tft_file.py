@@ -69,12 +69,12 @@ class ReadTest(unittest.TestCase):
         with self.assertRaisesRegex(TftFileError, "unknown brand letter 0x58 in header 1"):
             read_tft(bytes(data), "x.tft")
 
-    def test_a_tjc_series_of_its_own_is_refused(self):
+    def test_a_tjc_series_code_of_no_tjc_series_is_refused(self):
         data = bytearray(made_tft("P", version=(1, 68, 3), brand=TJC))
-        data[0x15] = 4
-        with self.assertRaisesRegex(TftFileError, "header 1 gives the TJC series code 4, which "
-                                    "nxwright cannot read yet"):
-            read_tft(bytes(data), "x2.tft")
+        data[0x15] = 7
+        with self.assertRaisesRegex(TftFileError, "header 1 gives the TJC series code 7, which "
+                                    "is no series nxwright knows"):
+            read_tft(bytes(data), "x.tft")
 
     def test_the_user_code_s_parts(self):
         code = made_user_code(pages=2, variables=4)

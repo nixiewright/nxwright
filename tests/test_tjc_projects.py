@@ -25,6 +25,7 @@ from nxwright.source.source_folder import new_source_folder
 from nxwright.source.unknown_content import unknown_in_project_file
 from nxwright.tft.commands import compile as compile_command
 from nxwright.tft.commands import listing as listing_command
+from nxwright.tft.commands import read as read_command
 from nxwright.tft.commands import upload as upload_command
 from nxwright.tft.commands.rescue import compile_rescue
 from nxwright.tft.decompiling import DecodeError, decoded_file
@@ -32,6 +33,7 @@ from nxwright.tft.decompiling.decoded_file import read_decoded
 from nxwright.tft.decompiling.round_trip import round_trip
 from nxwright.tft.frame import SINE_TABLE
 from nxwright.tft.tft_file import TftFileError, read_tft
+from tests.tft.made_tft import made_tft
 from tests.tft.stand_in_firmware import stand_in_firmware, write_editor_folder
 from tests.tft.upload_stand_in import StandInScreen
 
@@ -166,21 +168,61 @@ class TjcProjectTest(unittest.TestCase):
                                     "reads only the files of the TJC Editor 1.68.3"):
             read_tft(bytes(data), "app.tft", check=False)
 
-    def test_a_project_of_the_series_x3_is_built_but_not_compiled(self):
+    def test_a_project_of_the_series_x3_is_built(self):
         self.make("TJC8048X343")
         project = self.built()
         # Manifest byte 11 gives X3's series code, 2.
         self.assertEqual(HmiContainer.from_file(project).blocks["main.HMI"][11], 2)
         self.assertEqual(unknown_in_project_file(project), [])
-        with self.assertRaisesRegex(NxwrightError, "cannot compile for the TJC8048X343: the X3 "
-                                    "series is not supported yet"):
-            with stand_in_firmware():
-                compile_command.compile_folder(self.source, self.folder / "app.tft")
 
-    def test_the_series_x2_and_rescue_are_refused(self):
-        with self.assertRaisesRegex(NxwrightError, "cannot compile for the TJC8048X243: the X2 "
-                                    "series is not supported yet"):
-            compile_command.refuse_series_not_compiled(model_named("TJC8048X243"))
+    def test_the_x_series_compile_with_their_own_code_and_main_firmware_file(self):
+        for model, code, main in (("TJC8048X243", 4, "4.cc"), ("TJC8048X343", 2, "2.cc"),
+                                  ("TJC8048X743", 5, "5.cc")):
+            # Each model starts in a new, empty folder.
+            self.tearDown()
+            self.setUp()
+            with self.subTest(model=model):
+                compiled = self.compiled(model)
+                tft = read_tft(compiled.data, "app.tft")
+                self.assertEqual((tft.series, tft.series_code, compiled.data[0x15]),
+                                 ("P", code, code))
+                self.assertEqual([row.name for row in tft.table[:3]],
+                                 ["input.bin", main, "cdx.dll"])
+                self.assertEqual(compiled.warnings, (
+                    "compiling for the TJC series %s is experimental: nxwright's TFT files for "
+                    "it have not been compared with the TJC Editor's yet" % model[7:9],))
+
+    def test_the_x_series_firmware_is_found_in_a_folder_then_in_the_cache(self):
+        self.make("TJC8048X743")
+        cache = self.folder / "cache"
+        with stand_in_firmware(cache=cache):
+            given = compile_command.compile_folder(
+                self.source, self.folder / "app.tft",
+                editor_folder=write_editor_folder(self.folder / "tjc", tjc=True))
+            again = compile_command.compile_folder(self.source, self.folder / "app.tft")
+        self.assertIn("the TJC Editor folder", given.firmware_source)
+        self.assertIn("the cache", again.firmware_source)
+        self.assertTrue((cache / "firmware" / "TJC-1.68.3" / "5.cc").is_file())
+        self.assertEqual(given.data, again.data)
+
+    def test_the_firmware_of_another_x_series_is_refused(self):
+        x2 = self.folder / "x2.tft"
+        x2.write_bytes(made_tft("P", version=(1, 68, 3), brand=TJC, series_code=4))
+        self.make("TJC8048X743")
+        with stand_in_firmware(), self.assertRaisesRegex(
+                NxwrightError, "x2.tft is a TFT file of the X2 series, whose firmware is not the "
+                "X7 series'"):
+            compile_command.compile_folder(self.source, self.folder / "app.tft", x2)
+
+    def test_an_x_series_code_is_read_in_a_tjc_file_alone(self):
+        x3 = made_tft("P", version=(1, 68, 3), brand=TJC, series_code=2)
+        self.assertEqual((read_tft(x3, "x3.tft").series, read_tft(x3, "x3.tft").series_code),
+                         ("P", 2))
+        with self.assertRaisesRegex(TftFileError, "x2.tft: header 1 gives series code 4, which "
+                                    "is no series nxwright knows"):
+            read_tft(made_tft("P", series_code=4), "x2.tft")
+
+    def test_rescue_is_refused(self):
         with self.assertRaisesRegex(NxwrightError, "cannot write the rescue file of the "
                                     "TJC3224T024"):
             compile_rescue(model_named("TJC3224T024"), self.folder / "rescue.tft")
@@ -200,7 +242,8 @@ class TjcProjectTest(unittest.TestCase):
                                              "has not been tested with a real TJC screen yet"])
 
     def test_a_tjc_file_of_each_series_is_decompiled_and_compiled_again(self):
-        for model in ("TJC3224T024", "TJC3224K024", "TJC3224T124", "TJC8048X543"):
+        for model in ("TJC3224T024", "TJC3224K024", "TJC3224T124", "TJC8048X543",
+                      "TJC8048X243"):
             # Each model starts in a new, empty folder.
             self.tearDown()
             self.setUp()
@@ -226,6 +269,21 @@ class TjcProjectTest(unittest.TestCase):
             data = compile_command.compile_folder(self.source, self.folder / "app.tft").data
             result = round_trip(data, "app.tft", self.folder / "out")
         self.assertEqual((result.mismatches, result.unchecked_reason), ([], None))
+
+    def test_tft_read_names_the_editor_and_the_tjc_series(self):
+        for model, series, editor in (("NX3224T024", "T", "the Nextion Editor 1.68.2"),
+                                      ("TJC3224T024", "T0 (T)", "the TJC Editor 1.68.3"),
+                                      ("TJC8048X243", "X2 (P)", "the TJC Editor 1.68.3")):
+            # Each model starts in a new, empty folder.
+            self.tearDown()
+            self.setUp()
+            with self.subTest(model=model):
+                sources = ({"installed": write_editor_folder(self.folder / "nextion")}
+                           if model.startswith("NX") else {})
+                tft = read_tft(self.compiled(model, **sources).data, "app.tft")
+                self.assertEqual(read_command.describe(tft)[0],
+                                 "app.tft: %d bytes, series %s, written by %s"
+                                 % (len(tft.data), series, editor))
 
     def test_tft_listing_lists_a_tjc_file(self):
         file = self.folder / "app.tft"

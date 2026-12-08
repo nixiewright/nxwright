@@ -49,13 +49,18 @@ from typing import Optional
 
 from nxwright import NxwrightError
 from nxwright.project.media_files import screen_crc
-from nxwright.project.screen_models import BRANDS, NEXTION, Brand
+from nxwright.project.screen_models import BRANDS, NEXTION, Brand, series_of_code
 
 from nxwright.tft.firmware_versions import version_text, versions_of
 
-# A series as header 1's byte 0x15 stores it, as the project file's manifest
-# does (project/screen_models.py).
+# Each Nextion series' letter, by its code. Header 1 stores the code at byte
+# 0x15, and the project file's manifest stores the same code
+# (project/screen_models.py). TJC's X2, X3, and X7 store codes of their own,
+# which screen_models.series_of_code maps to P.
 SERIES = {0: "T", 1: "K", 3: "P", 6: "E", 100: "F"}
+_SERIES_CODES = {letter: code for code, letter in SERIES.items()}
+# Header 1's place of the series code.
+_SERIES_CODE = 0x15
 # The series whose section and file checksums are in the word form.
 _WORD_FORM_SERIES = ("P", "E")
 
@@ -91,15 +96,22 @@ MACRO_ENTRY_SIZE = 8
 # A place and a count an older Nextion Editor gives as unset (Layout).
 _UNSET_PLACE, _UNSET_COUNT = 0xFFFFFFFF, 0xFFFF
 
-# The firmware files of rows 1 to 6 of the section's table, by series. Row 0
-# is input.bin on every series, row 7 the pictures, and row 8 the fonts.
+# The firmware files of rows 1 to 6 of the section's table, by series code.
+# Row 0 is input.bin on every series, row 7 the pictures, and row 8 the
+# fonts. Codes 2, 4, and 5 are TJC's X3, X2, and X7. Their files are laid out
+# like P's, but each has a main file of its own.
 _FIRMWARE_FILES = {
-    "T": ("asp0.dll", "cd0.dll", "qr0.bin", "syscom.bin", "h0-0.dll", "h1-0.dll"),
-    "K": ("asp1.dll", "cd1.dll", "qr0.bin", "syscom.bin", "h0-1.dll", "h1-1.dll"),
-    "F": ("asp100.dll", "cd100.dll", "qr0.bin", "syscom.bin", "h0-100.dll", "h1-100.dll"),
-    "P": ("3.cc", "cdx.dll"),
-    "E": ("6.cc", "cdx.dll"),
+    0: ("asp0.dll", "cd0.dll", "qr0.bin", "syscom.bin", "h0-0.dll", "h1-0.dll"),
+    1: ("asp1.dll", "cd1.dll", "qr0.bin", "syscom.bin", "h0-1.dll", "h1-1.dll"),
+    100: ("asp100.dll", "cd100.dll", "qr0.bin", "syscom.bin", "h0-100.dll", "h1-100.dll"),
+    3: ("3.cc", "cdx.dll"),
+    6: ("6.cc", "cdx.dll"),
+    2: ("2.cc", "cdx.dll"),
+    4: ("4.cc", "cdx.dll"),
+    5: ("5.cc", "cdx.dll"),
 }
+# The name of every firmware file of every series code.
+ALL_FIRMWARE_NAMES = tuple(sorted({"input.bin"}.union(*_FIRMWARE_FILES.values())))
 
 # Header 1's fields, as (place, size, what it holds), for naming a place.
 HEADER_1_FIELDS = (
@@ -516,6 +528,12 @@ class TftFile:
         return device_id_of(self.data)
 
     @property
+    def series_code(self) -> int:
+        """The series code header 1 gives. It differs from the code of
+        `series` on TJC's X2, X3, and X7, which have the series P."""
+        return self.data[_SERIES_CODE]
+
+    @property
     def brand(self) -> Brand:
         """The brand whose editor wrote the file, by header 1's letter.
         read_tft refuses a letter that no brand has."""
@@ -549,7 +567,9 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
 
     Raises TftFileError when:
       - the file is too short to hold its headers;
-      - its series is not one of SERIES;
+      - nxwright does not know its series code. It knows the codes in
+        SERIES and, in a file of a brand other than Nextion, that brand's
+        own codes (screen_models.series_of_code);
       - a Nextion Editor older than OLDEST_VERSION_READ made the file;
       - no brand has the letter that header 1 gives;
       - the editor of a brand other than Nextion made the file, in a version
@@ -560,15 +580,18 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
     file's `problems`, so that a file written wrong can still be read."""
     if len(data) < HEADER_2_END + 4:
         raise TftFileError("%s: %d bytes, too few for a TFT file's headers" % (where, len(data)))
-    series = SERIES.get(data[0x15])
+    series = SERIES.get(data[_SERIES_CODE])
+    letter_brand = _BRANDS_BY_LETTER.get(data[_BRAND_LETTER], NEXTION)
+    if series is None and letter_brand != NEXTION:
+        # TJC's X2, X3, and X7 have series codes of their own.
+        found = series_of_code(letter_brand, data[_SERIES_CODE])
+        if found is None:
+            raise TftFileError("%s: header 1 gives the %s series code %d, which is no series "
+                               "nxwright knows" % (where, letter_brand.name, data[_SERIES_CODE]))
+        series = found[0]
     if series is None:
-        letter_brand = _BRANDS_BY_LETTER.get(data[_BRAND_LETTER], NEXTION)
-        if letter_brand != NEXTION:
-            # TJC's X2, X3, and X7 have series codes of their own.
-            raise TftFileError("%s: header 1 gives the %s series code %d, which nxwright cannot "
-                               "read yet" % (where, letter_brand.name, data[0x15]))
         raise TftFileError("%s: header 1 gives series code %d, which is no series nxwright knows"
-                           % (where, data[0x15]))
+                           % (where, data[_SERIES_CODE]))
     # The message does not give the file's version. A newer file gives the
     # version's last number at header 1's 0x17, but in the files seen that
     # were made by 0.47, 0x17 has values from 103 to 164
@@ -607,11 +630,21 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
     return tft
 
 
-def firmware_names(series: str) -> tuple:
-    """Returns the names of the firmware files a TFT file of `series` holds,
-    in the order of the section table's rows: input.bin, then the series'
-    own."""
-    return ("input.bin",) + _FIRMWARE_FILES[series]
+def firmware_names(series: str, series_code: int = None) -> tuple:
+    """Returns the names of the firmware files a TFT file of `series`
+    contains, in the order of the section table's rows: input.bin, then the
+    series' own. `series_code` is the code the file stores for its series,
+    by default that of the Nextion series `series`. TJC's X2, X3, and X7 have
+    the series P, but each has a code of its own, with its own main firmware
+    file. Raises KeyError for a code that no series has."""
+    code = _SERIES_CODES[series] if series_code is None else series_code
+    return ("input.bin",) + _FIRMWARE_FILES[code]
+
+
+def has_firmware_names(series_code: int) -> bool:
+    """Whether firmware_names knows the files of the series code
+    `series_code`."""
+    return series_code in _FIRMWARE_FILES
 
 
 def _version_of(data: bytes) -> tuple:
@@ -636,7 +669,7 @@ def _header_2_words(data: bytes, series: str) -> list:
 
 def _table_rows(data: bytes, section_place: int, series: str) -> list:
     """Returns the section's table, each row named for what it holds."""
-    names = (firmware_names(series) + ("",) * 6)[:7]
+    names = (firmware_names(series, data[_SERIES_CODE]) + ("",) * 6)[:7]
     names += ("the pictures", "the fonts", "row 9", "row 10", "row 11")
     rows = []
     for number, name in enumerate(names):

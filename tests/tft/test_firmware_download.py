@@ -17,7 +17,7 @@ from nxwright import NxwrightError
 from nxwright.tft import firmware, firmware_download, firmware_versions
 from nxwright.tft.firmware import find_firmware
 from nxwright.tft.firmware_download import DownloadAsker
-from nxwright.tft.tft_file import firmware_names
+from nxwright.tft.tft_file import SERIES, firmware_names
 from tests.tft.stand_in_firmware import made_firmware_files, stand_in_firmware, write_editor_folder
 
 ZIP = "https://nextion.tech/download/nextion-setup-v1-68-2.zip"
@@ -139,7 +139,9 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(asker.questions, [("the Nextion Editor 1.68.2, whose firmware the "
                                             "compile needs", len(made_zip()), ZIP, False)])
         self.assertEqual(asker.progress[-1], (len(made_zip()), len(made_zip())))
-        for name in made_firmware_files():
+        # The files of every Nextion series. The Nextion Editor does not have
+        # the main files of TJC's X2, X3, and X7.
+        for name in {name for series in SERIES.values() for name in firmware_names(series)}:
             self.assertTrue((self.cache / "firmware" / "1.68.2" / name).is_file(), name)
         self.assertFalse((self.cache / "firmware" / "1.68.2" / "Nextion Editor.exe").exists())
         # The zip's size, from an answer closed after its headers, then the

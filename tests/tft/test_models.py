@@ -8,6 +8,7 @@ in memory on its model, in a Project of the facts it reads, and each
 component's place, read from the probe's table (tests/tft/unit_inputs.py).
 The probe that keeps fixtures is compared whole in tests/tft/test_whole_files.py.
 """
+import dataclasses
 import struct
 import unittest
 
@@ -56,23 +57,23 @@ class RulesTest(unittest.TestCase):
     project's rotation."""
 
     def test_each_model_that_nxwright_compiles_for(self):
-        # 27 Nextion models, and the 35 TJC models of T0, K0, T1, and X5.
+        # 27 Nextion models, and the 80 TJC models.
         covered = [Need("model", model.name, series=model.series) for model in MODELS
                    if packaging.compiled_for(model)]
-        self.assertEqual((len(covered), len(models_of(TJC))), (62, 80))
+        self.assertEqual((len(covered), len(models_of(TJC))), (107, 80))
         self.assertEqual(unmatched(covered, packaging.MATCHED), [])
         # A model nxwright does not know is refused.
         left = [Need("model", "NX0000F000", series="F")]
         self.assertEqual(unmatched(left, packaging.MATCHED), left)
 
-    def test_a_series_with_a_code_of_its_own_is_not_compiled_for(self):
-        # TJC's X2, X3, and X7 behave like P, but each has a series code of
-        # its own, and firmware files that nxwright has not compared with P's.
-        # X5 has P's code, so nxwright compiles for it.
-        for name in ("TJC8048X243", "TJC8048X343", "TJC8048X743"):
+    def test_each_series_code_with_firmware_files_is_compiled_for(self):
+        # TJC's X2, X3, and X7 behave like P, and each has a series code of
+        # its own, whose firmware files nxwright knows.
+        for name in ("TJC8048X243", "TJC8048X343", "TJC8048X743", "TJC8048X543"):
             with self.subTest(model=name):
-                self.assertFalse(packaging.compiled_for(model_named(name)))
-        self.assertTrue(packaging.compiled_for(model_named("TJC8048X543")))
+                self.assertTrue(packaging.compiled_for(model_named(name)))
+        unknown = dataclasses.replace(model_named("TJC8048X243"), series_code=7)
+        self.assertFalse(packaging.compiled_for(unknown))
 
     def test_the_page_s_size(self):
         def page(name: str, value: int, model: str, degrees: int = 0) -> Need:

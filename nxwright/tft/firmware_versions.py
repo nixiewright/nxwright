@@ -43,13 +43,17 @@ MATCHED_VERSIONS = {
 
 
 # The TJC Editor's versions the compile takes. TJC's series T0, K0, T1, and X5
-# use firmware files with the same names as Nextion's T, K, F, and P, so the
-# names below are the Nextion Editor's. The hashes were read from the installed
-# files of the TJC Editor 1.68.3, build 3039. Many of these files are identical
-# to the Nextion Editor 1.68.2's.
+# use firmware files with the same names as Nextion's T, K, F, and P. X2, X3,
+# and X7 have main files of their own, 4.cc, 2.cc, and 5.cc
+# (tft_file.firmware_names). The hashes were read from the installed files of
+# the TJC Editor 1.68.3, build 3039. Many of these files are identical to the
+# Nextion Editor 1.68.2's.
 TJC_VERSIONS = {
     (1, 68, 3): {
+        "2.cc": "eb538f159c3c6349ddfe2dbd8adee2c27400ecdc802307506169d885b806a9be",
         "3.cc": "4cd2394d5c387fbc41c36b94377615a60b43c32d2e4091054b91aea9eb84878c",
+        "4.cc": "27d9ffc2285948c4da04578152ffece40c48f812a2800535365ef246cee8e066",
+        "5.cc": "b4d404e1f2b83814ba9b740d3939be1bd2b0fa97cc7efaa81ad9bb7f52704068",
         "asp0.dll": "17fad8f35e61f91cc16332512113b438fb7d2f0447c70120e361fb033fde2ec9",
         "asp1.dll": "17dcd1a8121ee76a5e1f08aa1f6d88de12f9966493a0727d37f644ddd374e91b",
         "asp100.dll": "815b9e9c43d4e6e39992da6b693abd180be0b10d034c808fccc6df97d0b9e067",

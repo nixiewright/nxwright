@@ -50,13 +50,13 @@ from typing import Optional
 
 from nxwright import NxwrightError
 from nxwright.project.picture_cache import cache_folder
-from nxwright.project.screen_models import NEXTION, TJC, Brand
+from nxwright.project.screen_models import NEXTION, TJC, Brand, series_of_code
 
 from nxwright.tft import firmware_versions
 from nxwright.tft.firmware_download import DownloadAsker, download_zip, install_editor, offer_of
 from nxwright.tft.firmware_versions import matched_versions_text, version_text, versions_of
 from nxwright.tft.packaging import Firmware
-from nxwright.tft.tft_file import SERIES, firmware_names, read_tft
+from nxwright.tft.tft_file import ALL_FIRMWARE_NAMES, firmware_names, read_tft
 
 _PROGRAM = "Nextion Editor.exe"
 # The TJC Editor's program, the name its installer records in the registry,
@@ -77,40 +77,48 @@ def brand_of_program(program: Path) -> Brand:
     return TJC if program.name.lower() == TJC_PROGRAM.lower() else NEXTION
 
 
-def installed_firmware(series: str):
+def installed_firmware(series: str, series_code: int = None):
     """Returns the firmware of `series` from the installed Nextion Editor, or
-    None where there is none, as on another system than Windows. Raises
+    None if no Nextion Editor is installed, which is always the case outside
+    Windows. `series_code` is as in firmware_of_editor_program. Raises
     NxwrightError when a firmware file is missing from its folder. Neither
     the version nor the hashes are checked."""
     folder = installed_editor_folder()
     if folder is None:
         return None
-    return firmware_from_editor_folder(folder, series, "the installed Nextion Editor")
+    return firmware_from_editor_folder(folder, series, "the installed Nextion Editor",
+                                       series_code=series_code)
 
 
-def firmware_from_editor_folder(folder: Path, series: str, where: str) -> Firmware:
+def firmware_from_editor_folder(folder: Path, series: str, where: str,
+                                series_code: int = None) -> Firmware:
     """Returns the firmware of `series` from the editor folder `folder`. The
     firmware is the TJC Editor's when the folder has the TJC Editor's program,
     "USART HMI.exe", and the Nextion Editor's otherwise. Its version is that of
-    the folder's program (program_version). Messages call the folder
-    `where`. Raises NxwrightError when a firmware file or the program's
-    version cannot be read. The hashes are not checked."""
+    the folder's program (program_version). `series_code` is as in
+    firmware_of_editor_program. Messages call the folder `where`.
+    Raises NxwrightError when a firmware file or the program's version cannot
+    be read. The hashes are not checked."""
     program = folder / TJC_PROGRAM
     if not program.is_file():
         program = folder / _PROGRAM
-    return firmware_of_editor_program(program, series, where)
+    return firmware_of_editor_program(program, series, where, series_code=series_code)
 
 
-def firmware_of_editor_program(program: Path, series: str, where: str) -> Firmware:
+def firmware_of_editor_program(program: Path, series: str, where: str,
+                               series_code: int = None) -> Firmware:
     """Returns the firmware of `series` from the folder that contains the
     editor's program `program`. The firmware has the program's version, and the
     brand that the program's file name gives (brand_of_program). A caller gives
     the program itself when it may not have its usual name: in the zips of the
     Nextion Editor's releases before 1.68, it is called NextionEditor.exe,
-    without a space. Messages call the editor `where`. Raises NxwrightError
-    when a firmware file or the program's version cannot be read."""
+    without a space. `series_code` is the code a TFT file stores for the
+    series, or None for the code of the Nextion series `series`
+    (tft_file.firmware_names). Messages call the editor `where`. Raises
+    NxwrightError when a firmware file or the program's version cannot be
+    read."""
     files = {}
-    for name in firmware_names(series):
+    for name in firmware_names(series, series_code):
         try:
             files[name] = (program.parent / name).read_bytes()
         except OSError as error:
@@ -119,19 +127,30 @@ def firmware_of_editor_program(program: Path, series: str, where: str) -> Firmwa
     return Firmware(program_version(program)[:3], files, brand_of_program(program))
 
 
-def firmware_from_tft(data: bytes, where: str, series: str) -> Firmware:
-    """Returns the firmware in a TFT file of `series`, given the file's bytes.
-    The firmware's brand is that of the editor that wrote the file. Messages
-    call the file `where`.
-    Raises NxwrightError when it is of another series, and TftFileError when
-    it cannot be read."""
+def firmware_from_tft(data: bytes, where: str, series: str,
+                      series_code: int = None) -> Firmware:
+    """Returns the firmware in `data`, the bytes of a TFT file of `series`,
+    with the brand of the editor that wrote the file. `series_code` is as in
+    firmware_of_editor_program, and messages call the file `where`. Raises
+    NxwrightError when the file is of another series or series code, and
+    TftFileError when it cannot be read."""
     tft = read_tft(data, where)
-    if tft.series != series:
+    names = firmware_names(series, series_code)
+    if tft.series != series or firmware_names(tft.series, tft.series_code) != names:
+        found = _series_name(tft.brand, tft.series_code, tft.series)
+        wanted = _series_name(tft.brand, series_code, series)
         raise NxwrightError("%s is a TFT file of the %s series, whose firmware is not the %s "
-                            "series'" % (where, tft.series, series))
+                            "series'" % (where, found, wanted))
     rows = {row.name: row for row in tft.table}
-    return Firmware(tft.version, {name: tft.table_part(rows[name])
-                                  for name in firmware_names(series)}, tft.brand)
+    return Firmware(tft.version, {name: tft.table_part(rows[name]) for name in names}, tft.brand)
+
+
+def _series_name(brand: Brand, series_code, series: str) -> str:
+    """Returns the name `brand`'s editor gives the series of `series_code`,
+    such as "X2" for TJC's 4. When `series_code` is None, or no model of
+    `brand` has it, returns `series`, the Nextion series' letter."""
+    found = None if series_code is None else series_of_code(brand, series_code)
+    return series if found is None else found[1]
 
 
 @dataclass(frozen=True)
@@ -146,10 +165,12 @@ class FoundFirmware:
 
 
 def find_firmware(series: str, named_tft: Path = None, named_folder: Path = None,
-                  asker: DownloadAsker = None, brand: Brand = NEXTION) -> FoundFirmware:
+                  asker: DownloadAsker = None, brand: Brand = NEXTION,
+                  series_code: int = None) -> FoundFirmware:
     """Returns the firmware of `series` of `brand`'s editor, from the first
-    source that has it. The module's docstring gives the sources and their
-    order. `named_tft` is a TFT file that the user gave, and `named_folder` an
+    source that has it. `series_code` is as in firmware_of_editor_program.
+    The module's docstring gives the sources and their order.
+    `named_tft` is a TFT file that the user gave, and `named_folder` an
     editor's folder. When either is given, it is the only source tried. A
     download is tried only for Nextion, and only with `asker`, which lets the
     user allow it. When no source has the firmware, the result's `firmware` is
@@ -166,22 +187,23 @@ def find_firmware(series: str, named_tft: Path = None, named_folder: Path = None
     if named_tft is not None and named_folder is not None:
         raise NxwrightError("pass --firmware or --editor, not both")
     if named_tft is not None:
-        firmware = firmware_from_tft(named_tft.read_bytes(), str(named_tft), series)
+        firmware = firmware_from_tft(named_tft.read_bytes(), str(named_tft), series, series_code)
         _refuse_another_brand(firmware, brand, "%s was made by" % named_tft)
         _refuse_another_version(firmware, "%s was made by %s" % (named_tft, brand.editor))
         _refuse_a_failed_hash(firmware, str(named_tft))
         _write_cache(firmware.version, firmware.files, brand)
         return FoundFirmware(firmware, "the TFT file %s" % named_tft, ())
     if named_folder is not None:
-        firmware = firmware_from_editor_folder(named_folder, series, str(named_folder))
+        firmware = firmware_from_editor_folder(named_folder, series, str(named_folder),
+                                               series_code=series_code)
         _refuse_another_brand(firmware, brand, "%s is a folder of" % named_folder)
         _refuse_another_version(firmware, "%s in %s is" % (brand.editor, named_folder))
         _refuse_a_failed_hash(firmware, str(named_folder))
         _cache_editor_folder(named_folder, firmware.version, brand)
         return FoundFirmware(firmware, "the %s folder %s" % (brand.editor_name, named_folder), ())
     skipped = []
-    found = (_cached_firmware(series, skipped, brand)
-             or _usable_installed_firmware(series, skipped, brand))
+    found = (_cached_firmware(series, skipped, brand, series_code)
+             or _usable_installed_firmware(series, skipped, brand, series_code))
     if found is None and asker is not None and brand == NEXTION:
         found = _downloaded_firmware(series, asker, skipped)
     if found is None:
@@ -285,19 +307,21 @@ def _refuse_a_failed_hash(firmware: Firmware, where: str):
         raise NxwrightError("%s: %s" % (where, problem))
 
 
-def _usable_installed_firmware(series: str, skipped: list, brand: Brand = NEXTION):
-    """Returns the firmware of `series` of the installed editor of `brand`,
-    and its source, or None. When it returns None, it adds to `skipped` why:
-    no such editor is installed, a file cannot be read, the version is not a
-    matched one, or a file fails its hash. Firmware it returns is written to
-    the cache, with every other series' files."""
+def _usable_installed_firmware(series: str, skipped: list, brand: Brand = NEXTION,
+                               series_code: int = None):
+    """Returns the firmware of `series` from the installed editor of `brand`,
+    with its source, or None. `series_code` is as in
+    firmware_of_editor_program. When it returns None, it adds the reason to
+    `skipped`: no such editor is installed, a file cannot be read, the
+    version is not a matched one, or a file fails its hash. Firmware it
+    returns is written to the cache, with every other series' files."""
     where = "the installed %s" % brand.editor_name
     folder = installed_editor_folder() if brand == NEXTION else installed_tjc_editor_folder()
     if folder is None:
         skipped.append("no %s is installed" % brand.editor_name)
         return None
     try:
-        firmware = firmware_from_editor_folder(folder, series, where)
+        firmware = firmware_from_editor_folder(folder, series, where, series_code=series_code)
     except NxwrightError as error:
         skipped.append(str(error))
         return None
@@ -313,18 +337,21 @@ def _usable_installed_firmware(series: str, skipped: list, brand: Brand = NEXTIO
     return firmware, "%s, %s" % (where, folder)
 
 
-def _cached_firmware(series: str, skipped: list, brand: Brand = NEXTION):
-    """Returns the cache's firmware of `series` of `brand`'s editor and its
-    source, newest matched version first, or None. When it returns None, it
-    adds to `skipped` why. A version is used when all the series' files are
-    there and each passes its hash."""
+def _cached_firmware(series: str, skipped: list, brand: Brand = NEXTION,
+                     series_code: int = None):
+    """Returns the firmware of `brand`'s editor for `series` from the cache,
+    with its source, or None. It tries the matched versions from the newest,
+    and uses the first one whose files for the series are all there and pass
+    their hashes. `series_code` is as in firmware_of_editor_program. When it
+    returns None, it adds the reasons to `skipped`."""
     for version in sorted(versions_of(brand), reverse=True):
         folder = _cache_folder_of(version, brand)
         if folder is None:
             skipped.append("the cache is turned off (NXWRIGHT_CACHE)")
             return None
         try:
-            files = {name: (folder / name).read_bytes() for name in firmware_names(series)}
+            files = {name: (folder / name).read_bytes()
+                     for name in firmware_names(series, series_code)}
         except OSError:
             skipped.append("the cache has no firmware of %s %s for this series"
                            % (brand.editor, version_text(version)))
@@ -344,7 +371,7 @@ def _cache_editor_folder(folder: Path, version: tuple, brand: Brand = NEXTION):
     `version`. An editor's folder has every series' files, so the next
     compile on another series finds them too."""
     files = {}
-    for name in sorted({name for series in SERIES.values() for name in firmware_names(series)}):
+    for name in ALL_FIRMWARE_NAMES:
         try:
             files[name] = (folder / name).read_bytes()
         except OSError:

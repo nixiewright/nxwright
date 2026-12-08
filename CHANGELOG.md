@@ -4,6 +4,12 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.10] - 2026-12-07
+
+- `nxwright compile` now compiles for the TJC series X2, X3, and X7, and warns that this is experimental.
+- `nxwright tft-read`, `tft-listing`, `tft-compare`, and `decompile` now read the TFT files of the TJC series X2, X3, and X7.
+- `nxwright tft-read` now says which editor made a TFT file, and gives the TJC name of its series, such as `X2 (P)`. It used to say that the Nextion Editor made every file.
+
 ### [0.6.9] - 2026-12-07
 
 - `nxwright compile` no longer warns that compiling for TJC screens is experimental. nxwright's TFT files were the same as those of the TJC Editor 1.68.3 in tests of every command, system variable, colour, and component type of the series T0, K0, T1, and X5.

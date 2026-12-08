@@ -77,7 +77,7 @@ import webbrowser
 from nxwright import NxwrightError
 from nxwright.project.ffmpeg import find_ffmpeg
 from nxwright.project.replacing import held_by_the_nextion_editor, is_project_file, written_beside
-from nxwright.project.screen_models import NEXTION, Brand, ScreenModel, model_with_id
+from nxwright.project.screen_models import NEXTION, Brand, model_with_id
 from nxwright.source.defines import DEFINE_OPTION, define_arguments, overriding_defines
 from nxwright.source.lint import build_warnings
 from nxwright.source.project_files import build
@@ -88,7 +88,7 @@ from nxwright.tft.firmware import TJC_DOWNLOAD_PAGE, find_firmware
 from nxwright.tft.firmware_download import DownloadAsker, offer_of
 from nxwright.tft.firmware_versions import matched_versions_text, version_text, versions_of
 from nxwright.tft.matching import firmware_needs, project_needs, refuse_unmatched
-from nxwright.tft.packaging import Firmware, compiled_for, package
+from nxwright.tft.packaging import Firmware, package
 from nxwright.tft.project import Project
 from nxwright.tft.tft_file import device_id_of
 
@@ -111,6 +111,12 @@ DISUP_WARNING = ("%(where)s has a disup of %(disup)d. Older Nextion Editors, suc
                  "have this attribute, meant to disable the release event after a drag. nxwright "
                  "compiles with the firmware of the Nextion Editor 1.68.2, which has no disup, "
                  "so the release event of %(where)s may run after a drag")
+# The TJC series whose TFT files nxwright has not yet compared with the TJC
+# Editor's. A compile for one of them gives the warning below, with %s
+# replaced by the series' name.
+_NOT_YET_COMPARED = ("X2", "X3", "X7")
+_NOT_YET_COMPARED_WARNING = ("compiling for the TJC series %s is experimental: nxwright's TFT "
+                             "files for it have not been compared with the TJC Editor's yet")
 
 
 def main(arguments: list) -> int:
@@ -241,10 +247,8 @@ def compile_folder(source: Path, output: Path, firmware_file: Path = None,
     else:
         raise NxwrightError("%s is neither a source folder nor a project file" % source)
     model = project.settings.model
-    # This check comes before the search for firmware, so that the user is not
-    # offered a download for a model that nxwright cannot compile for anyway.
-    refuse_series_not_compiled(model)
-    found = find_firmware(model.series, firmware_file, editor_folder, asker, model.brand)
+    found = find_firmware(model.series, firmware_file, editor_folder, asker, model.brand,
+                          series_code=model.series_code)
     if found.firmware is None:
         message = _no_firmware_message(found.skipped, model.brand)
         # A download that was allowed and failed is not offered again. The
@@ -257,16 +261,6 @@ def compile_folder(source: Path, output: Path, firmware_file: Path = None,
                     found.source,
                     tuple(warnings + compile_warnings(project)),
                     built if project_file is not None else None)
-
-
-def refuse_series_not_compiled(model: ScreenModel):
-    """Raises NxwrightError for a model whose series nxwright does not compile
-    for yet: TJC's X2, X3, and X7, which have series codes that no Nextion
-    series uses (packaging.compiled_for). The message says that the series is
-    not supported yet, because the project itself is valid."""
-    if not compiled_for(model):
-        raise NxwrightError("cannot compile for the %s: the %s series is not supported yet"
-                            % (model.name, model.brand_series or model.series))
 
 
 def _is_tft_file(path: Path) -> bool:
@@ -324,10 +318,15 @@ def _print_json(event: dict):
 
 
 def compile_warnings(project: Project) -> list:
-    """Returns what the user should know of `project` that the compile
-    does not refuse: each object with a disup that is not 0, in page order
-    (DISUP_WARNING)."""
+    """Returns the warnings for `project` that do not stop the compile: first
+    one if its model's series is still experimental (_NOT_YET_COMPARED),
+    then one for each object whose disup is not 0, in page order
+    (DISUP_WARNING). Only the compile command gives these
+    warnings. compile_project and package, which the probes call, do not."""
     warnings = []
+    model = project.settings.model
+    if model.brand_series in _NOT_YET_COMPARED:
+        warnings.append(_NOT_YET_COMPARED_WARNING % model.brand_series)
     for page in project.pages:
         for number, page_object in enumerate(page.objects):
             disup = int.from_bytes(page_object.attribute(frame.DISUP) or b"", "little")

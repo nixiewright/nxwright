@@ -113,7 +113,7 @@ def round_trip(tft_bytes: bytes, where: str, folder: Path) -> RoundTrip:
     warning = _older_editor_warning(original.version)
     if warning is not None:
         return RoundTrip(original, None, [], names, warning)
-    firmware = firmware_from_tft(tft_bytes, where, original.series)
+    firmware = firmware_from_tft(tft_bytes, where, original.series, original.series_code)
     # Every read of the file given comes first, so that a failure there is
     # still refused, and not taken for the folder's. The file given is
     # compared as the decompile decoded it.
