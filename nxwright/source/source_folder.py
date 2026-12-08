@@ -69,7 +69,8 @@ from nxwright.project.truetype import NOTO_SANS, noto_sans
 from nxwright.project.zi_font import UTF8
 from nxwright.source.keyboards import UTF8_CHARACTERS
 from nxwright.project.attribute_values import number_from_bytes
-from nxwright.project.component_defaults import DEFAULTS_FILE, folder_defaults, nxwright_defaults
+from nxwright.project.component_defaults import (folder_defaults, screen_defaults,
+                                                 screen_defaults_text)
 from nxwright.project.dump_folder import (MACROS_FILE, check_dump_format,
                                           check_ids_without_gaps, copied_contents,
                                           copied_file_name, dump_device_settings, dump_encoding,
@@ -708,7 +709,7 @@ def new_source_folder(source_folder: Path, settings: DeviceSettings, language: s
                **device_keys(settings), pages=["page0"], pictures=[],
                fonts=[font_name])
     files = {"app.toml": app_text(app, written=None).encode("utf-8"),
-             "defaults.toml": DEFAULTS_FILE.read_bytes(),
+             "defaults.toml": screen_defaults_text(settings.model).encode("utf-8"),
              "program.nx": _NEW_PROGRAM.encode("utf-8"),
              page_toml_path("page0"): (_NEW_PAGE % ("page0", width, height)).encode("utf-8"),
              "pages/page0.nx": b"",
@@ -989,9 +990,14 @@ def _source_files_from_dump(dump_folder: Path, project_name: str,
                  **{kind.folder: copied_contents(dump_folder, kind) for kind in COPIED_KINDS}}
     chosen = {kind: _choose_names(kind, contents) for kind, contents in resources.items()}
     names = ResourceNames.of_app(chosen)
-    defaults_text = DEFAULTS_FILE.read_bytes()
-    defaults = nxwright_defaults()
-    files["defaults.toml"] = defaults_text
+    settings = dump_device_settings(dump_folder)
+    # A project for a screen model that nxwright does not know is read as a
+    # Nextion project. The code spells the brand screen_models.NEXTION, because
+    # NEXTION in this module stands for the language of the code.
+    brand = settings.model.brand if settings is not None else screen_models.NEXTION
+    model = settings.model if settings is not None else None
+    defaults = screen_defaults(model)
+    files["defaults.toml"] = screen_defaults_text(model).encode("utf-8")
     for kind, contents in resources.items():
         for number, (name, parts) in enumerate(zip(chosen[kind], contents)):
             # A picture's one file has the suffix its record gives; another
@@ -1011,14 +1017,10 @@ def _source_files_from_dump(dump_folder: Path, project_name: str,
                                                                  len(pictures)).items():
         files["pictures/%s%s%s" % (chosen["pictures"][picture_id], SOURCE_SUFFIX, suffix)] = \
             content
-    settings = dump_device_settings(dump_folder)
     # The encoding does not depend on the screen model, so a project of a
     # model nxwright does not know is still read in the project's own encoding.
     encoding = (settings.encoding if settings is not None
                 else dump_encoding(dump_folder) or DEFAULT_ENCODING)
-    # A project of a model nxwright does not know is read as Nextion's. The
-    # brand is named through its module, as NEXTION here is the language.
-    brand = settings.model.brand if settings is not None else screen_models.NEXTION
     pages, warnings = [], []
     page_files = page_text_files(dump_folder)
     check_ids_without_gaps(page_files, "page")

@@ -19,12 +19,13 @@ import unittest
 
 from PIL import Image
 from nxwright import NxwrightError
-from nxwright.project.component_defaults import DEFAULTS_FILE
+from nxwright.project.component_defaults import DEFAULTS_FILE, screen_defaults_text
 from nxwright.project.media_files import animation_files, gmovmaker_frames
 from nxwright.project.picture_cache import make_screen_copy
 from nxwright.project.pictures import write_png
 from nxwright.project.screen_copy import (FORMAT_COMPRESSED, FORMAT_RAW, FORMAT_RAW_WITH_HEADER,
                                           ROTATIONS, ScreenPixels, encode_screen_copy)
+from nxwright.project.screen_models import model_named
 from nxwright.project.zi_font import HEADER_SIZE
 from nxwright.source.device_keys import device_keys
 from nxwright.source.macros_source import macros_to_source
@@ -102,6 +103,15 @@ class FolderFilesTest(unittest.TestCase):
                         self.assertEqual(app[key], value)
                     else:
                         self.assertNotIn(key, app)
+
+    def test_the_defaults_of_the_file_s_screen_model(self):
+        # defaults.toml is the one a new folder gets for the file's model.
+        _, decoded, fonts = _in_memory(statement_probes.PROBES[0])
+        for model in ("NX4832T035", "TJC4832T035", "TJC4848X340"):
+            with self.subTest(model):
+                files = folder_files(replace(decoded, model=model), {"font": fonts})
+                self.assertEqual(files["defaults.toml"],
+                                 screen_defaults_text(model_named(model)).encode("utf-8"))
 
     def test_a_program_of_no_lines(self):
         # A file whose program.s has no lines, no int variables and no code,

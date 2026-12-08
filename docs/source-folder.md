@@ -475,9 +475,10 @@ A project built from nxlang is extracted in strict Nextion syntax, with the code
 
 `defaults.toml` lists what a newly added component of each type has, so that page files can leave it out.
 
-- A new source folder gets a copy of nxwright's own, `nxwright/project/component_defaults.toml`.
-- nxwright's own copy comes from a sample project made with the Nextion Editor 1.68.2: one page with one newly added component of each type. `nxwright defaults` writes a defaults file from such a sample ([commands.md](commands.md#defaults)).
-- The build reads the folder's copy, and fails if a value is outside its attribute's range or choices, such as a text's `vscope` of 2.
+- nxwright's own defaults, `nxwright/project/component_defaults.toml`, come from a sample project made with the Nextion Editor 1.68.2: one page with one newly added component of each type. `nxwright defaults` writes a defaults file from such a sample ([commands.md](commands.md#defaults)).
+- A new source folder gets a copy of nxwright's own defaults. For a TJC screen, the copy has the TJC Editor's defaults where they differ from the Nextion Editor's: a QR code's text is `http://tjc1688.com`, and a gauge's `sta` is 1 on T0, K0, and T1.
+- When `nxwright device` changes the screen, it leaves the folder's `defaults.toml` as it is, so a component that leaves an attribute out keeps that attribute's value.
+- The build reads the folder's `defaults.toml`, and fails if a value is outside its attribute's range or choices, such as a text's `vscope` of 2.
 
 ## The picture cache
 

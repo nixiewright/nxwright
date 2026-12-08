@@ -17,7 +17,7 @@ page's load and loadend code follow (page.page_load_runs); and what they
 add at the end of the page's unload event, as a file stream's close.
 """
 from nxwright.project.attribute_values import number_to_bytes
-from nxwright.project.component_defaults import nxwright_defaults
+from nxwright.project.component_defaults import screen_defaults
 from nxwright.project.device_settings import TextCodec, encoding_code
 from nxwright.project.page_block import (HEADER_SIZE, Attribute, Event, Marker, PageBlock,
                                          PageObject)
@@ -54,7 +54,13 @@ def page_files(decoded_page: DecodedPage, decoded_file: DecodedFile, names) -> t
     folder's ResourceNames, naming its fonts and pictures. Raises
     DecodeError for what a decoder cannot read, and NxwrightError for what
     nxwright's page files cannot keep."""
-    defaults = nxwright_defaults()
+    # The page gets the page header that the build writes for the model's
+    # brand, so its page file needs no keys for the header's bytes. The
+    # folder's defaults.toml has the defaults of the file's screen model, so
+    # the page file leaves out the values those defaults give.
+    model = model_named(decoded_file.model)
+    brand = model.brand
+    defaults = screen_defaults(model)
     codec = TextCodec(decoded_file.encoding)
     values = [decoded_page_values(decoded_page, decoded_file)] + [
         decoded_values(each, decoded_page, decoded_file) for each in decoded_page.objects[1:]]
@@ -71,9 +77,6 @@ def page_files(decoded_page: DecodedPage, decoded_file: DecodedFile, names) -> t
             objects.append(page_block_object(decoded_object, object_values.attributes, lines,
                                              defaults[decoded_object.type_number]))
     name = decoded_page.objects[0].name.text
-    # The page gets the page header that the build writes for the model's
-    # brand, so its page file needs no keys for the header's bytes.
-    brand = model_named(decoded_file.model).brand
     header = PageHeader(system_page=_SYSTEM_PAGES.get(name))
     page = PageBlock(name, HEADER_SIZE, header_16(header, brand),
                      header_40(encoding_code(decoded_file.encoding), brand), objects)

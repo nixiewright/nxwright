@@ -11,13 +11,15 @@ from nxwright.project.dumper import ProjectDumper
 from nxwright import NxwrightError
 from nxwright.project.component_defaults import (DEFAULTS_FILE, TypeDefaults, defaults_from_pages,
                                                  defaults_from_toml, defaults_to_toml,
-                                                 folder_defaults, nxwright_defaults)
+                                                 folder_defaults, nxwright_defaults,
+                                                 screen_defaults, screen_defaults_text)
 from nxwright.project.page_block import Attribute, Event, Marker
 from nxwright.source.page_source import PageSource, page_from_source, page_to_source
 from nxwright.project.page_text import page_from_text
 from nxwright.language.resource_names import ResourceNames
 from nxwright.project.device_settings import DeviceSettings
 from nxwright.project.screen_models import model_named
+from nxwright.source.folder_check import check_folder
 from nxwright.source.source_folder import (export_dump, folder_reader, import_dump,
                                           new_source_folder, read_folder_source)
 from tests.test_project_writer import edit_text, small_page, write_small_project
@@ -241,6 +243,18 @@ class FolderDefaultsTest(unittest.TestCase):
                               "nextion")
             self.assertIs(read_folder_source(folder_reader(folder)).defaults, nxwright_defaults())
 
+    def test_a_tjc_screen_s_file_gives_its_defaults_parsed_once(self):
+        for name in ("TJC4832T035", "TJC4832K035", "TJC4832T135", "TJC4848X340"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder_name:
+                model = model_named(name)
+                self.assertIs(folder_defaults(screen_defaults_text(model)), screen_defaults(model))
+                folder = Path(folder_name) / "app"
+                new_source_folder(folder, DeviceSettings(model, 0, "gb2312"), "nextion")
+                self.assertEqual((folder / "defaults.toml").read_text(encoding="utf-8"),
+                                 screen_defaults_text(model))
+                self.assertIs(read_folder_source(folder_reader(folder)).defaults,
+                              screen_defaults(model))
+
     def test_another_file_is_parsed(self):
         text = DEFAULTS_FILE.read_text(encoding="utf-8")
         self.assertIn("[text.attributes]\nvscope = 0\n", text)
@@ -260,6 +274,66 @@ class FolderDefaultsTest(unittest.TestCase):
         self.assertEqual((raised.exception.file, raised.exception.line), ("defaults.toml", 2))
         self.assertTrue(str(raised.exception).startswith("defaults.toml:2: Invalid value"),
                         str(raised.exception))
+
+
+class ScreenDefaultsTest(unittest.TestCase):
+    """The defaults a new source folder gets for its screen model. The TJC
+    Editor's defaults differ from nxwright's own in a QR code's text on every
+    series, and in a gauge's sta on T0, K0, and T1."""
+    QR_CODE, GAUGE = 58, 122
+
+    def differences(self, model) -> list:
+        """Returns (type, attribute, value) of each default of `model` that
+        differs from nxwright's own, after checking that both give the same
+        types, attributes, and events, in the same order."""
+        ours, theirs = nxwright_defaults(), screen_defaults(model)
+        self.assertEqual(list(theirs), list(ours))
+        self.assertEqual([each.names() for each in theirs.values()],
+                         [each.names() for each in ours.values()])
+        self.assertEqual([each.events for each in theirs.values()],
+                         [each.events for each in ours.values()])
+        return [(type_number, name, value)
+                for type_number in ours
+                for (name, value), (_, own) in zip(theirs[type_number].attributes,
+                                                   ours[type_number].attributes)
+                if value != own]
+
+    def test_nextion_s_are_nxwright_s_own(self):
+        for model in (model_named("NX4832T035"), model_named("NX8048P050"), None):
+            with self.subTest(model.name if model else None):
+                self.assertEqual(screen_defaults_text(model),
+                                 DEFAULTS_FILE.read_text(encoding="utf-8"))
+                self.assertIs(screen_defaults(model), nxwright_defaults())
+
+    def test_the_tjc_editor_s_x_series_differ_in_a_qr_code_s_text(self):
+        self.assertEqual(self.differences(model_named("TJC4848X340")),
+                         [(self.QR_CODE, "txt", b"http://tjc1688.com")])
+
+    def test_the_tjc_editor_s_t0_k0_and_t1_differ_in_a_gauge_s_sta_too(self):
+        for name in ("TJC4832T035", "TJC4832K035", "TJC4832T135"):
+            with self.subTest(name):
+                self.assertEqual(sorted(self.differences(model_named(name))),
+                                 [(self.QR_CODE, "txt", b"http://tjc1688.com"),
+                                  (self.GAUGE, "sta", b"\x01")])
+
+    def test_a_gauge_at_its_default_passes_the_check_on_t0(self):
+        # On this series, a gauge's sta cannot be 3, nxwright's own default.
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name) / "app"
+            new_source_folder(folder, DeviceSettings(model_named("TJC4832T035"), 0, "gb2312"),
+                              "nextion")
+            with open(folder / "pages" / "page0.page.toml", "a", encoding="utf-8",
+                      newline="\n") as page_file:
+                page_file.write('\n[[component]]\nname = "z0"\ntype = "gauge"\n'
+                                'x = 0\ny = 0\nw = 100\nh = 100\n')
+            found = check_folder(folder_reader(folder), lambda path: (folder / path).is_file())
+            self.assertEqual(found.findings(), [])
+
+    def test_tjc_s_file_says_where_it_comes_from(self):
+        self.assertTrue(screen_defaults_text(model_named("TJC4848X340")).startswith(
+            "# Defaults of newly added components, per type: what a source folder leaves out.\n"
+            "# nxwright's own defaults, with the TJC Editor's values where they differ from the "
+            "Nextion Editor's.\n\n"))
 
 
 if __name__ == "__main__":

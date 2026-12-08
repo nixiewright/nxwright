@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import functools
 from pathlib import Path
 import tomllib
+from typing import Optional
 
 import tomli_w
 
@@ -30,6 +31,7 @@ from nxwright.project.attribute_values import number_from_bytes
 from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
 from nxwright.project.page_block import Attribute, Event
 from nxwright.project.page_text import expected_width, is_string_attribute, text_form_number
+from nxwright.project.screen_models import NEXTION, TJC, Brand, ScreenModel
 from nxwright.project.toml_lines import error_line
 
 # What the Editor names a newly added component of each type, followed by a
@@ -108,7 +110,8 @@ def defaults_to_toml(defaults: dict, header: str) -> str:
     return comments + "\n\n" + tomli_w.dumps(tables)
 
 
-# nxwright's own component defaults, copied into the source folder by every extract.
+# nxwright's own component defaults. A new source folder for a Nextion screen
+# gets a copy of them (screen_defaults_text).
 DEFAULTS_FILE = Path(__file__).resolve().parent / "component_defaults.toml"
 
 
@@ -126,19 +129,99 @@ def nxwright_defaults() -> dict:
     return defaults_from_toml(_nxwright_defaults_text(), str(DEFAULTS_FILE))
 
 
+# The TJC Editor's defaults that differ from the Nextion Editor's on every
+# series: {type name: {attribute: value}}.
+_TJC_DIFFERENCES = {"qr-code": {"txt": "http://tjc1688.com"}}
+# The TJC Editor's defaults that differ on some series only: {(series, ...):
+# {type name: {attribute: value}}}. On the series T, K, and F (TJC's T0, K0,
+# and T1), the TJC Editor gives a gauge a sta of 1 (a solid colour). Neither
+# editor allows a sta of 3, nxwright's own default, on these series
+# (series_components.py).
+_TJC_SERIES_DIFFERENCES = {("T", "K", "F"): {"gauge": {"sta": 1}}}
+_TJC_HEADER = ("Defaults of newly added components, per type: what a source folder leaves out.\n"
+               "nxwright's own defaults, with the TJC Editor's values where they differ from "
+               "the Nextion Editor's.")
+
+
+def screen_defaults_text(model: Optional[ScreenModel]) -> str:
+    """Returns the text of the defaults file that a new source folder gets
+    for `model`, its screen model. For a Nextion screen, or when `model` is
+    None because nxwright does not know the model, the text is nxwright's own
+    (DEFAULTS_FILE). For a TJC screen, it has the TJC Editor's values where
+    they differ (_TJC_DIFFERENCES, _TJC_SERIES_DIFFERENCES)."""
+    return _defaults_text(*_defaults_kind(model))
+
+
+def screen_defaults(model: Optional[ScreenModel]) -> dict:
+    """Returns the component defaults of screen_defaults_text(model), parsed
+    once a run, in the form defaults_from_toml returns. Every caller gets the
+    same dict, so a caller must not change it."""
+    return _defaults(*_defaults_kind(model))
+
+
+def _defaults_kind(model: Optional[ScreenModel]) -> tuple:
+    """Returns (brand, series group) of `model`. The series group is the key
+    of _TJC_SERIES_DIFFERENCES that contains the model's series, or None if
+    no key does. Models with the same brand and series group have the same
+    defaults, so _defaults_text and _defaults are cached by this pair, and
+    those models share one copy."""
+    if model is None or model.brand != TJC:
+        return NEXTION, None
+    return TJC, next((group for group in _TJC_SERIES_DIFFERENCES if model.series in group),
+                     None)
+
+
+@functools.cache
+def _defaults_text(brand: Brand, series_group: Optional[tuple]) -> str:
+    """Returns screen_defaults_text of a model of `brand` and
+    `series_group` (_defaults_kind)."""
+    if brand != TJC:
+        return _nxwright_defaults_text()
+    differences = dict(_TJC_DIFFERENCES, **_TJC_SERIES_DIFFERENCES.get(series_group, {}))
+    defaults = {}
+    for object_type, type_defaults in nxwright_defaults().items():
+        values = differences.get(TYPE_NAMES[object_type], {})
+        defaults[object_type] = TypeDefaults(
+            [(name, _value_bytes(values[name], value) if name in values else value)
+             for name, value in type_defaults.attributes],
+            list(type_defaults.events))
+    return defaults_to_toml(defaults, _TJC_HEADER)
+
+
+def _value_bytes(value, stored: bytes) -> bytes:
+    """Returns `value`, a number or text, as the bytes an attribute stores.
+    `stored` is the attribute's value in nxwright's own defaults, and a
+    number gets as many bytes as `stored` has."""
+    if isinstance(value, str):
+        return value.encode(_ENCODING)
+    return value.to_bytes(len(stored), "little")
+
+
+@functools.cache
+def _defaults(brand: Brand, series_group: Optional[tuple]) -> dict:
+    """Returns screen_defaults of a model of `brand` and `series_group`
+    (_defaults_kind)."""
+    if brand != TJC:
+        return nxwright_defaults()
+    return defaults_from_toml(_defaults_text(brand, series_group), "the TJC Editor's defaults")
+
+
 def folder_defaults(text: str) -> dict:
     """Returns the component defaults in `text`, the text of a source
-    folder's defaults.toml, in the form defaults_from_toml returns. Extract
-    and `nxwright new` copy nxwright's own defaults file into the folder.
-    When `text` is still that copy, this returns the dict from
-    nxwright_defaults(), which is parsed once a run and shared by every
-    caller, so a caller must not change it.
+    folder's defaults.toml, in the form defaults_from_toml returns. Extract,
+    decompile, and `nxwright new` write the defaults of the folder's screen
+    model into the folder (screen_defaults_text). When `text` is still what
+    they wrote, this returns the dict from screen_defaults instead of
+    parsing `text` again. That dict is parsed once a run and shared by
+    every caller, so a caller must not change it.
 
     Raises NxwrightError when the text does not contain valid defaults. The
     error's place is defaults.toml, at the line where the text stops being
     TOML if the text is not TOML."""
-    if text == _nxwright_defaults_text():
-        return nxwright_defaults()
+    for kind in [(NEXTION, None), (TJC, None)] + [(TJC, group)
+                                                  for group in _TJC_SERIES_DIFFERENCES]:
+        if text == _defaults_text(*kind):
+            return _defaults(*kind)
     try:
         return defaults_from_toml(text, "")
     except NxwrightError as error:

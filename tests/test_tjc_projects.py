@@ -95,6 +95,35 @@ class TjcProjectTest(unittest.TestCase):
         self.assertNotIn("header_21",
                          (extracted / "pages" / "page0.page.toml").read_text(encoding="utf-8"))
 
+    def test_a_qr_code_and_a_gauge_at_the_tjc_editor_s_defaults(self):
+        # A new folder for TJC's T0 gives a QR code the TJC Editor's text,
+        # and a gauge a sta of 1. Extracting the built project writes the same
+        # defaults, so the page file again leaves both out.
+        self.make("TJC3224T024")
+        with open(self.page_file, "a", encoding="utf-8", newline="\n") as page_file:
+            page_file.write('\n[[component]]\nname = "qr0"\ntype = "qr-code"\n'
+                            'x = 0\ny = 0\nw = 100\nh = 100\n'
+                            '\n[[component]]\nname = "z0"\ntype = "gauge"\n'
+                            'x = 120\ny = 0\nw = 100\nh = 100\n')
+        project = self.built()
+        page = parse_page(HmiContainer.from_file(project).blocks["0.pa"])
+        self.assertEqual((page.objects[1].attribute("txt"), page.objects[2].attribute("sta")),
+                         (b"http://tjc1688.com", b"\x01"))
+        extracted = self.folder / "extracted"
+        self.assertEqual(extract(project, extracted), [])
+        self.assertEqual((extracted / "defaults.toml").read_bytes(),
+                         (self.source / "defaults.toml").read_bytes())
+        self.assertEqual((extracted / "pages" / "page0.page.toml").read_bytes(),
+                         self.page_file.read_bytes())
+
+    def test_moving_to_the_other_brand_keeps_the_folder_s_defaults(self):
+        # nxwright device leaves defaults.toml as it is, so a component that
+        # leaves an attribute out keeps that attribute's value.
+        self.make("TJC3224T024")
+        defaults = (self.source / "defaults.toml").read_bytes()
+        change_device(self.source, screen="NX3224T024")
+        self.assertEqual((self.source / "defaults.toml").read_bytes(), defaults)
+
     def test_a_nextion_project_keeps_its_marks(self):
         self.make("NX3224T024")
         self.assertEqual(self.page_header(self.built()), ("4f21", "01440203"))

@@ -8,6 +8,7 @@ their attributes reads their fixtures, and the tests of code have the
 compile write a probe's pages in memory, which gives the encoder's own
 blocks.
 """
+from dataclasses import replace
 import unittest
 
 from nxwright.language.resource_names import ResourceNames
@@ -23,8 +24,8 @@ from nxwright.tft.decompiling.objects import decoded_values
 from nxwright.tft.decompiling.page import decoded_page_values
 from nxwright.tft.decompiling import page_files as page_files_module
 from nxwright.tft.decompiling.page_files import page_files
-from tools.tft.probing import (checkbox_probes, frame_probes, key_probes, scrolling_text_probes,
-                           timer_probes)
+from tools.tft.probing import (checkbox_probes, frame_probes, key_probes, qr_code_probes,
+                           scrolling_text_probes, timer_probes)
 from tests.tft.t_components import made_in_memory
 from tests.tft.test_decoded_file import _probes_keeping_their_user_code
 from tests.tft.test_frame import _facts
@@ -107,6 +108,23 @@ class AttributesTest(unittest.TestCase):
                 pages += 1
         # 209 pages, of 850 objects.
         self.assertEqual((pages, objects), (209, 850))
+
+
+class ScreenDefaultsTest(unittest.TestCase):
+
+    def test_a_tjc_screen_s_page_keeps_what_its_defaults_lack(self):
+        # The page file leaves out what the defaults of the file's screen
+        # model give. On a TJC screen, those defaults give a QR code the TJC
+        # Editor's text, so a QR code with nxwright's own text keeps its txt.
+        project, decoded = _in_memory(qr_code_probes, "qr-code-two")
+        for model, kept in (("NX4832T035", []),
+                            ("TJC4832T035", ['txt = "https://nextion.itead.cc"'])):
+            with self.subTest(model):
+                toml, _ = page_files(decoded.pages[0], replace(decoded, model=model),
+                                     _names(project))
+                qr0 = toml.split('name = "qr0"\n')[1].split("[[component]]")[0]
+                self.assertEqual([line for line in qr0.splitlines() if line.startswith("txt")],
+                                 kept)
 
 
 class CodeTest(unittest.TestCase):

@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.21] - 2026-12-07
+
+- For a TJC screen, `nxwright new`, `extract`, and `decompile` now write the TJC Editor's component defaults into the new source folder wherever they differ from the Nextion Editor's. A QR code's text defaults to `http://tjc1688.com`, and a gauge's `sta` defaults to 1 on T0, K0, and T1, so a gauge that leaves out `sta` no longer fails the check on those series. An existing folder keeps its `defaults.toml`, even when `nxwright device` moves it to another screen.
+
 ### [0.6.20] - 2026-12-07
 
 - `nxwright decompile` now decompiles a file of the P or E series that has components of a type nxwright does not know, where it used to fail on the whole file. It keeps each such component in its page file, marked `undecoded = true`, and warns about it. The build, `nxwright check`, and `nxwright device --brand` fail on the folder until you remove or replace those components.

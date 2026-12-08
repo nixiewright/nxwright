@@ -35,7 +35,7 @@ from PIL import Image
 
 from nxwright import NxwrightError
 from nxwright.language.resource_names import ResourceNames, check_names, font_header_name
-from nxwright.project.component_defaults import DEFAULTS_FILE
+from nxwright.project.component_defaults import screen_defaults_text
 from nxwright.project.device_settings import DeviceSettings, TextCodec
 from nxwright.project.media_files import animation_files, animation_frames
 from nxwright.project.pictures import read_picture, write_png
@@ -130,7 +130,7 @@ def folder_files(decoded: DecodedFile, blocks: dict) -> dict:
     names = ResourceNames([_PICTURE_NAME % number for number in range(len(pictures))],
                           _font_names(fonts), media["animation"], media["video"],
                           media["sound"])
-    files = {"defaults.toml": DEFAULTS_FILE.read_bytes()}
+    files = {"defaults.toml": screen_defaults_text(model_named(decoded.model)).encode("utf-8")}
     for name, block in zip(names.pictures, pictures):
         files["pictures/%s.png" % name] = picture_file(block, decoded.rotation)
     for name, block in zip(names.fonts, fonts):
