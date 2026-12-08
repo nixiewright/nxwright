@@ -59,24 +59,35 @@ def file_parts(data: bytes, where: str) -> dict:
             "user-code": data[user:-4], "checksum": data[-4:]}
 
 
-def probe_firmware(series: str = "T") -> Firmware:
-    """Returns the firmware of `series` that the probes package with: that of
-    the Nextion Editor they drive, so that nxwright's file and the Editor's
-    differ only where nxwright writes otherwise. That Editor is the one
-    NXWRIGHT_EDITOR names, of whatever release, or else the installed one.
-    Raises ProbeError where there is none, and CouldNotRun when a firmware
-    file cannot be read, as when a release lacks one of the series' files."""
+def probe_firmware(series: str = "T", series_code: int = None) -> Firmware:
+    """Returns the firmware of `series` for the probes to package nxwright's
+    file with. It is the firmware of the editor that the probes drive, so
+    that nxwright's file and the editor's differ only where nxwright writes
+    something different. That editor is the one NXWRIGHT_EDITOR points to,
+    of any release, or else the installed Nextion Editor. `series_code` is
+    the model's series code, which selects the firmware files of TJC's X2,
+    X3, and X7 (firmware_of_editor_program). Raises ProbeError when
+    NXWRIGHT_EDITOR is not set and no Nextion Editor is installed, and
+    CouldNotRun when a firmware file cannot be read, such as when a release
+    does not have one of the series' files."""
     program = os.environ.get("NXWRIGHT_EDITOR")
     try:
         if program:
             return firmware_of_editor_program(Path(program), series,
-                                              "the Nextion Editor that NXWRIGHT_EDITOR names")
-        firmware = installed_firmware(series)
+                                              "the Nextion Editor that NXWRIGHT_EDITOR names",
+                                              series_code=series_code)
+        firmware = installed_firmware(series, series_code=series_code)
     except NxwrightError as error:
         raise CouldNotRun(str(error)) from None
     if firmware is None:
         raise ProbeError("the probes need the installed Nextion Editor's firmware")
     return firmware
+
+
+def firmware_for_model(model) -> Firmware:
+    """Returns probe_firmware for the series and series code of `model`, a
+    ScreenModel."""
+    return probe_firmware(model.series, model.series_code)
 
 
 def _user_code(data: bytes) -> UserCode:
@@ -89,7 +100,7 @@ def _user_code(data: bytes) -> UserCode:
 
 def _ours(project: Path, user_code: UserCode) -> dict:
     loaded = Project.from_file(project)
-    data = package(loaded, user_code, probe_firmware(loaded.settings.model.series))
+    data = package(loaded, user_code, firmware_for_model(loaded.settings.model))
     return file_parts(data, "nxwright's file")
 
 
@@ -99,7 +110,7 @@ def _theirs(data: bytes) -> dict:
 
 def _kept(project: Path) -> dict:
     loaded = Project.from_file(project)
-    return fixture_pieces(loaded, zero_firmware(probe_firmware(loaded.settings.model.series)))
+    return fixture_pieces(loaded, zero_firmware(firmware_for_model(loaded.settings.model)))
 
 
 def _add_picture(folder: Path):

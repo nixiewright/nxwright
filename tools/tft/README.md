@@ -92,6 +92,14 @@ A run against the TJC Editor starts from the base folders in `tools/tft/probes/t
 
 The probes only compare files when they run against the TJC Editor, and do not write fixtures. The run keeps its own list of matched probes, and puts the file of each probe that does not match in `tools/tft/build/kept-tjc/`.
 
+To check TJC's series X2, X3, or X7, add `--tjc-series` with the series:
+
+```
+python -m tools.tft.probe run release_sample --again --tjc-series X2
+```
+
+The P probes then run on TJC8048X250 for X2, TJC8048X350 for X3, or TJC8048X750 for X7, all the same size as TJC8048X550, and the run leaves out the other probes. Each of these models has its own base folder, such as `tools/tft/probes/tjc-x2/`, and its own list of matched probes and kept files.
+
 ## Areas
 
 An area is a subject that the probes cover. All the modules below are in `tools/tft/probing/`.

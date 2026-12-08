@@ -25,7 +25,7 @@ from nxwright.project.ffmpeg import find_ffmpeg
 from tools.tft.probing.audio_probes import audio_component
 from nxwright.tft.commands.compile import compile_project
 from tools.tft.probing.component_probes import editor_file, with_components
-from tools.tft.probing.packaging_probes import file_parts, probe_firmware
+from tools.tft.probing.packaging_probes import file_parts, firmware_for_model
 from tools.tft.probing.probe_runner import Probe
 from nxwright.tft.project import Project
 
@@ -42,7 +42,7 @@ def _resampled_whole_file(project: Path) -> dict:
     """Returns nxwright's file of `project`, part by part, its sounds resampled
     with the ffmpeg the PATH finds: a probe's ours."""
     loaded = Project.from_file(project)
-    return file_parts(compile_project(loaded, probe_firmware(loaded.settings.model.series),
+    return file_parts(compile_project(loaded, firmware_for_model(loaded.settings.model),
                                       find_ffmpeg(), any_release=True), "nxwright's file")
 
 

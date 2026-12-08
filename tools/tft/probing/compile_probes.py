@@ -17,7 +17,7 @@ from tools.tft.probing.button_probes import button_component
 from tools.tft.probing.component_probes import editor_file, on_pages, whole_file, with_components
 from nxwright.tft.firmware import zero_firmware
 from nxwright.tft.packaging import Firmware
-from tools.tft.probing.packaging_probes import probe_firmware
+from tools.tft.probing.packaging_probes import firmware_for_model
 from tools.tft.probing.number_probes import number_component
 from tools.tft.probing.probe_runner import Probe
 from tools.tft.probing.shared_attribute_probes import IntsChange
@@ -43,7 +43,7 @@ def fixture_pieces(project: Project, firmware: Firmware) -> dict:
 
 def _kept(project: Path) -> dict:
     loaded = Project.from_file(project)
-    return fixture_pieces(loaded, zero_firmware(probe_firmware(loaded.settings.model.series)))
+    return fixture_pieces(loaded, zero_firmware(firmware_for_model(loaded.settings.model)))
 
 
 # Three pages, two more int variables, and code in events of two pages: the

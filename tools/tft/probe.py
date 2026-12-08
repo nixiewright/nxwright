@@ -54,6 +54,12 @@ series. It leaves out the rejection probes too, because they look for the
 Nextion Editor's errors in English, and the TJC Editor writes its errors in
 Chinese. keep and research work only with the Nextion Editor.
 
+With --tjc-series X2, X3, or X7, run checks only the P probes, on
+TJC8048X250, TJC8048X350, or TJC8048X750 in place of TJC8048X550. Each
+series has its own base folder, such as probes/tjc-x2/, its own record, and
+its own kept files. bases and drop accept the option too, to write the
+series' base folder or to delete one of its kept files.
+
 research has the Nextion Editor compile the lines of a file, one a line, in
 page0's Touch Release event on the base folder of a series, beside the
 text t0, the numbers n0 and n1, the timer tm0, and the waveform s0
@@ -94,10 +100,10 @@ import pkgutil
 import sys
 
 from tools.tft import probing
-from tools.tft.probing.probe_runner import (BASE_MODELS, NEXTION_TARGET, EditorTool, ProbeError,
-                                        ProbeMismatch, cut_probes, drop,
-                                        kept_from_the_editor, make_base_folders, probes_for,
-                                        run_probes, target_driven)
+from tools.tft.probing.probe_runner import (BASE_MODELS, NEXTION_TARGET, TJC_SERIES_MODELS,
+                                        EditorTool, ProbeError, ProbeMismatch, cut_probes,
+                                        drop, kept_from_the_editor, make_base_folders,
+                                        probes_for, run_probes, target_driven)
 from tools.tft.probing.research import event_blocks
 from nxwright import NxwrightError
 
@@ -142,6 +148,10 @@ def main(arguments: list) -> int:
     making = actions.add_parser("bases", help="write the base folders in probes/")
     making.add_argument("series", nargs="*", choices=sorted(BASE_MODELS),
                         help="the series' letters (default: all)")
+    for action in (running, dropping, making):
+        action.add_argument("--tjc-series", choices=sorted(TJC_SERIES_MODELS),
+                            help="use this TJC series' model for the P probes, in place of "
+                            "TJC8048X550")
     options = parser.parse_args(arguments)
     # The Nextion Editor's errors quote the probe's code, which may be in any
     # language, and a Windows console may be unable to encode it. A stream
@@ -155,11 +165,11 @@ def main(arguments: list) -> int:
     try:
         if options.action == "drop":
             print("Deleted the file kept for %s" % options.probe
-                  if drop(options.probe, target_driven())
+                  if drop(options.probe, target_driven(options.tjc_series))
                   else "No file is kept for %s" % options.probe)
             return 0
         if options.action == "bases":
-            target = target_driven()
+            target = target_driven(options.tjc_series)
             series = options.series or list(target.base_models)
             missing = [letter for letter in series if letter not in target.base_models]
             if missing:
@@ -181,7 +191,7 @@ def main(arguments: list) -> int:
             print("%d kept" % len(probes))
             return 0
         if options.all or options.fixtures:
-            return _run_every_module(with_fixtures_only=options.fixtures)
+            return _run_every_module(options.fixtures, options.tjc_series)
         probes = _probes_of(options.module)
         again = set()
         if options.only is not None:
@@ -193,7 +203,7 @@ def main(arguments: list) -> int:
             probes = [probe for probe in probes if probe.name in again]
         elif options.again is not None:
             again = set(options.again) or {probe.name for probe in probes}
-        with EditorTool() as tool:
+        with EditorTool(options.tjc_series) as tool:
             probes = _taken(probes, tool.target)
             result = run_probes(probes, tool, again & {probe.name for probe in probes},
                                 target=tool.target)
@@ -208,14 +218,16 @@ def main(arguments: list) -> int:
     return 1 if result.failed or result.could_not_run else 0
 
 
-def _run_every_module(with_fixtures_only: bool) -> int:
-    """Checks every probe of compared_modules(), each even if already
-    matched, then prints how many matched, and the probes that did not match
-    and that could not run, by module. Returns the exit code: 1 when one did
-    not match or could not run."""
+def _run_every_module(with_fixtures_only: bool, tjc_series: str = None) -> int:
+    """Checks every probe of compared_modules(), including those already
+    matched. Then prints how many matched, and lists by module the probes
+    that did not match and those that could not run. With `tjc_series`,
+    only the P probes run, on that TJC series' model (target_driven).
+    Returns the exit code, which is 1 when a probe did not match or could
+    not run."""
     modules = compared_modules(with_fixtures_only)
     results = {}
-    with EditorTool() as tool:
+    with EditorTool(tjc_series) as tool:
         for module, probes in modules:
             probes = _taken(probes, tool.target)
             results[module] = run_probes(probes, tool, {probe.name for probe in probes},

@@ -25,6 +25,7 @@ from nxwright.project.device_settings import TextCodec
 from nxwright.project.dumper import ProjectDumper
 from nxwright.project.page_block import Event
 from nxwright.project.page_text import page_from_text
+from nxwright.project.screen_models import model_named
 from nxwright.source.project_files import build
 from nxwright.tft import firmware as tft_firmware
 from tools.tft.probing import (component_probes, copied_rejections, first_probes,
@@ -209,6 +210,19 @@ class ProbesForTest(unittest.TestCase):
         self.assertEqual(probe_runner.probes_for(probes, probe_runner.NEXTION_TARGET),
                          (probes, []))
 
+    def test_a_tjc_series_runs_the_p_probes_alone(self):
+        on_t = Probe("t", "T", None, len, len)
+        on_p = Probe("p", "P", None, len, len)
+        self.assertEqual(probe_runner.probes_for([on_t, on_p],
+                                                 probe_runner.tjc_series_target("X2")),
+                         ([on_p], [on_t]))
+
+    def test_a_tjc_series_has_its_own_model_base_folder_record_and_kept_files(self):
+        target = probe_runner.tjc_series_target("X2")
+        self.assertEqual(target.base_models, {"P": "TJC8048X250"})
+        self.assertEqual(target.base_folder("P"), probe_runner.BASES / "tjc-x2" / "P")
+        self.assertEqual((target.record, target.kept), ("matched-tjc-x2.json", "kept-tjc-x2"))
+
     def test_the_tjc_base_folders(self):
         self.assertEqual(probe_runner.TJC_TARGET.base_folder("T"),
                          probe_runner.BASES / "tjc" / "T")
@@ -228,6 +242,15 @@ class TargetDrivenTest(unittest.TestCase):
             environment = dict(others, **({} if given is None else {"NXWRIGHT_EDITOR": given}))
             with self.subTest(program=given), mock.patch.dict(os.environ, environment, clear=True):
                 self.assertIs(probe_runner.target_driven(), target)
+
+    def test_a_tjc_series(self):
+        with mock.patch.dict(os.environ, {"NXWRIGHT_EDITOR": r"C:\TJC Editor\USART HMI.exe"}):
+            self.assertEqual(probe_runner.target_driven("X7"),
+                             probe_runner.tjc_series_target("X7"))
+        with mock.patch.dict(os.environ,
+                             {"NXWRIGHT_EDITOR": r"C:\Nextion Editor\Nextion Editor.exe"}), \
+                self.assertRaisesRegex(ProbeError, "--tjc-series works only with the TJC Editor"):
+            probe_runner.target_driven("X7")
 
     def test_another_program_is_refused(self):
         with mock.patch.dict(os.environ, {"NXWRIGHT_EDITOR": r"C:\Tools\editor.exe"}), \
@@ -989,6 +1012,17 @@ class TjcCommandTest(unittest.TestCase):
         self.assertIn("left out 1 probe that cannot run against the TJC Editor",
                       errors.getvalue())
 
+    def test_run_passes_the_tjc_series_to_the_tool(self):
+        tool = self.tjc_tool()
+        with (mock.patch.object(probe_command, "EditorTool", tool),
+              mock.patch.object(probe_command, "run_probes",
+                                return_value=probe_runner.RunResult([], [], [])),
+              mock.patch("sys.stdout", io.StringIO()),
+              mock.patch("sys.stderr", io.StringIO())):
+            code = probe_command.main(["run", "first_probes", "--again", "--tjc-series", "X3"])
+        self.assertEqual(code, 0)
+        tool.assert_called_once_with("X3")
+
     def test_bases_refuses_a_series_the_tjc_editor_does_not_have(self):
         with (mock.patch.object(probe_command, "target_driven",
                                 return_value=probe_runner.TJC_TARGET),
@@ -1178,6 +1212,17 @@ class ProbedEditorFirmwareTest(unittest.TestCase):
         with mock.patch.dict(os.environ, environment, clear=True), \
                 stand_in_firmware(None, installed=self.editor):
             self.assertEqual(packaging_probes.probe_firmware("T").version, (1, 68, 2))
+
+    def test_the_firmware_of_a_model_of_a_tjc_series(self):
+        # TJC8048X250 is in the X2 series, whose series code, 4, chooses
+        # 4.cc in place of P's 3.cc.
+        tjc = write_editor_folder(self.editor.parent / "tjc", tjc=True)
+        program = tjc / tft_firmware.TJC_PROGRAM
+        with mock.patch.dict(os.environ, {"NXWRIGHT_EDITOR": str(program)}), \
+                mock.patch.object(tft_firmware, "program_version", lambda _: (1, 68, 3, 0)):
+            firmware = packaging_probes.firmware_for_model(model_named("TJC8048X250"))
+        self.assertIn("4.cc", firmware.files)
+        self.assertEqual(sorted(firmware.files), sorted(firmware_names("P", 4)))
 
     def test_a_firmware_file_missing_from_its_folder(self):
         (self.editor / "asp0.dll").unlink()

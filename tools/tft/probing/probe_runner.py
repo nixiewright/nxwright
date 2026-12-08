@@ -166,18 +166,40 @@ class ProbeTarget:
 NEXTION_TARGET = ProbeTarget("the Nextion Editor", BASE_MODELS, "", _RECORD, _KEPT, True, True)
 TJC_TARGET = ProbeTarget("the TJC Editor", TJC_BASE_MODELS, "tjc", "matched-tjc.json",
                          "kept-tjc", False, False)
+# The model that the P probes run on for each of the TJC series X2, X3, and
+# X7. Each is the same size as the Nextion base model of P.
+TJC_SERIES_MODELS = {"X2": "TJC8048X250", "X3": "TJC8048X350", "X7": "TJC8048X750"}
 
 
-def target_driven() -> ProbeTarget:
-    """Returns the editor that the probes run against: the TJC Editor when
+def tjc_series_target(series: str) -> ProbeTarget:
+    """Returns the target of `series`, a key of TJC_SERIES_MODELS such as
+    "X2". Only the P probes run against it, on that series' model. It has
+    its own base folder, record, and kept files, because a probe's project
+    differs from one model to another."""
+    tag = series.lower()
+    return ProbeTarget("the TJC Editor on %s" % TJC_SERIES_MODELS[series],
+                       {"P": TJC_SERIES_MODELS[series]}, "tjc-" + tag,
+                       "matched-tjc-%s.json" % tag, "kept-tjc-" + tag, False, False)
+
+
+def target_driven(tjc_series: str = None) -> ProbeTarget:
+    """Returns the target that the probes run against: the TJC Editor's when
     NXWRIGHT_EDITOR points to the TJC Editor's program, and the Nextion
-    Editor otherwise (tools/editor/editor_brands.py). Raises ProbeError when
-    NXWRIGHT_EDITOR points to a program of neither editor."""
+    Editor's otherwise (tools/editor/editor_brands.py). With `tjc_series`,
+    such as "X2", returns that series' target (tjc_series_target). Raises ProbeError when NXWRIGHT_EDITOR points to a
+    program of neither editor, or when `tjc_series` is given and
+    NXWRIGHT_EDITOR does not point to the TJC Editor."""
     from tools.editor.editor_brands import TJC_EDITOR, brand_driven
     try:
-        return TJC_TARGET if brand_driven() is TJC_EDITOR else NEXTION_TARGET
+        tjc = brand_driven() is TJC_EDITOR
     except ValueError as error:
         raise ProbeError(str(error)) from None
+    if tjc_series is None:
+        return TJC_TARGET if tjc else NEXTION_TARGET
+    if not tjc:
+        raise ProbeError("--tjc-series works only with the TJC Editor, but NXWRIGHT_EDITOR "
+                         "points to the Nextion Editor")
+    return tjc_series_target(tjc_series)
 
 
 def probes_for(probes: list, target: ProbeTarget) -> tuple:
@@ -558,9 +580,10 @@ class EditorTool:
     returns ends this process, through the tool's watchdog, and a run
     started again goes on where it was.
 
-    `target` is the editor that the tool drives (target_driven)."""
+    `target` is the editor that the tool drives (target_driven). With
+    `tjc_series`, only the P probes run, on that TJC series' model."""
 
-    def __init__(self):
+    def __init__(self, tjc_series: str = None):
         if not os.environ.get("NXWRIGHT_EDITOR_NAME"):
             raise ProbeError("NXWRIGHT_EDITOR_NAME is not set: each agent probes with its own "
                              "Nextion Editor")
@@ -569,7 +592,7 @@ class EditorTool:
         except ImportError as error:
             raise ProbeError("nxwright's Editor tool could not be loaded (%s): run with its "
                              "Python, %s" % (error, _TOOL_PYTHON)) from None
-        self.target = target_driven()
+        self.target = target_driven(tjc_series)
         self._editor = editor
         self._holder = "nxwright-probe-%d" % os.getpid()
 

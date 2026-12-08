@@ -13,7 +13,7 @@ from pathlib import Path
 from nxwright.tft import frame
 from nxwright.tft.commands.compile import compile_project
 from tools.tft.probing.frame_probes import parts_and_pieces, stand_in_code
-from tools.tft.probing.packaging_probes import file_parts, probe_firmware
+from tools.tft.probing.packaging_probes import file_parts, firmware_for_model
 from tools.tft.probing.probe_runner import Parts, Probe, ProbeMismatch
 from nxwright.tft.project import Project
 from nxwright.tft.tft_file import TftFileError, read_tft
@@ -147,7 +147,7 @@ def with_the_first_in_a_second_font(*components: str):
 def whole_file(project: Path) -> dict:
     """Returns nxwright's file of `project`, part by part: a probe's ours."""
     loaded = Project.from_file(project)
-    return file_parts(compile_project(loaded, probe_firmware(loaded.settings.model.series),
+    return file_parts(compile_project(loaded, firmware_for_model(loaded.settings.model),
                                       any_release=True), "nxwright's file")
 
 
