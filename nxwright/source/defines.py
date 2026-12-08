@@ -93,6 +93,15 @@ def overriding_defines(overrides: dict, source: str = COMMAND_LINE):
         _OVERRIDES.reset(token)
 
 
+def given_defines() -> tuple:
+    """Returns the new values that this thread's defines have now, as
+    ({name: value as text}, where they come from). A caller that starts a
+    thread to read app.toml passes them on to it with overriding_defines,
+    because a new thread starts without them."""
+    overrides, source = _OVERRIDES.get()
+    return dict(overrides), source
+
+
 def checked_defines(table) -> dict:
     """Returns the defines of app.toml's [defines] table `table` as {name:
     int or str}, with the new values of the running command applied

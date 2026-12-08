@@ -353,8 +353,11 @@ class McpServerTest(unittest.TestCase):
         shutil.copytree(APP, app)
         (app / "pages" / "page0.nx").write_text("on b0.up:\n  n0.val=1/sys0\n", encoding="utf-8")
         failing = self.agent.data("start_simulation", source_folder=str(app))["simulation"]
+        # The error gives the file, the line, and the event where the code
+        # stopped.
         self.assertEqual(self.agent.refusal("tap", simulation=failing, component="b0"),
-                         "the app's code stopped with an error: ZeroDivisionError")
+                         "pages/page0.nx:2 (b0.up): the app's code stopped with an error: "
+                         "ZeroDivisionError")
         # The simulation goes on, as the error left it.
         self.assertEqual(self.agent.data("components", simulation=failing)[0]["name"], "page0")
 

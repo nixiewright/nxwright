@@ -496,6 +496,8 @@ The log shows what the screen receives and sends on its serial line, in lines th
 - As text, the FF FF FF that ends an instruction or a reply is left out. A byte that is not a character shows as `\xNN`.
 - A note that is not data goes in angle brackets, as in `SIM SEND: <nothing: text 'ā' incompatible with project encoding iso-8859-1>`.
 
+The serial line can go to [a serial port](#a-serial-port), to [a program over TCP](#a-program-over-tcp), or to your project's [MCU emulator](#an-mcu-emulator). Without VS Code, `nxwright simulate --real-time` can connect the line to a program over TCP or to an MCU emulator ([simulate](commands.md#simulate)).
+
 ### Return codes
 
 After an instruction, the screen can send a return code on the serial line, such as 0x01 for success or 0x06 for an invalid file operation. The system variable `bkcmd` sets which codes the screen sends:

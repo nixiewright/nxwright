@@ -21,6 +21,10 @@ nxwright check <source-folder>
 nxwright format <source-folder> [--check]
 nxwright new-page <source-folder> [name]
 nxwright new-emulator <source-folder> [file]
+nxwright generate <cpp|json> <source-folder> -o <file>
+nxwright generate cpp-library [-o <folder> | --print-path]
+nxwright simulate <source-folder> --listen <port> [--real-time]
+nxwright simulate <source-folder> --real-time [--mcu-listen <port> | --mcu-connect <host:port>]
 nxwright picture <source-folder> <pictures...>
 nxwright font <source-folder> <typeface-file> <height>
 nxwright font <source-folder> <font-file.zi>
@@ -436,6 +440,28 @@ The screen knows a page or a component by its ID. When a component is touched, f
 - A file that already has the new content is left untouched, so that your build tool does not compile again what depends on it.
 - The command fails, and writes nothing, if a name for MCU code is not valid, or if two pages, or two components of one page, have the same name in MCU code. `nxwright check` lists each of these problems ([Warnings](#warnings), `mcu-name`).
 - `--define NAME=VALUE` changes a define's value for this output ([build](#build)). A component's `txt_maxl` can take a define's value, so pass the same values that you build the app with.
+
+## simulate
+
+```
+nxwright simulate app --listen 7000
+nxwright simulate app --real-time --mcu-listen 7001
+```
+
+`simulate` runs your app without VS Code, for a test written in any language, or for an MCU's program. The test connects to the command, then touches the app's components, lets the app's time pass, and reads its values. A test in C++ does this with nxwright's test library ([Testing your firmware](mcu-cpp.md#testing-your-firmware)). For another language, see [simulation-protocol.md](simulation-protocol.md) for the messages that a test sends. A test in Python needs no command, because it can run the app itself ([Testing the whole app](testing.md#testing-the-whole-app)).
+
+- `--listen 7000` is the port that the command listens on. Only programs on your own computer can connect to it. The command prints the port, as `Listening on 127.0.0.1:7000`.
+- `--listen 0` picks a free port, so that two runs on one computer do not use the same one. Read the port from the line that the command prints.
+- Each test that connects gets the app started afresh, and the app ends when the test disconnects. The command then waits for the next test, until you stop it.
+- The command serves one test at a time.
+- `--define NAME=VALUE` changes a define's value for the simulation ([build](#build)).
+
+By default the app runs on a simulated clock, whose time passes only when the test waits. With `--real-time`, the app follows your computer's clock, and its timers run by themselves. The screen's serial line can then go over TCP to an MCU's program, such as a firmware compiled for your computer ([On a computer, with the simulator](mcu-cpp.md#on-a-computer-with-the-simulator)) or an MCU emulator ([From a terminal, without VS Code](mcu-emulator.md#from-a-terminal-without-vs-code)). With `--real-time`, you can also leave out `--listen` to run the app without a test, as in the second example. The app then starts at once, and runs until you stop the command.
+
+- `--mcu-listen 7001` listens on port 7001 of your computer for the MCU's program, which can leave and connect again. With `--mcu-listen 0`, the command picks a free port, and prints it, as `MCU port listening on 127.0.0.1:53124`.
+- `--mcu-connect 127.0.0.1:7000` connects to an MCU's program that listens at that address. The address can be another computer's, but the bytes are not encrypted.
+- If your app's code stops with an error while no test drives the app, the command prints the error and exits with 1.
+- With `--listen` and an MCU port, the MCU port opens when a test starts the app, and closes when that test disconnects. The test cannot read or write the serial line itself while the MCU port has it.
 
 ## picture
 

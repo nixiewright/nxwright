@@ -455,6 +455,74 @@ def _run_generate(arguments) -> str:
                      for path, written in result.files)
 
 
+def _check_simulate_options(arguments):
+    """Raises NxwrightError for options of `nxwright simulate` that do not
+    go together, or that have a value that cannot be used."""
+    if not (arguments.source_folder / "app.toml").is_file():
+        raise NxwrightError("%s has no app.toml" % arguments.source_folder)
+    for option, port in (("--listen", arguments.listen), ("--mcu-listen", arguments.mcu_listen)):
+        if port is not None and not 0 <= port <= 65535:
+            raise NxwrightError("%s must be a port between 0 and 65535" % option)
+    if arguments.mcu_listen is not None and arguments.mcu_connect is not None:
+        raise NxwrightError("pass --mcu-listen or --mcu-connect, not both")
+    if not arguments.real_time:
+        if arguments.listen is None:
+            raise NxwrightError("missing port for a test. Pass --listen, or pass --real-time to "
+                                "run the app without a test.")
+        for option, given in (("--mcu-listen", arguments.mcu_listen),
+                              ("--mcu-connect", arguments.mcu_connect)):
+            if given is not None:
+                raise NxwrightError("%s requires --real-time" % option)
+    if arguments.mcu_connect is not None:
+        from nxwright.debug_adapter.tcp_port import tcp_address
+        tcp_address(arguments.mcu_connect)
+
+
+def _run_simulate(arguments) -> str:
+    _check_simulate_options(arguments)
+    # Imported here, because the simulation loads much that no other
+    # command needs.
+    from nxwright.testing.app_simulation import AppSimulation
+    from nxwright.testing.simulation_server import SimulationServer
+    folder = arguments.source_folder
+    mcu_port = {"mcu_listen": arguments.mcu_listen, "mcu_connect": arguments.mcu_connect}
+
+    def started(app):
+        # Flushed, the same as the lines below, so that a script that
+        # started the command can read each port at once.
+        if arguments.mcu_listen is not None:
+            print("MCU port listening on %s" % app.mcu_address, flush=True)
+        elif arguments.mcu_connect is not None:
+            print("MCU port connected to %s" % app.mcu_address, flush=True)
+
+    with overriding_defines(define_arguments(arguments.define)):
+        if arguments.listen is None:
+            # No test drives the app. It runs until the command is stopped,
+            # or until its code meets an error, which a wait raises.
+            with AppSimulation(folder, real_time=True, **mcu_port) as app:
+                started(app)
+                print("The app is running", flush=True)
+                try:
+                    while True:
+                        app.wait(1)
+                except KeyboardInterrupt:
+                    return ""
+        try:
+            server = SimulationServer(folder, arguments.listen, real_time=arguments.real_time,
+                                      started=started, **mcu_port)
+        except OSError as error:
+            raise NxwrightError("failed to listen on port %d: %s"
+                                % (arguments.listen, error.strerror or error)) from None
+        print("Listening on 127.0.0.1:%d" % server.port, flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.close()
+    return ""
+
+
 def _run_extract(arguments) -> str:
     if arguments.list_unknown:
         # Only the size and the first bytes of each content are printed, as
@@ -978,6 +1046,29 @@ _SUBCOMMANDS = [
                                 "library, and copy nothing"}),
       ("--define", dict(DEFINE_OPTION, help="give app.toml's define NAME the value VALUE "
                                             "for this output (repeat for each define)"))]),
+    ("simulate", _run_simulate, "run a source folder's app for a test, or for an MCU's program",
+     "Runs the app of a source folder, without VS Code. With --listen, a test written in any "
+     "language connects to the command, and drives the app with JSON messages: it touches "
+     "components, lets the app's time pass, and reads values (docs/simulation-protocol.md). "
+     "Each test that connects gets the app started afresh. With --real-time, the app follows "
+     "the computer's clock, and an MCU's program, such as a firmware compiled for a PC, can "
+     "have the screen's serial line over TCP. With --real-time and without --listen, the app "
+     "starts at once and no test drives it. The command runs until it is stopped.",
+     [("source_folder", {"type": Path, "help": "the source folder"}),
+      ("--listen", {"type": int, "metavar": "PORT",
+                    "help": "the port of this computer to listen on for a test, or 0 for a "
+                            "free port, which the command prints"}),
+      ("--real-time", {"action": "store_true",
+                       "help": "run the app on the computer's clock, not on a simulated one"}),
+      ("--mcu-listen", {"type": int, "metavar": "PORT",
+                        "help": "with --real-time: listen on this port of this computer for "
+                                "the MCU's program, or on a free port with 0, which the "
+                                "command prints"}),
+      ("--mcu-connect", {"metavar": "HOST:PORT",
+                         "help": "with --real-time: connect the screen's serial line to an "
+                                 "MCU's program that listens at this address"}),
+      ("--define", dict(DEFINE_OPTION, help="give app.toml's define NAME the value VALUE "
+                                            "for this simulation (repeat for each define)"))]),
     ("extract", _run_extract, "bring a project file into a source folder",
      "Use it to start from a project made in the Nextion Editor. The source folder must not "
      "exist yet, or be empty. The project file is only read.",

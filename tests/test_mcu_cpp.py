@@ -262,7 +262,9 @@ class PcPartTest(CppTestCase):
             connection, _ = listening.accept()
             self.assertEqual(self.exchange(connection, process),
                              "touch 1 5 1\nnothing came: 0\nclosed: -1, open: 0\n"
-                             "the simulation closed the line\n")
+                             "the simulation closed the line. If an error in the app's code "
+                             "ended the simulation, `nxwright simulate` printed the error in "
+                             "its terminal.\n")
 
     def test_the_program_listens_on_a_port(self):
         with socket.create_server(("127.0.0.1", 0)) as free:
@@ -477,8 +479,9 @@ class LibraryCommandTest(HeaderTestCase):
         folder.mkdir()
         code, output, errors = self.run_command(["generate", "cpp-library", "-o", str(folder)])
         self.assertEqual((code, errors), (0, ""))
-        # The core, and the part for a program on a computer.
-        names = ["nxwright_mcu.h", "nxwright_mcu_pc.h"]
+        # The core, the part for a program on a computer, and the test
+        # library.
+        names = ["nxwright_mcu.h", "nxwright_mcu_pc.h", "nxwright_testing.h"]
         self.assertEqual(output, "".join("Wrote %s\n" % (folder / name) for name in names))
         self.assertEqual(sorted(path.name for path in folder.iterdir()), names)
         for name in names:

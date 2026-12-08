@@ -93,6 +93,9 @@ class LineBase:
         screen, adds them to `_waiting`, and returns whether any came. It
         sets `_over` once no more bytes can come."""
 
+    # What LineClosed says. A subclass can say more.
+    _closed_words = "the simulation closed the line"
+
     def __init__(self):
         self._waiting = bytearray()  # the bytes received and not read yet
         self._over = False           # whether the simulation closed its end
@@ -137,7 +140,7 @@ class LineBase:
         if there are fewer, and returns them. Raises LineClosed if none wait
         and none will come."""
         if not self._waiting and self._over:
-            raise LineClosed("the simulation closed the line")
+            raise LineClosed(self._closed_words)
         taken = bytes(self._waiting[:count])
         del self._waiting[:count]
         return taken
@@ -149,6 +152,11 @@ class Line(LineBase):
     default, waits until the bytes have come, and 0 does not wait. A Line is
     also a context manager: a `with` block closes the Line when the block
     ends."""
+
+    # A simulation that runs without a debugger ends on an error in the
+    # app's code, and the program at this end only sees its line close.
+    _closed_words = ("the simulation closed the line. If an error in the app's code ended the "
+                     "simulation, `nxwright simulate` printed the error in its terminal.")
 
     def __init__(self, connection: socket.socket):
         super().__init__()
@@ -164,7 +172,7 @@ class Line(LineBase):
             self._socket.sendall(data)
         except ConnectionError:
             self._over = True
-            raise LineClosed("the simulation closed the line") from None
+            raise LineClosed(self._closed_words) from None
         return len(data)
 
     @property

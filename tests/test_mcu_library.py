@@ -218,8 +218,11 @@ class ClosingTest(LineTestCase):
         self.simulation.sendall(b"ab")
         self.simulation.close()
         self.assertEqual(self.line.read(5), b"ab")
-        with self.assertRaises(mcu.LineClosed):
+        with self.assertRaises(mcu.LineClosed) as raised:
             self.line.read(5)
+        self.assertEqual(str(raised.exception),
+                         "the simulation closed the line. If an error in the app's code ended "
+                         "the simulation, `nxwright simulate` printed the error in its terminal.")
         with self.assertRaises(mcu.LineClosed):
             self.line.read_until(END)
 

@@ -15,17 +15,19 @@ every time.
 This works for an emulator that does all its waiting through the line. One
 that calls time.sleep waits for real, and the simulation's time stands still
 meanwhile.
+
+The test cannot act during the run. To press a component or look at the app
+while an emulator runs, a test uses AppSimulation (app_simulation.py), whose
+emulator has the same kind of line (app_line.py).
 """
 import sys
 from pathlib import Path
 from unittest import mock
 
 from nxwright import NxwrightError, mcu
+from nxwright.testing.app_line import MOST_CALLS_WITHOUT_WAITING as _MOST_CALLS_WITHOUT_WAITING
+from nxwright.testing.app_line import AppLine, FixedTime
 from nxwright.testing.simulation import Simulation
-
-# How many times in a row an emulator may use the line without letting the
-# simulation's time pass, before the line stops the test.
-_MOST_CALLS_WITHOUT_WAITING = 100_000
 
 
 def run_with_emulator(source_folder, main, seconds: float) -> "EmulatorRun":
@@ -55,15 +57,19 @@ def run_with_emulator(source_folder, main, seconds: float) -> "EmulatorRun":
     on alone for the rest of the time.
 
     Raises NxwrightError if the app does not build, or its start fails."""
-    line = _SimulatedLine(seconds)
-    line.join(Simulation(Path(source_folder), sending=line.screen_sent))
+    # The line is closed once `seconds` of the simulation's time have passed.
+    time = FixedTime(lambda milliseconds: line.simulation.advance(milliseconds), seconds)
+    line = AppLine(time, lambda data: line.simulation.serial_received(data))
+    line.simulation = Simulation(Path(source_folder), sending=line.screen_sent)
     with mock.patch.object(mcu, "open", lambda listen=None: line), \
             mock.patch.object(sys, "argv", sys.argv[:1]):
         try:
             main()
         except mcu.LineClosed:
             pass
-    line.run_out()
+    # What is left of the run's time passes without the emulator, even if
+    # the emulator closed its line.
+    time.pass_time(time.left)
     return EmulatorRun(line)
 
 
@@ -75,7 +81,7 @@ class EmulatorRun:
       - `page`: the name of the page shown at the end;
       - `value(name)`: a value at the end."""
 
-    def __init__(self, line: "_SimulatedLine"):
+    def __init__(self, line: AppLine):
         self._simulation = line.simulation
         self.received = bytes(line.received)
         self.sent = bytes(line.sent)
@@ -95,128 +101,3 @@ class EmulatorRun:
             raise NxwrightError("the app has no value named %s on the page %s"
                                 % (name, self._simulation.page))
         return values[name]
-
-
-class _SimulatedLine(mcu.LineBase):
-    """The screen's serial line, joined to a Simulation in the same process
-    for `seconds` seconds of the simulation's time. It has the members of
-    mcu.Line. A read that waits, and a `sleep`, let the simulation's time
-    pass, in whole milliseconds. Once the run's time is over, the line is
-    closed, the same as mcu.Line once the simulation has closed its end.
-
-    `received` is what the screen received from the emulator, and `sent`
-    what the screen sent, each as a bytearray."""
-
-    def __init__(self, seconds: float):
-        super().__init__()
-        self.simulation = None
-        self.received = bytearray()
-        self.sent = bytearray()
-        # How much of the simulation's time has passed since the run began,
-        # and how much of the run is left, in milliseconds. The line counts
-        # both itself, because the simulation's own clock starts again from
-        # 0 when the app starts again.
-        self._passed = 0
-        self._left = max(round(seconds * 1000), 0)
-        # How many times in a row the emulator used the line without letting
-        # time pass (_used).
-        self._calls_without_waiting = 0
-
-    def join(self, simulation: Simulation):
-        """Joins the line to `simulation`, which must have been created with
-        this line's `screen_sent` as its `sending`."""
-        self.simulation = simulation
-        self._pass(0)
-
-    def screen_sent(self, data: bytes):
-        """Receives the bytes the screen sends. The Simulation calls it as
-        its `sending`."""
-        self.sent += data
-        self._waiting += data
-
-    def write(self, data: bytes) -> int:
-        """Sends `data` to the screen, and returns how many bytes that is.
-        The screen runs the instructions in `data` at once. Raises LineClosed
-        once the line is closed."""
-        self._used()
-        if self._over:
-            raise mcu.LineClosed("the simulation closed the line")
-        self.received += data
-        self.simulation.serial_received(bytes(data))
-        return len(data)
-
-    @property
-    def in_waiting(self) -> int:
-        """How many bytes a read would return without waiting."""
-        self._used()
-        return len(self._waiting)
-
-    def sleep(self, seconds: float):
-        """Lets `seconds` seconds of the simulation's time pass. Raises
-        LineClosed if the run's time is over by then, so that an emulator
-        that only sleeps ends too. Raises ValueError if `seconds` is
-        negative, the same as time.sleep."""
-        if seconds < 0:
-            raise ValueError("sleep length must be non-negative")
-        self._used()
-        self._pass(round(seconds * 1000))
-        if self._over:
-            raise mcu.LineClosed("the simulation closed the line")
-
-    def close(self):
-        """Closes the line. The app runs on."""
-        self._over = True
-
-    def run_out(self):
-        """Lets what is left of the run's time pass."""
-        self._pass(self._left)
-
-    def _deadline(self):
-        """Returns when a read that starts now stops waiting, in milliseconds
-        of the simulation's time since the run began, or None if the read
-        waits until the run's time is over. Each read calls `_deadline`
-        once, so `_deadline` also counts the read as a use of the line."""
-        self._used()
-        return None if self.timeout is None else self._passed + round(self.timeout * 1000)
-
-    def _more(self, deadline) -> bool:
-        """Lets the simulation's time pass until the screen sends bytes, or
-        until `deadline`, or until the run's time is over. Returns whether
-        bytes came."""
-        count = len(self._waiting)
-        while len(self._waiting) == count and not self._over:
-            wait = self._left if deadline is None else min(self._left, deadline - self._passed)
-            if wait <= 0:
-                return False
-            # Wait only until the next thing the screen does by itself,
-            # such as a timer's event, because only that can send bytes.
-            due = self.simulation.next_due()
-            if due is not None:
-                wait = min(wait, max(due - self.simulation.clock, 1))
-            self._pass(wait)
-        return len(self._waiting) > count
-
-    def _used(self):
-        """Counts one use of the line by the emulator. Raises NxwrightError
-        once the emulator has used the line _MOST_CALLS_WITHOUT_WAITING
-        times in a row without letting time pass, because the app cannot do
-        anything meanwhile, and such a loop would never end."""
-        self._calls_without_waiting += 1
-        if self._calls_without_waiting > _MOST_CALLS_WITHOUT_WAITING:
-            raise NxwrightError(
-                "the emulator used the line %d times in a row without waiting, so the "
-                "simulation's time cannot pass. Please make the emulator wait with "
-                "line.sleep, or in a read" % _MOST_CALLS_WITHOUT_WAITING)
-
-    def _pass(self, milliseconds: int):
-        """Lets `milliseconds` of the simulation's time pass, or what is left
-        of the run's time if that is less. Closes the line once the run's
-        time is over."""
-        step = min(milliseconds, self._left)
-        if step > 0:
-            self.simulation.advance(step)
-            self._calls_without_waiting = 0
-        self._passed += step
-        self._left -= step
-        if self._left == 0:
-            self._over = True

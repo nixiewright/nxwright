@@ -67,6 +67,13 @@ constexpr const char* kAddressVariable = "NXWRIGHT_MCU";
 
 namespace internal {
 
+// What a line's error() gives once the simulation has closed the line. A
+// simulation that runs without a debugger ends on an error in the app's
+// code, and the program at this end only sees its line close.
+constexpr const char* kLineClosed =
+    "the simulation closed the line. If an error in the app's code ended the simulation, "
+    "`nxwright simulate` printed the error in its terminal.";
+
 #ifdef _WIN32
 typedef SOCKET Socket;
 constexpr Socket kNoSocket = INVALID_SOCKET;
@@ -125,6 +132,43 @@ inline std::string EnvironmentValue(const char* name) {
 }
 #endif
 
+// Connects to the program that listens at `address`, written as host:port.
+// Returns the connection, or kNoSocket, with what went wrong in `reason`.
+inline Socket ConnectedTo(const std::string& address, std::string* reason) {
+  const size_t colon = address.rfind(':');
+  if (colon == std::string::npos) {
+    *reason = "it is not a host and a port";
+    return kNoSocket;
+  }
+  if (!StartSockets()) {
+    *reason = "the system's sockets did not start";
+    return kNoSocket;
+  }
+  addrinfo hints = addrinfo();
+  hints.ai_family = AF_UNSPEC;
+  hints.ai_socktype = SOCK_STREAM;
+  addrinfo* found = nullptr;
+  *reason = "the address was not found";
+  if (getaddrinfo(address.substr(0, colon).c_str(), address.substr(colon + 1).c_str(), &hints,
+                  &found) != 0) {
+    return kNoSocket;
+  }
+  Socket connected = kNoSocket;
+  for (const addrinfo* each = found; each != nullptr && connected == kNoSocket;
+       each = each->ai_next) {
+    const Socket candidate = socket(each->ai_family, each->ai_socktype, each->ai_protocol);
+    if (candidate == kNoSocket) continue;
+    if (connect(candidate, each->ai_addr, static_cast<int>(each->ai_addrlen)) == 0) {
+      connected = candidate;
+    } else {
+      *reason = LastSocketError();
+      CloseSocket(candidate);
+    }
+  }
+  freeaddrinfo(found);
+  return connected;
+}
+
 }  // namespace internal
 
 // The screen's serial line, over a connection to nxwright's simulator. A
@@ -170,7 +214,7 @@ class SimulatorLine {
                                               internal::kSendFlags));
       if (count <= 0) {
         Close();
-        return Failed("the simulation closed the line");
+        return Failed(internal::kLineClosed);
       }
       sent += static_cast<size_t>(count);
     }
@@ -209,7 +253,7 @@ class SimulatorLine {
                                                         static_cast<int>(size), 0));
     if (count <= 0) {
       Close();
-      Failed("the simulation closed the line");
+      Failed(internal::kLineClosed);
       return -1;
     }
     return count;
@@ -240,32 +284,12 @@ class SimulatorLine {
 
   // Connects to the simulation at `address`, written as host:port.
   bool Connect(const std::string& address) {
-    const size_t colon = address.rfind(':');
-    const std::string where = std::string("could not connect to the simulation at ") + address +
-                              ", the address that " + kAddressVariable + " gives: ";
-    if (colon == std::string::npos) return Failed(where + "it is not a host and a port");
-    addrinfo hints = addrinfo();
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    addrinfo* found = nullptr;
-    if (getaddrinfo(address.substr(0, colon).c_str(), address.substr(colon + 1).c_str(), &hints,
-                    &found) != 0) {
-      return Failed(where + "the address was not found");
+    std::string reason;
+    socket_ = internal::ConnectedTo(address, &reason);
+    if (!is_open()) {
+      return Failed(std::string("could not connect to the simulation at ") + address +
+                    ", the address that " + kAddressVariable + " gives: " + reason);
     }
-    std::string reason = "the address was not found";
-    for (const addrinfo* each = found; each != nullptr && !is_open(); each = each->ai_next) {
-      const internal::Socket candidate = socket(each->ai_family, each->ai_socktype,
-                                                each->ai_protocol);
-      if (candidate == internal::kNoSocket) continue;
-      if (connect(candidate, each->ai_addr, static_cast<int>(each->ai_addrlen)) == 0) {
-        socket_ = candidate;
-      } else {
-        reason = internal::LastSocketError();
-        internal::CloseSocket(candidate);
-      }
-    }
-    freeaddrinfo(found);
-    if (!is_open()) return Failed(where + reason);
     SendAtOnce();
     return true;
   }

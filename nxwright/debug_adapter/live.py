@@ -42,6 +42,13 @@ same way as a timer's event.
 An error in the code, such as a division by zero, stops the simulation as
 on an exception, at the last step recorded; continuing goes on from there.
 An app that does not build, or whose start fails, ends the session.
+
+A simulation can also run without a debugger, for a test or for
+`nxwright simulate` on the computer's clock (testing/real_time.py). It is
+then made with `record` false, and records no step, because nothing would
+read them. No statement is watched, so it stops only at an error in the
+code. `notify` then gets "stopped" with the exception itself, and whoever
+made the simulation calls `resume` to let the app go on.
 """
 from collections import deque
 from pathlib import Path
@@ -94,13 +101,15 @@ class LiveSimulation:
     """A simulation running on its own thread, which the debugger stops.
 
     `notify(kind, body)` is called from the thread: "stopped", with the
-    position and the reason, and the "description" of an error; "starting",
-    with a StartProgress (simulation.py), as each start of the app compiles
-    its pages; "drawing", with the simulation, after each thing that changed
-    it; "waves", with the simulation, when its waveforms' points alone
-    changed; "log", with the log's new lines; "gpio", with the GPIO pins
-    (Simulation.pins), at the start and whenever they change; and "failed",
-    with the exception that kept the app from starting. `start` starts the
+    position and the reason, and the "description" of an error with its
+    "exception"; "starting", with a StartProgress (simulation.py), as each
+    start of the app compiles its pages; "drawing", with the simulation,
+    after each thing that changed it; "leaving", with the simulation,
+    before it leaves the page shown; "waves", with the simulation, when its
+    waveforms' points alone changed; "log", with the log's new lines;
+    "gpio", with the GPIO pins (Simulation.pins), at the start and whenever
+    they change; and "failed", with the exception that kept the app from
+    starting. `start` starts the
     thread. The other methods are the debugger's, called from the adapter's
     thread. `sending`, `cards`, `eeprom_file`, `pinyin_table`, and `inputs`
     are the simulation's (simulation.py). `defines` gives app.toml's defines new
@@ -109,6 +118,9 @@ class LiveSimulation:
     starts with the simulation; if the app refuses one, such as for a
     waveform the app lacks, the start fails. `wall` is the clock on the wall
     the simulation's time follows, a WallClock unless given.
+    `defines_source` is where the values of `defines` come from
+    (defines.overriding_defines). With `record` false, the simulation
+    records no step (the module's docstring).
 
     `start_wait` is how long, in seconds, the app's first start waits for a
     call to `allow_start`. The caller makes that call once the app may
@@ -120,9 +132,12 @@ class LiveSimulation:
     def __init__(self, source_folder, page=None, values=None, eeprom=b"", notify=None,
                  sending=None, cards=None, log_formats=None, wall: WallClock = None,
                  eeprom_file: Path = None, pinyin_table=None, inputs: dict = None,
-                 defines: dict = None, generators=(), start_wait: float = 0):
+                 defines: dict = None, generators=(), start_wait: float = 0,
+                 record: bool = True, defines_source: str = LAUNCH_CONFIGURATION):
         self.recorder = Recorder(keep=KEEP)
+        self._record = record
         self._defines = defines or {}
+        self._defines_source = defines_source
         self.timeline = Timeline(self.recorder)
         self.simulation = None
         self.breakpoints = set()     # {(path_key, line)}
@@ -266,7 +281,7 @@ class LiveSimulation:
     def _main(self):
         # The thread starts with no context of its own, so the simulation's
         # new values of app.toml's defines are set here for all it reads.
-        with overriding_defines(self._defines, LAUNCH_CONFIGURATION):
+        with overriding_defines(self._defines, self._defines_source):
             self._run()
 
     def _run(self):
@@ -278,7 +293,8 @@ class LiveSimulation:
             self._busy = True
         try:
             self._wait_to_start()
-            self.simulation = Simulation(source_folder, page, values, self.recorder, eeprom,
+            self.simulation = Simulation(source_folder, page, values,
+                                         self.recorder if self._record else None, eeprom,
                                          sending=sending, leaving=self._page_leaving,
                                          cards=cards, log_formats=log_formats,
                                          eeprom_file=eeprom_file, pinyin_table=pinyin_table,
@@ -416,7 +432,7 @@ class LiveSimulation:
                 self._paused = True
                 # The error's own text for an agent, or its kind when it has none.
                 self._stop(self.present, "exception", "%s: %s" % (type(error).__name__, error),
-                           str(error) or type(error).__name__)
+                           str(error) or type(error).__name__, error)
         finally:
             with self._condition:
                 self._busy = False
@@ -435,6 +451,7 @@ class LiveSimulation:
         without background is drawn over it. Before the app has started,
         nothing shows yet."""
         if self.simulation is not None:
+            self._notify("leaving", self.simulation)
             self._send_news(in_progress=True)
 
     def _more_waiting(self) -> bool:
@@ -549,12 +566,14 @@ class LiveSimulation:
             self._keys[file] = path_key(self.timeline.path_of(step.place, step.run))
         return self._keys[file]
 
-    def _stop(self, position, reason: str, description: str = None, error: str = None):
+    def _stop(self, position, reason: str, description: str = None, error: str = None,
+              exception: Exception = None):
         """Tells the debugger the simulation stopped at `position`, keeping
         what is left of a delay for when it goes on. A stop on an exception
-        gives, beside its `description`, the `error` it was on in words, for
-        an agent's reply."""
+        also has the `error` in words, for an agent's reply, and the
+        `exception` itself."""
         if self.simulation is not None and self._anchor is not None:
             self._owed = max(self.simulation.clock - self._now(), 0)
         self._notify("stopped", {"position": position, "reason": reason,
-                                 "description": description, "error": error})
+                                 "description": description, "error": error,
+                                 "exception": exception})

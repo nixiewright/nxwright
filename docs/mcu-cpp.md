@@ -1,6 +1,6 @@
 # The C++ MCU library
 
-The MCU is the program at the other end of your screen's serial line. If yours is a firmware written in C++, nxwright gives it two things: a header with the IDs of your app's pages and components, which `nxwright generate` writes from your source folder, and a small library that reaches a component through those IDs. The same firmware code can also run on your computer, against nxwright's simulator ([On a computer, with the simulator](#on-a-computer-with-the-simulator)).
+The MCU is the program at the other end of your screen's serial line. If yours is a firmware written in C++, nxwright gives it two things: a header with the IDs of your app's pages and components, which `nxwright generate` writes from your source folder, and a small library that reaches a component through those IDs. The same firmware code can also run on your computer, against nxwright's simulator ([On a computer, with the simulator](#on-a-computer-with-the-simulator)), and in a test that drives your whole app ([Testing your firmware](#testing-your-firmware)).
 
 ```cpp
 #include "screen.h"  // written by `nxwright generate cpp app -o screen.h`
@@ -66,7 +66,7 @@ nxwright generate cpp-library -o include/
 nxwright generate cpp-library --print-path
 ```
 
-- `-o` copies the library's two headers into a folder of your firmware: `nxwright_mcu.h`, and `nxwright_mcu_pc.h` for a program on a computer. This suits every build tool, and it is the only way for an Arduino sketch, which can only use files of its own folder. Run this command from your build, together with `nxwright generate cpp`, so that the copy always matches the nxwright that wrote the header. The command replaces only copies that it wrote.
+- `-o` copies the library's three headers into a folder of your firmware: `nxwright_mcu.h`, `nxwright_mcu_pc.h` for a program on a computer, and `nxwright_testing.h` for a test. This suits every build tool, and it is the only way for an Arduino sketch, which can only use files of its own folder. Run this command from your build, together with `nxwright generate cpp`, so that the copy always matches the nxwright that wrote the header. The command replaces only copies that it wrote.
 - `--print-path` prints the folder of the headers that came with nxwright, alone on one line. Give that folder to your compiler as a folder to search for headers, if you prefer not to keep a copy.
 
 ## The functions
@@ -117,15 +117,18 @@ The same firmware code, with the same header, can be compiled for your computer,
 - If the environment variable `NXWRIGHT_MCU` gives an address, such as `127.0.0.1:53124`, `Open` connects to that address. The simulator shows its address while its MCU port is Emulator.
 - Otherwise, `Open(7000)` waits for the simulator to connect to port 7000 of your computer. In the simulator, connect the MCU port over TCP to `127.0.0.1:7000`. Only programs on your own computer can connect to that port.
 
+Without VS Code, `nxwright simulate app --real-time --mcu-listen 7001` runs your app from a terminal, on your computer's clock, and listens for your program on port 7001. Start your program with `127.0.0.1:7001` in `NXWRIGHT_MCU`. With `--mcu-connect 127.0.0.1:7000`, the command connects to a program that called `Open(7000)` ([simulate](commands.md#simulate)).
+
 | Member | What it does |
 | --- | --- |
 | `Open(listen_port = 0)` | Opens the line. Returns false if it can neither connect nor listen. |
 | `Write(data, size)` | Sends bytes to the screen. Returns false once the simulation has closed the line. |
-| `Read(buffer, size, timeout_milliseconds)` | Reads the bytes that the screen sent, and returns how many. Returns 0 if none came in time, and -1 once the simulation has closed the line, which happens when the simulation stops. A negative time waits without end. |
+| `Read(buffer, size, timeout_milliseconds)` | Reads the bytes that the screen sent, and returns how many. Returns 0 if none came in time, and -1 once the simulation has closed the line. A negative time waits without end. |
 | `Close()` | Closes the line. The line also closes when the `SimulatorLine` is destroyed. |
 | `is_open()` | Whether the line is open. |
 | `error()` | What went wrong in the last call that failed. |
 
+- The simulation closes the line when it stops. If `nxwright simulate` runs your app without a test, an error in your app's code also stops the simulation, and the command prints the error in its terminal.
 - This header uses the C++ standard library and your system's sockets, so it is not for a microcontroller.
 - On Windows, link the program with `-lws2_32` if your compiler is gcc, or another one that accepts gcc's options. Microsoft's compiler needs nothing more.
 
@@ -161,3 +164,70 @@ A `Message` has a `kind`, and the members that its kind uses:
 
 - `data` points into the bytes that you gave `Decode`, and is not a copy.
 - `Decode` returns false for bytes that are not exactly one message.
+
+## Testing your firmware
+
+```cpp
+#include "nxwright_testing.h"
+#include "screen.h"
+
+// A piece of your firmware, written for any line that has Write and Read.
+template <typename Line>
+void ShowRoom(Line& line, const char* room) {
+  uint8_t buffer[64];
+  size_t length = nxwright::mcu::SetText(
+      buffer, sizeof buffer, nxwright::screen::home::title, "txt", room);
+  line.Write(buffer, length);
+}
+
+int main() {
+  nxwright::testing::Simulation app("127.0.0.1:7000");
+  ShowRoom(app.line(), "Kitchen");
+  if (app.Value("title.txt") != "Kitchen") return 1;
+  app.Tap(nxwright::screen::home::navSettings);
+  app.Wait(2);
+  return app.Page() == "settings" ? 0 : 1;
+}
+```
+
+A test written in C++ can run your firmware's code against your whole app, with the library's third header, `nxwright_testing.h`. Start the app with `nxwright simulate app --listen 7000` ([simulate](commands.md#simulate)), and give its address to a `nxwright::testing::Simulation`. The test then touches components, lets the app's time pass, looks at values, and hands the screen's serial line to your firmware's code. This test changes the title through the firmware's own function, then taps a button and checks which page shows.
+
+Write your firmware's code for any line that has `Write` and `Read`, like `ShowRoom` in the example. `app.line()` has the same two functions as a `SimulatorLine`, so the same code runs on your board's serial port, on a `SimulatorLine`, and in a test. Your firmware's code runs inside the test, when the test calls it. If that code waits in `Read` for the screen's reply, the app's time passes until the reply comes.
+
+| Member | What it does |
+| --- | --- |
+| `Tap(component)` | Presses a component, then releases it. |
+| `Press(component)` | Presses a component at its middle, and holds it. |
+| `Release()` | Ends the touch that is held. |
+| `PressAt(x, y)` | Presses the screen at a place, and holds it. |
+| `Move(x, y)` | Moves the touch that is held. |
+| `Wait(seconds)` | Lets the app's time pass. The timers run meanwhile. |
+| `Send(instruction)` | Runs an instruction the way the screen runs one from its serial line, such as `page settings`. |
+| `Value(name)`, `Values()`, `Values(names)` | Returns a value by the name your page's code uses, such as `title.txt`, or several at once. |
+| `Page()` | Returns the name of the page shown. |
+| `Components()`, `Screen()`, `Log()` | Returns the components of the page shown, what the screen shows, and the lines of the log. |
+| `SetInput(pin, level)`, `SetInputs(levels)` | Sets the levels at the GPIO pins. |
+| `StartGenerator(settings)`, `StopGenerator(number)`, `Generators()` | Starts, stops, and lists signal generators ([The signal generator](simulator.md#the-signal-generator)). |
+| `StartAgain()` | Starts the app again, the way a reset of the screen does. |
+| `line()` | The screen's serial line, for your firmware's code. |
+
+- You give a component as an entry of your header, or by the name your page's code uses, as in `app.Tap("navSettings")`. The component has to be on the page shown.
+- The app runs on a simulated clock. Its time passes only in `Wait`, and in a `Read` of the line that waits for bytes. A wait of several minutes therefore takes a moment, and a test goes the same way every time.
+- A `Read` with a negative time waits for a byte for up to 600 seconds of the app's time, then fails, so that a test cannot wait without end. `app.line().set_most_wait_seconds(30)` changes that limit.
+- The values and the lists come back as `nlohmann::json`, which you can compare with a number or a text. See [simulation-protocol.md](simulation-protocol.md#reading-the-app) for what each one contains.
+- Each `Simulation` gets the app started afresh, and the app ends when the `Simulation` is destroyed.
+- `nxwright_testing.h` uses the C++ standard library, exceptions, and your system's sockets. On Windows, link your test the same way as a program that uses `nxwright_mcu_pc.h` ([On a computer, with the simulator](#on-a-computer-with-the-simulator)).
+
+A call that fails throws `nxwright::testing::Error`, whose `what()` is the reason, such as a component that the page shown does not have. When your app's code stops with an error, such as a division by zero, the call that ran the code throws `nxwright::testing::AppCodeError`. It has the same members as in a Python test: `kind`, `file`, `line`, `event`, and `time` ([An error in your app's code](testing.md#an-error-in-your-apps-code)).
+
+### The JSON library
+
+`nxwright_testing.h` includes the JSON library [nlohmann/json](https://github.com/nlohmann/json), as `<nlohmann/json.hpp>`. nxwright does not come with that library, so your build has to provide it. It is a single header, and nxwright's own tests use its release 3.12.0. Some common ways to install it:
+
+| System or tool | Command |
+| --- | --- |
+| Debian and Ubuntu | `sudo apt install nlohmann-json3-dev` |
+| Homebrew | `brew install nlohmann-json` |
+| vcpkg | `vcpkg install nlohmann-json` |
+
+You can also download `json.hpp` from the library's [releases](https://github.com/nlohmann/json/releases), into a folder named `nlohmann` inside a folder that your compiler searches for headers.

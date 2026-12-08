@@ -4,8 +4,14 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
-### [0.6.4] - 2026-12-06
+### [0.6.4] - 2026-12-07
 
+- A test can now run the whole app with `AppSimulation`: touch it, let its time pass, and run the MCU emulator beside it.
+- An error in the app's code now gives its file, line, and event, in a test and in the simulator that agents drive.
+- The new command `nxwright simulate` runs your app for a test written in any language. The test drives the app with JSON messages.
+- A new C++ test library, `nxwright_testing.h`, lets a firmware's tests drive the whole app, with the firmware's code on the screen's serial line.
+- `nxwright simulate --real-time` and `AppSimulation(real_time=True)` run the app on your computer's clock without VS Code. An MCU emulator, or a firmware compiled for a PC, can then connect to the screen's serial line over TCP.
+- When a simulation closes the serial line, the error of the Python and C++ MCU libraries now mentions that `nxwright simulate` may have printed an error of the app's code in its terminal.
 - The new command `nxwright generate` writes the ID of each page and component, as a C++ header or as JSON, for your MCU's code.
 - A new C++ library, and `nxwright.mcu` in Python, can set and read a component's attributes through its IDs, and decode the screen's messages.
 - A firmware compiled for a PC can now connect to the simulator, with the C++ library's `SimulatorLine`.

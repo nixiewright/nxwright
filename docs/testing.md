@@ -122,7 +122,118 @@ See [How nxwright runs Nextion code](screen-code.md) for how each command runs a
 - Nothing runs by itself. A timer's event or a touch runs only when the test lists it in `events`.
 - Nothing is drawn. Drawing commands are recorded, and attributes that change the look, such as `pco` or `pic`, are values like any other.
 
-To run the app as a whole, with timers, touches, and drawing, use the simulator ([Simulating your app](simulator.md)). If your project has an MCU emulator, a test can also run the whole app together with it ([Testing the emulator](mcu-emulator.md#testing-the-emulator)).
+To run the app as a whole in a test, with its timers and touches, use `AppSimulation` ([Testing the whole app](#testing-the-whole-app)). To watch it run, use the simulator ([Simulating your app](simulator.md)).
+
+## Testing the whole app
+
+```python
+from nxwright.testing import AppSimulation
+
+app = AppSimulation("app")
+app.tap("b0")
+app.wait(2)
+self.assertEqual(app.page, "settings")
+self.assertEqual(app.value("t0.txt"), "Hello")
+```
+
+`AppSimulation` runs your whole app inside the test, the same way the simulator runs it: `program.nx`, changes of page, the timers, and the touches. The app's time passes only when the test waits, so a wait of several minutes takes a moment, and a test goes the same way every time.
+
+`AppSimulation("app")` starts the app of the source folder `app`. With `page="settings"`, the app starts on that page, without running `program.nx`.
+
+| Member | What it does |
+| --- | --- |
+| `tap(component)` | Presses a component, then releases it. |
+| `press(component)` | Presses a component at its middle, and holds it. |
+| `release()` | Ends the touch that is held. |
+| `press_at(x, y)` | Presses the screen at a place, and holds it. |
+| `move(x, y)` | Moves the touch that is held. |
+| `wait(seconds)` | Lets the app's time pass. The timers run meanwhile. |
+| `send(instruction)` | Runs an instruction the way the screen runs one from its serial line, such as `page settings`. |
+| `value(name)`, `values(names)` | Returns a value by the name your code uses, such as `t0.txt`, or several at once. |
+| `page` | The name of the page shown. |
+| `components()` | Returns the components of the page shown, each with its name, type, place, and whether it shows. |
+| `screen()` | Returns what the screen shows: its `text`, its `page`, and a picture of it as `png`. |
+| `log()` | Returns the lines of the log, the same ones as the simulator's log ([The log](simulator.md#the-log)). |
+| `set_input(pin, level)`, `set_inputs(levels)` | Sets the levels at the GPIO pins. |
+| `start_generator(settings)`, `stop_generator(number)`, `generators()` | Starts, stops, and lists signal generators ([The signal generator](simulator.md#the-signal-generator)). |
+| `start_again()` | Starts the app again, the way a reset of the screen does. |
+
+- You give a component by the name your page's code uses, such as `b0`, or as a `ScreenObject` of `mcu.screen_objects` ([Pages and components by their IDs](mcu-emulator.md#pages-and-components-by-their-ids)). The call fails for a component that is not on the page shown, that has no place on the screen, or that is hidden.
+- The screen accepts one touch at a time, so a press fails while another touch is held. Call `release` first.
+- The screen's real-time clock starts at your computer's time, so check only what does not depend on the time of day.
+
+A test in another language can drive your app the same way, through `nxwright simulate` ([simulate](commands.md#simulate)). For a firmware in C++, nxwright has a test library ([Testing your firmware](mcu-cpp.md#testing-your-firmware)).
+
+### The MCU's side
+
+```python
+app.line.timeout = 1
+app.line.write(b"get t0.txt\xff\xff\xff")
+reply = app.line.read_until(b"\xff\xff\xff")
+```
+
+A test can play the MCU itself. `app.line` is the screen's serial line, with the same members as the line of an MCU emulator ([The program](mcu-emulator.md#the-program)).
+
+- A read that waits, and `app.line.sleep`, let the app's time pass, the same as `app.wait`.
+- A read without a `timeout` fails if the screen sends nothing in 600 seconds of the app's time, so that a test cannot wait without end.
+- `app.sent` has every byte the screen sent since the app started, and `app.received` every byte it received.
+
+If your project has an MCU emulator, a test can run it beside the app:
+
+```python
+with app.emulator(emulator.main):
+    app.wait(5)
+    app.tap("heat")
+    app.wait(5)
+    self.assertEqual(app.value("outdoor"), 1250)
+```
+
+- `emulator.main` is the function that runs your emulator, the same one that `run_with_emulator` takes ([Testing the emulator](mcu-emulator.md#testing-the-emulator)). While the block lasts, `mcu.open` returns the app's line.
+- The emulator runs while the test is inside `wait`, for that much of the app's time, and stands still while the test acts or looks. Each `wait` carries on from where the emulator was, so the emulator still knows what it learned earlier in the test.
+- When the block ends, the line closes, and the emulator gets `mcu.LineClosed`. If it has not ended 10 seconds later, the test fails.
+- An exception that the emulator raises is raised in your test, from the `wait` during which it happened, or at the end of the block.
+
+### An error in your app's code
+
+When your app's code stops with an error, such as a division by zero or a loop that does not end, the call that ran the code raises `AppCodeError`:
+
+```
+pages/home.nx:14 (tick.timer): the app's code stopped with an error: ZeroDivisionError
+```
+
+The error has these members:
+
+| Member | What it is |
+| --- | --- |
+| `kind` | The name of the error's type, such as `ZeroDivisionError`, or `RefusedCode` for code that nxwright itself stops. |
+| `file`, `line` | Where the code stopped, as a path within the source folder and a line. |
+| `event` | The event or the function that contains the line, such as `tick.timer`. |
+| `time` | The app's time when it happened, in seconds. |
+
+The app stands still where the error happened, and the rest of that event does not run. Your test's next action lets the app go on. If the error is in the event of a press, the press stays held, so call `release` before the next touch.
+
+### On your computer's clock
+
+```python
+with AppSimulation("app", real_time=True) as app:
+    app.tap("b0")
+    app.wait(2)
+    self.assertEqual(app.page, "settings")
+```
+
+With `real_time=True`, the app follows your computer's clock, and runs at the same time as your test. Use real time to try your app with something that cannot follow a simulated clock, such as a firmware compiled for your computer. A test on real time no longer goes the same way every time. The calls are the same, so a test that does all its waiting with `app.wait` and the line's reads runs on either clock.
+
+The screen's serial line can go to the MCU's program over TCP, in place of `app.line` and `app.emulator`:
+
+- With `mcu_listen=7001`, the app listens on port 7001 of your computer for the MCU's program. With `mcu_listen=0`, your system picks a free port, and `app.mcu_address` gives its address.
+- With `mcu_connect="127.0.0.1:7000"`, the app connects to a program that listens at that address.
+
+Real time also changes how a test runs:
+
+- `app.wait(2)` returns two seconds later, and the timers run by themselves meanwhile.
+- The app runs on a thread of its own until you call `app.close()`. The end of the `with` block calls it for you.
+- An emulator that `app.emulator` runs goes on at the same time as your test, and its `line.sleep` waits for real.
+- An error in your app's code makes the app stand still, the same as on the simulated clock. If no call was running when the error happened, your next call raises it. After that, the app goes on at your next action, such as a touch or a wait. Reading the app, with `app.value` for example, does not make it go on, so you can read the app as the error left it.
 
 ## Lists
 

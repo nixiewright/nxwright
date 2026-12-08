@@ -2,11 +2,11 @@
 
 An MCU emulator is a Python program that emulates the microcontroller at the
 other end of the screen's serial line (nxwright/mcu/). An EmulatorPort
-listens for it on this computer, on a port number the system picks, for as
-long as the port is the simulation's MCU port. Whatever program connects is
-the emulator. When that program leaves, the port keeps listening, and the
-next program to connect takes its place. So the emulator can be started
-again while the app keeps running.
+listens for it on this computer, on a port number the system picks unless
+one is given, for as long as the port is the simulation's MCU port. Whatever
+program connects is the emulator. When that program leaves, the port keeps
+listening, and the next program to connect takes its place. So the emulator
+can be started again while the app keeps running.
 
 A SerialLink (serial_port.py) reads and writes an EmulatorPort with the same
 four methods as a serial port: `read`, `write`, `set_rate`, and `close`.
@@ -33,11 +33,13 @@ class EmulatorPort:
     The port calls `changed(True)` when an emulator connects, and
     `changed(False)` when the emulator leaves, on the thread that reads the
     port. One emulator is connected at a time: another program that connects
-    meanwhile is turned away. Raises OSError if the port cannot listen."""
+    meanwhile is turned away. `port` is the port number to listen on, or 0
+    for one that the system picks. Raises OSError if the port cannot
+    listen."""
 
-    def __init__(self, changed):
+    def __init__(self, changed, port: int = 0):
         self._changed = changed
-        self._listening = socket.create_server(("127.0.0.1", 0))
+        self._listening = socket.create_server(("127.0.0.1", port))
         self._listening.setblocking(False)
         self.address = "127.0.0.1:%d" % self._listening.getsockname()[1]
         # Held while `_emulator` is replaced, and while a write uses it, so

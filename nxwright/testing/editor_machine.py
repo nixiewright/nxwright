@@ -64,7 +64,7 @@ from nxwright.testing.list_working import (COMBO_BOX_CHOICES, FILE_BROWSER_LISTI
                                            ListWorking)
 from nxwright.testing.modbus_crc import CRC_OFF, crc_after, crc_start
 from nxwright.testing.pinyin_table import pinyin_table_of
-from nxwright.testing.recording import TrackedValues
+from nxwright.testing.recording import Place, TrackedValues
 from nxwright.testing import ram_files
 from nxwright.testing.sd_cards import CARDS, INVALID_FILE_OPERATION, CardRefusal, card_of
 from nxwright.testing.serial_buffer import (BUFFER_BYTE, buffer_read, copied_into_number,
@@ -251,6 +251,20 @@ def _located(error: NxwrightError, place):
     a CompileRefusal's code."""
     if error.file is None:
         error.at_place(place.file, place.line, place.owner)
+
+
+def code_place(error: Exception):
+    """Returns the place of the line of code that `error` stopped at, as a
+    recording.Place with its file, its line, and its event or function, or
+    None when the error has no such place. An NxwrightError has the place
+    that _located gave it. An error of another kind, such as a
+    ZeroDivisionError, has the place that the machine gave it when the error
+    passed through the event that was running."""
+    if isinstance(error, NxwrightError):
+        if error.file is None or error.line is None:
+            return None
+        return Place(error.file, error.line, error.owner)
+    return getattr(error, "code_place", None)
 
 
 def _placed(error: NxwrightError, place) -> NxwrightError:
@@ -969,6 +983,17 @@ class EditorMachine:
                     return True
         except (RefusedCode, ValueNotGiven) as error:
             _placed(error, place)
+            raise
+        except NxwrightError:
+            raise
+        except Exception as error:
+            # An error that Python raised while the line ran, such as a
+            # division by zero. It keeps its type, which callers catch, and
+            # is given the place of the line the first time it passes here
+            # (code_place). An error raised in a clicked event then has that
+            # event's line.
+            if place is not None and code_place(error) is None:
+                error.code_place = place
             raise
         return False
 

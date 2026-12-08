@@ -6,6 +6,11 @@
     UnreadableLine, a kind of it, stop a run that meets code nxwright
     refuses, or a line it cannot read; ValueNotGiven, one whose code reads
     a value the run was not given.
+  - AppSimulation: the whole app of a source folder, running for a test,
+    which touches it, lets its time pass, looks at it, and plays the MCU or
+    runs the project's MCU emulator beside it. AppCodeError is an error in
+    the app's own code, with the place it stopped at. The app runs on a
+    simulated clock, or on the computer's (real_time.py).
   - run_with_emulator: runs a source folder's app with its MCU emulator for
     a set time, on the simulation's clock, and returns what happened, as an
     EmulatorRun.
@@ -18,10 +23,11 @@
 `nxwright test <folder>` runs a folder of unittest tests written with the
 classes this package exports.
 """
+from nxwright.testing.app_simulation import AppCodeError, AppSimulation
 from nxwright.testing.editor_machine import (EditorMachine, RefusedCode, UnreadableLine,
                                              ValueNotGiven)
 from nxwright.testing.emulator_run import EmulatorRun, run_with_emulator
 from nxwright.testing.source_runner import SourceFolderRunner
 
-__all__ = ["EditorMachine", "EmulatorRun", "RefusedCode", "SourceFolderRunner", "UnreadableLine",
-           "ValueNotGiven", "run_with_emulator"]
+__all__ = ["AppCodeError", "AppSimulation", "EditorMachine", "EmulatorRun", "RefusedCode",
+           "SourceFolderRunner", "UnreadableLine", "ValueNotGiven", "run_with_emulator"]

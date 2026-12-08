@@ -31,12 +31,35 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: nxwright's dependencies and the packages its tests need, from pyproject.toml
         run: python -m pip install . --group test
+      # The tests of the C++ test library need the JSON library
+      # nlohmann/json, which nxwright does not come with. This step downloads
+      # its single header, of the release that docs/mcu-cpp.md gives, and
+      # fails if the file is not the one that was tested.
+      - name: The header of nlohmann/json, for the tests of the C++ test library
+        shell: python
+        env:
+          RELEASE: "3.12.0"
+          SHA256: aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63
+        run: |
+          import hashlib, os, pathlib, urllib.request
+          release = os.environ["RELEASE"]
+          address = "https://github.com/nlohmann/json/releases/download/v%s/json.hpp" % release
+          with urllib.request.urlopen(address) as response:
+              header = response.read()
+          if hashlib.sha256(header).hexdigest() != os.environ["SHA256"]:
+              raise SystemExit("json.hpp of release %s is not the file that was tested" % release)
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"]) / "nlohmann-json" / "include"
+          (folder / "nlohmann").mkdir(parents=True)
+          (folder / "nlohmann" / "json.hpp").write_bytes(header)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as variables:
+              print("NXWRIGHT_TEST_JSON_INCLUDE=%s" % folder, file=variables)
       - name: nxwright's tests
         run: python -m pytest
         env:
-          # The tests of the C++ MCU library compile small programs, and
-          # are skipped on a computer without a C++ compiler. Every runner
-          # has one, so here a test that finds none fails.
+          # The tests of the C++ libraries compile small programs, and are
+          # skipped on a computer without a C++ compiler, or without the
+          # header of nlohmann/json. Every runner has both, so here a test
+          # that finds one missing fails.
           NXWRIGHT_TEST_CXX_REQUIRED: "1"
       - name: The demo's tests
         run: python run.py test examples/thermostat/tests

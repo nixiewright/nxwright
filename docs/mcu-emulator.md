@@ -42,7 +42,7 @@ The line has the members of pyserial's `Serial` that an emulator needs, so code 
 | `close()` | Closes the line. A `with` block closes it for you. |
 
 - If `timeout` passes before a read has all its bytes, the read returns the bytes that have come, which may be none.
-- When the simulation ends, a read or a write raises `mcu.LineClosed`. Catch it to end your program.
+- When the simulation ends, a read or a write raises `mcu.LineClosed`. Catch it to end your program. If `nxwright simulate` runs your app without a test, an error in your app's code also ends the simulation ([From a terminal, without VS Code](#from-a-terminal-without-vs-code)).
 - To wait, use `line.sleep` or a read's `timeout`, and do not use `time.sleep`. When a test runs your app and the emulator on a simulated clock, `time.sleep` still waits for real, and the simulated clock stands still meanwhile ([Testing the emulator](#testing-the-emulator)).
 - Some of the screen's messages can contain FF bytes, so `read_until` may stop inside them. For example, the reply to a `get` of a number is 8 bytes long and can contain FF bytes, so read it with `line.read(8)`, or cut the bytes with `mcu.split_messages` ([Pages and components by their IDs](#pages-and-components-by-their-ids)).
 
@@ -144,6 +144,19 @@ The emulator can also listen at an address of its own, which stays the same from
 
 The simulator remembers the port, so the project's next simulations connect when they start. Start the emulator before each one, because it serves one simulation and ends when that simulation ends.
 
+### From a terminal, without VS Code
+
+```
+nxwright simulate app --real-time --mcu-listen 7001
+```
+
+`nxwright simulate` can run your app on your computer's clock from a terminal, and give the screen's serial line to the emulator ([simulate](commands.md#simulate)). The emulator finds the app in the same two ways as in VS Code:
+
+- With `--mcu-listen 7001`, the command listens for the emulator. Start the emulator with `127.0.0.1:7001` in `NXWRIGHT_MCU`.
+- With `--mcu-connect 127.0.0.1:7000`, the command connects to an emulator that already listens on port 7000.
+
+If your app's code stops with an error, the command prints the error and ends, and the emulator's next read or write raises `mcu.LineClosed`.
+
 ## Testing the emulator
 
 A test can run your app and its emulator together, without the simulator. `run_with_emulator` runs both for a number of seconds of simulated time, which takes only a moment, then returns what happened.
@@ -170,5 +183,5 @@ The result has these members:
 - While the emulator runs, `mcu.open` returns a line joined to your app, whatever port it is given. The emulator has no command-line arguments, so if yours reads its port number from the command line, it does not find one. Your emulator must call `mcu.open` by that name, because `open` imported with `from nxwright.mcu import open` still opens a real connection.
 - When the emulator waits in a read or in `line.sleep`, the simulated time passes at once. An emulator that keeps using the line and never waits, such as a loop that polls `in_waiting`, is stopped with an error, because your app cannot run meanwhile.
 - After the seconds you gave, the line closes and the emulator gets `mcu.LineClosed`, the same as when a simulation ends.
-- The test cannot act during the run, for example to press a component.
+- The test cannot act during the run. To press a component or look at a value while the emulator runs, use `AppSimulation` and its `emulator` ([The MCU's side](testing.md#the-mcus-side)).
 - The screen's real-time clock starts at your computer's time, so check only what does not depend on the time of day.

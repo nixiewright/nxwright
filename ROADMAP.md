@@ -11,14 +11,6 @@ Tests and the simulator are meant to behave the way a real Nextion screen does, 
 
 Finding and fixing these gaps comes first, above all the differences from real screens. If your app behaves differently on a real screen than in nxwright, please open an issue. Contributors may not have a screen like yours, so you may need to try out the fixes yourself.
 
-## Testing the whole app
-
-Today, a test runs the events you choose on one page, starting from values you give ([docs/testing.md](docs/testing.md)). A timer's event runs only when the test runs it, and a `page` command is recorded without opening the page. So a test cannot check a timer as time passes, or a flow from one page to the next.
-
-The simulator already runs the whole app: `program.nx`, page changes, timers on a clock, and presses. A test could do the same, by starting the app, pressing and releasing components, and letting time pass, before it checks the values and the page shown.
-
-A test could also press components while it stands in for the device on the other end of the serial line, sending bytes to the screen and checking the bytes that come back.
-
 ## Newer versions of the Nextion Editor
 
 nxwright is tested with one release of the Nextion Editor at a time. When Nextion publishes a new release, nxwright will move to it, to support the component types and attributes it adds and to compile with its firmware. See [tools/editor/RELEASES.md](tools/editor/RELEASES.md) for how nxwright moves to a new release.
