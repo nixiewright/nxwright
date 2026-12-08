@@ -91,15 +91,18 @@ class NumbersTest(unittest.TestCase):
         self.assertNotIn("beep", numbers.commands("P", (1, 63, 3)))
 
     def test_x3_before_1_68_1(self):
-        # X3 lacks the GPIO pins' and the PWM outputs' system variables, and
-        # the clock's, in 1.60.2 and 1.61.7, and the clock's alone up to
-        # 1.67.6. Each system variable above one it lacks is one less for
-        # each. The TJC Editor 1.60.2 and 1.67.6 numbered every one of them
-        # this way.
+        # X3 lacks the system variables of the GPIO pins, the PWM outputs, and
+        # the clock in 1.60.2 and 1.61.7, and only the clock's from 1.63.1 to
+        # 1.67.6. Each system variable above the missing ones is numbered one
+        # lower for each missing one. The numbers below are the ones the TJC
+        # Editor 1.60.2, 1.63.1, and 1.67.6 wrote.
         x3, x2 = model_named("TJC8048X350"), model_named("TJC8048X250")
         cases = (((1, 60, 2), {"tch3": (4, 0x18), "baud": (4, 0x1d), "spay": (4, 0x26),
                                "volume": (8, 0x11), "BLUE": (4, 0x19)},
                   {"pio0", "pwm4", "pwmf", "rtc0", "rtc6", "scache"}),
+                 ((1, 63, 1), {"tch3": (4, 0x1b), "pio0": (4, 0x15), "baud": (4, 0x29),
+                               "spay": (4, 0x33), "scache": (8, 0x11), "volume": (8, 0x12),
+                               "BLUE": (4, 0x25)}, {"rtc0", "rtc6"}),
                  ((1, 67, 6), {"pio0": (4, 0x15), "baud": (4, 0x29), "spay": (4, 0x33),
                                "volume": (8, 0x12), "BLUE": (4, 0x25)}, {"rtc0", "rtc6"}),
                  ((1, 68, 1), {"rtc0": (4, 0x14), "baud": (4, 0x30)}, set()))
@@ -153,7 +156,7 @@ class ReleasesTest(unittest.TestCase):
                 checked += 1
         # T0, K0, T1, and X5 in each release; X3 in each, X2 from 1.64.1, and
         # X7 from 1.66.1.
-        self.assertEqual(checked, 4 * 12 + 12 + 10 + 8)
+        self.assertEqual(checked, 4 * 13 + 13 + 10 + 8)
 
     def test_each_file_decodes_whole(self):
         for module in _MODULES:

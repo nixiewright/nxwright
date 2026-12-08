@@ -41,8 +41,8 @@ from tools.tft.probing import (compile_probes, e_probes, editor_1_60_1_p_probes,
                            editor_1_60_1_probes, f_probes, k_probes,
                            older_editor_probes, p_probes, release_probes,
                            tjc_editor_1_60_2_component_probes, tjc_editor_1_60_2_probes,
-                           tjc_editor_1_64_1_component_probes, tjc_editor_1_64_1_probes,
-                           tjc_editor_1_66_1_probes)
+                           tjc_editor_1_63_1_probes, tjc_editor_1_64_1_component_probes,
+                           tjc_editor_1_64_1_probes, tjc_editor_1_66_1_probes)
 from tools.tft.probing import research
 from tools.tft.probing.probe_runner import TJC_SERIES_MODELS, _built
 from nxwright.tft.project import Project
@@ -365,11 +365,11 @@ class OlderEditorFilesTest(unittest.TestCase):
         # The probes of P's components, kept from older releases of the TJC
         # Editor on the models of X2, X3, and X7, which nxwright compiles as
         # P. test_tjc_older_releases.py checks their probes of program.s. The
-        # files of 1.60.2 and 1.64.1 keep a dragged component's disup. Those
-        # of 1.66.1 do not, because their components' lists of attribute
-        # names have no disup.
-        for module in (tjc_editor_1_60_2_probes, tjc_editor_1_64_1_probes,
-                       tjc_editor_1_66_1_probes):
+        # files of 1.60.2, 1.63.1, and 1.64.1 keep a dragged component's
+        # disup. Those of 1.66.1 do not, because their components' lists of
+        # attribute names have no disup.
+        for module in (tjc_editor_1_60_2_probes, tjc_editor_1_63_1_probes,
+                       tjc_editor_1_64_1_probes, tjc_editor_1_66_1_probes):
             for series, probes in module.X_SERIES_PROBES.items():
                 fixtures = release_probes.fixtures_of(module.VERSION, tjc=True, tjc_series=series)
                 for probe in probes[1:]:

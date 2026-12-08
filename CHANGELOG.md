@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.25] - 2026-12-08
+
+- `nxwright decompile` now gives the right names to the system variables in X3 files made by the TJC Editor 1.63. It used to misname the system variables of the GPIO pins and PWM outputs, such as `pio0` and `pwmf`, and every system variable numbered after them, such as `baud`.
+- `nxwright decompile` no longer writes a file stream's `init` line into its page's load event in files of TJC's X series made by the TJC Editor 1.65.5 to 1.66.0. The TJC Editor and nxwright both add that line themselves when they compile the project.
+
 ### [0.6.24] - 2026-12-08
 
 - `nxwright write` can now add a picture to an X3 project saved by the TJC Editor 1.60.2, which stores the project's pictures as JPEG pictures. It used to stop with an error saying that a picture block did not match its picture in any screen rotation. The new picture is stored in the format of the project's screen model.

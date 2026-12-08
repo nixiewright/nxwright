@@ -81,9 +81,9 @@ TJC_VERSIONS = {
 # that Nextion Editor version. A TJC version between two of these releases
 # gets the rules of its range, the same way as a Nextion Editor version that
 # no probe saw.
-TJC_RELEASES_PROBED = ((1, 60, 2), (1, 61, 7), (1, 64, 1), (1, 65, 5), (1, 66, 1), (1, 66, 2),
-                       (1, 66, 3), (1, 67, 1), (1, 67, 2), (1, 67, 6), (1, 68, 1), (1, 68, 2),
-                       (1, 68, 3))
+TJC_RELEASES_PROBED = ((1, 60, 2), (1, 61, 7), (1, 63, 1), (1, 64, 1), (1, 65, 5), (1, 66, 1),
+                       (1, 66, 2), (1, 66, 3), (1, 67, 1), (1, 67, 2), (1, 67, 6), (1, 68, 1),
+                       (1, 68, 2), (1, 68, 3))
 # The first release probed of each of TJC's series X2, X3, and X7, which
 # have series codes of their own. A file of such a series made by an older
 # release cannot be read: no release probed shows whether those releases had

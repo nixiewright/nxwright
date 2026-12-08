@@ -1,16 +1,17 @@
-"""Reads a file stream's attributes back, as the compile's file_stream
-module writes them on P (component_types/file_stream.py): its values,
-where its named entries say (objects.p_values). The size of its buffer and
-where its buffer lies are the compile's, and are not attributes.
+"""Reads back the attributes of a file stream, which the compile's file_stream
+module (component_types/file_stream.py) writes on P. objects.p_values reads
+each value from where the file stream's named entries point. The compile
+sets the size and the place of the file stream's buffer, so they are not
+attributes.
 
-The Nextion Editor adds two blocks of its own for each file stream: the
-init block with its ID in its page's load section (objects.p_init_blocks),
-and a call of its close at the end of its page's unload event
-(file_stream.unload_lines). The calls follow the page's own code, in the
-order of the file streams' IDs. The decoder checks that each call is where
-the compile writes it, and gives both blocks in its result, so that the
-source folder leaves them out. Releases of the Nextion Editor before 1.67.1,
-and of the TJC Editor before 1.66.1, add only the call, and no init block.
+The Nextion Editor adds two blocks of its own for each file stream: an init
+block with the file stream's ID in its page's load section
+(objects.p_init_blocks), and a call to its close at the end of its page's
+unload event (file_stream.unload_lines). Releases of the Nextion Editor
+before 1.67.1, and of the TJC Editor before 1.65.5, add only the call. The
+calls follow the page's own code, in the order of the file streams' IDs.
+The decoder checks that each call is where the compile writes it, and gives
+both blocks in its result, so that the source folder leaves them out.
 """
 from nxwright.tft.component_types import file_stream
 from nxwright.tft.decompiling import DecodeError
@@ -18,16 +19,16 @@ from nxwright.tft.decompiling.decoded_file import CodeRun, DecodedFile, DecodedO
 from nxwright.tft.decompiling.objects import (ObjectValues, attribute_of_entry, candidate_object,
                                        named_entries, p_init_blocks, p_values)
 
-# The first release whose files have a file stream's init block. The
-# Nextion Editor's probes only place it after 1.65.1 and no later than
-# 1.67.1: those of 1.60.1, and of every release from 1.63.1 to 1.65.1, have
-# none, and those of 1.67.1, 1.68.1, and 1.68.2 have one
+# The first release whose files have a file stream's init block. The TJC
+# Editor adds one from 1.65.5 on, as seen on X3, and 1.64.1, the TJC release
+# probed before it, does not. In the Nextion Editor's probes, the files of
+# 1.60.1, and of every release from 1.63.1 to 1.65.1, have no init block, and
+# those of 1.67.1, 1.68.1, and 1.68.2 have one
 # (ResearchNotes/tft/older-editors.md). The Nextion Editor has no release in
-# between. The TJC Editor 1.64.1 adds none, and 1.66.1 adds one on X7. A TJC
+# between, so 1.65.5 holds for it too. One number serves both because a TJC
 # Editor file is read by the rules of the Nextion Editor version with the
-# same number (firmware_versions.nextion_rules_of), so the init block starts
-# at 1.66.1.
-_INIT_BLOCK_FROM = (1, 66, 1)
+# same number (firmware_versions.nextion_rules_of).
+_INIT_BLOCK_FROM = (1, 65, 5)
 
 
 def decoded_values(decoded_object: DecodedObject, decoded_page: DecodedPage,

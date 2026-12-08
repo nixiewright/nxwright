@@ -72,6 +72,7 @@ _TJC_REFUSED = {
     (1, 60, 2): {"T": {"getv", "spstr"}, "K": {"getv", "spstr"}, "P": _P_BEFORE_1_63 | {"spstr"},
                  "F": _F_BEFORE_1_63 | {"spstr"}},
     (1, 61, 7): {"T": {"getv"}, "K": {"getv"}, "P": _P_BEFORE_1_63, "F": _F_BEFORE_1_63},
+    (1, 63, 1): {"T": {"getv"}, "K": {"getv"}, "P": _P_BEFORE_1_65, "F": _F_BEFORE_1_65},
     (1, 64, 1): {"T": {"getv"}, "K": {"getv"}, "P": {"getv"}, "F": _F_BEFORE_1_65},
     (1, 65, 5): {"T": set(), "K": set(), "F": _F_GPIO, "P": set()},
     (1, 66, 1): {"T": set(), "K": set(), "F": _F_GPIO, "P": set()},

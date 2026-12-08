@@ -97,10 +97,12 @@ class RefusalsTest(unittest.TestCase):
                 self.assertRaises(DecodeError, decoded_values, stream, page, decoded)
 
     def test_a_file_stream_s_init_block_by_version(self):
-        # The Nextion Editors before 1.67.1 add no init block for a file
-        # stream, and 1.67.1 and later do (ResearchNotes/tft/older-editors.md).
-        # So a page without the block is read on 1.65.1, the last release
-        # without it, and refused on 1.67.1, the first with it.
+        # Releases of the Nextion Editor before 1.67.1 do not add an init block
+        # for a file stream, and 1.67.1 and later do
+        # (ResearchNotes/tft/older-editors.md). The TJC Editor already adds one
+        # in 1.65.5, and its files are read by the rules of the Nextion Editor
+        # version with the same number. So a page without the block is read on
+        # 1.65.1, the last release without it, and fails on 1.65.5 and 1.67.1.
         probe = next(probe for probe in file_stream_probes.PROBES
                      if probe.name == "file-stream-at-its-defaults")
         decoded = _decoded(probe)
@@ -112,8 +114,10 @@ class RefusalsTest(unittest.TestCase):
         self.assertEqual(len(page.load_section.blocks), len(load.blocks) - 1)
         self.assertEqual(decoded_values(stream, page, replace(decoded, version=(1, 65, 1)))
                          .added["load"], (0, 0))
-        self.assertRaises(DecodeError, decoded_values, stream, page,
-                          replace(decoded, version=(1, 67, 1)))
+        for version in ((1, 65, 5), (1, 67, 1)):
+            with self.subTest(version=version):
+                self.assertRaises(DecodeError, decoded_values, stream, page,
+                                  replace(decoded, version=version))
 
     def test_a_gmov_without_its_init(self):
         # A gmov whose page's load section lacks its init block is refused.

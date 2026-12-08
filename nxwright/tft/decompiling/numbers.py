@@ -39,15 +39,14 @@ name reads by the compile's numbers. The compile knows nothing of these:
 the decompiler derives an older version's numbers from 1.68.2's.
 
 The TJC Editor's X3, which nxwright compiles as P, also lacks some of P's
-system variables before 1.68.1, and numbers the ones above them lower too.
-These ranges are in _TJC_X3_LACKED, and their versions are the TJC Editor's
-own:
+system variables before 1.68.1, and numbers the ones above them lower in
+the same way. _TJC_X3_LACKED gives what X3 lacks, by ranges of the TJC
+Editor's own versions:
 
-  - 1.60.2 and 1.61.7 lack those of the GPIO pins and PWM outputs (pio0 to
-    pio7, pwm4 to pwm7, and pwmf) and of the clock (rtc0 to rtc6). No
-    release between 1.61.7 and 1.64.1 was probed, so this range is assumed
-    to last up to 1.64.1.
-  - 1.64.1 to 1.67.6 lack only those of the clock.
+  - Before 1.63.1, X3 lacks the system variables of the GPIO pins and PWM
+    outputs (pio0 to pio7, pwm4 to pwm7, and pwmf) and of the clock (rtc0
+    to rtc6). Only 1.60.2 and 1.61.7 were probed in this range.
+  - From 1.63.1 to 1.67.6, X3 lacks only the clock's system variables.
 
 TJC's X2 and X7 number their system variables the same way as P
 (model_lacked_operands).
@@ -124,10 +123,9 @@ _P_GPIO = _p_operands(*("pio%d" % number for number in range(8)),
                       *("pwm%d" % number for number in range(4, 8)), "pwmf")
 # The system variables of P that the TJC Editor's X3 does not have, by
 # ranges of the TJC Editor's own versions, oldest first. Each entry is (the
-# first version after the range, what the range lacks). 1.60.2 and 1.61.7
-# reject each of these on X3, and number the system variables above them one
-# less for each.
-_TJC_X3_LACKED = (((1, 64, 1), _P_GPIO | _P_CLOCK), ((1, 68, 1), _P_CLOCK))
+# first version after the range, what the range lacks). See the module's
+# docstring for the ranges.
+_TJC_X3_LACKED = (((1, 63, 1), _P_GPIO | _P_CLOCK), ((1, 68, 1), _P_CLOCK))
 # By series: (the first version not in a range, the numbers of the range),
 # oldest first. A range holds from the version that ends the one before it.
 OLDER = {
