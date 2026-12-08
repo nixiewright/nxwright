@@ -44,6 +44,11 @@ such code, so the runner has nothing to compare. It checks instead that the
 Nextion Editor still rejects the probe's project with the error that the
 probe expects (Probe.rejected_with).
 
+The probes can also run against the TJC Editor (ProbeTarget). Such a run
+starts from base folders made for TJC models, and writes no fixtures. It
+keeps its record, and the files of the probes that do not match, separate
+from the Nextion Editor's.
+
 Every probe's project is built under one name, probe.HMI. The Editor tool
 keeps a copy of each project it opens, by the project's name, so one name
 keeps it to two copies, probe.HMI and probe (2).HMI, whatever the number of
@@ -79,6 +84,11 @@ BASES = _TOOL / "probes"
 # makes it for, as the research note's blank probes were.
 BASE_MODELS = {"T": "NX4832T035", "K": "NX4832K035", "P": "NX8048P050", "E": "NX4848E040",
                "F": "NX4832F035"}
+# The TJC Editor's base models, by the letter of the Nextion series that
+# each one behaves like. Each is the same size as that series' Nextion base
+# model. TJC has no E series.
+TJC_BASE_MODELS = {"T": "TJC4832T035", "K": "TJC4832K035", "P": "TJC8048X550",
+                   "F": "TJC4832T135"}
 # The name every probe's project is built under (the module's docstring).
 _PROJECT = "probe.HMI"
 # Under BUILD: the record, the folder the Nextion Editor writes its TFT files
@@ -120,6 +130,67 @@ class CompileFailed(ProbeError):
 class ProbeMismatch(Exception):
     """A Nextion Editor's file that a probe cannot cut its pieces from, as
     when a checksum it states does not hold. Its message says what."""
+
+
+@dataclass(frozen=True)
+class ProbeTarget:
+    """An editor that the probes can run against, and what a run against it
+    uses:
+    - name: the editor's name in the runner's messages, such as "the TJC
+      Editor".
+    - base_models: the base model of each series, by the series' letter.
+    - bases: the folder under probes/ that contains its base folders, or ""
+      for probes/ itself.
+    - record: the file name of its record, under build/.
+    - kept: the folder under build/ for the files of its probes that do not
+      match yet.
+    - writes_fixtures: whether a probe that matches writes its fixtures. The
+      tests' fixtures come from the Nextion Editor alone, so a run against
+      the TJC Editor only compares.
+    - checks_rejections: whether rejection probes run. They look for the
+      words of the Nextion Editor's errors, which the TJC Editor writes in
+      Chinese."""
+    name: str
+    base_models: dict
+    bases: str
+    record: str
+    kept: str
+    writes_fixtures: bool
+    checks_rejections: bool
+
+    def base_folder(self, series: str) -> Path:
+        """The base folder of `series`, by its letter."""
+        return BASES / self.bases / series
+
+
+NEXTION_TARGET = ProbeTarget("the Nextion Editor", BASE_MODELS, "", _RECORD, _KEPT, True, True)
+TJC_TARGET = ProbeTarget("the TJC Editor", TJC_BASE_MODELS, "tjc", "matched-tjc.json",
+                         "kept-tjc", False, False)
+
+
+def target_driven() -> ProbeTarget:
+    """Returns the editor that the probes run against: the TJC Editor when
+    NXWRIGHT_EDITOR points to the TJC Editor's program, and the Nextion
+    Editor otherwise (tools/editor/editor_brands.py). Raises ProbeError when
+    NXWRIGHT_EDITOR points to a program of neither editor."""
+    from tools.editor.editor_brands import TJC_EDITOR, brand_driven
+    try:
+        return TJC_TARGET if brand_driven() is TJC_EDITOR else NEXTION_TARGET
+    except ValueError as error:
+        raise ProbeError(str(error)) from None
+
+
+def probes_for(probes: list, target: ProbeTarget) -> tuple:
+    """Returns (the probes of `probes` that can run against `target`, those
+    that cannot). A probe cannot run when `target` has no base model for
+    its series, or when it is a rejection probe and `target` does not check
+    rejections."""
+    taken, left = [], []
+    for probe in probes:
+        runs = probe.base in target.base_models \
+            and (probe.rejected_with is None or target.checks_rejections)
+        (taken if runs else left).append(probe)
+    return taken, left
 
 
 @dataclass(frozen=True)
@@ -273,27 +344,36 @@ def cut_probes(probes: list, say=print) -> CutResult:
     return result
 
 
-def run_probes(probes: list, tool, again: set = frozenset(), say=print) -> RunResult:
+def run_probes(probes: list, tool, again: set = frozenset(), say=print,
+               target: ProbeTarget = NEXTION_TARGET) -> RunResult:
     """Checks each probe of `probes`, in order, with `tool`, which writes a
-    project's TFT file (EditorTool), and returns what it did. The probes
+    project's TFT file (EditorTool), and returns what it did. `target` is
+    the editor that `tool` drives (ProbeTarget), and decides the probes'
+    base folders, the record, and whether fixtures are written. The probes
     named in `again` are checked whatever the record lists. `say` is given a
-    line for each probe checked. Raises ProbeError for names that clash or
-    break the rule, and for a probe that borrows and keeps fixtures without
-    `kept`.
+    line for each probe checked. Raises ProbeError for probe or fixture
+    folder names that clash or have characters other than letters, digits,
+    _ and -, for a probe that borrows and keeps fixtures without `kept`, and
+    for a probe that `target` cannot run at all (probes_for).
 
-    A probe that cannot run is listed apart, with why, and the run goes on:
-    one whose project nxwright's build refuses, or its compile refuses, one whose firmware file cannot be read, and one the tool stops
-    on, as when the Nextion Editor refuses its project."""
+    A probe that could not run is listed separately, with the reason, and the
+    run goes on. That is a probe whose project nxwright's build or compile
+    rejects, whose firmware file cannot be read, or that stops the tool, such
+    as when the Nextion Editor rejects its project."""
     _refuse_bad_probes(probes)
     _refuse_uncompared(probes)
     unknown = sorted(set(again) - {probe.name for probe in probes})
     if unknown:
         raise ProbeError("no probe is named %s" % ", ".join(unknown))
-    record = _read_record()
+    left = probes_for(probes, target)[1]
+    if left:
+        raise ProbeError("these probes cannot run against %s: %s"
+                         % (target.name, ", ".join(probe.name for probe in left)))
+    record = _read_record(target)
     result = RunResult([], [], [])
     for probe in probes:
         try:
-            difference = _difference(probe, tool, record, probe.name in again)
+            difference = _difference(probe, tool, record, probe.name in again, target)
         except (CouldNotRun, NxwrightError) as error:
             result.could_not_run[probe.name] = str(error)
             say("%s: could not run: %s" % (probe.name, error))
@@ -307,9 +387,9 @@ def run_probes(probes: list, tool, again: set = frozenset(), say=print) -> RunRe
             result.failed.append(probe.name)
             # A rejection probe keeps no file when the Nextion Editor rejects
             # its project with another error.
-            kept = BUILD / _KEPT / (probe.name + ".tft")
+            kept = _kept_file(probe.name, target)
             say("%s: %s%s" % (probe.name, difference,
-                              "; the Nextion Editor's file is kept as %s" % kept
+                              "; %s's file is kept as %s" % (target.name, kept)
                               if kept.exists() else ""))
     return result
 
@@ -318,34 +398,42 @@ def run_probes(probes: list, tool, again: set = frozenset(), say=print) -> RunRe
 _SKIPPED = object()
 
 
-def _difference(probe: Probe, tool, record: dict, again: bool):
-    """Checks `probe` with `tool` (_checked), unless `record` lists it as
-    matched by the same project, its fixtures still hold, and it is not
-    checked `again`. Returns _SKIPPED for a probe skipped, None for one that
-    matches, which the record then lists, or else where it differs."""
+def _difference(probe: Probe, tool, record: dict, again: bool, target: ProbeTarget):
+    """Skips `probe`, and returns _SKIPPED, when `record` lists it as matched
+    by the same project, `again` is false, and nxwright's output for it is
+    still its fixtures. That last condition applies only if `target` writes
+    fixtures. Otherwise, checks `probe` with `tool` (_checked), and returns
+    None when it matches, after adding it to `record`, or else where it
+    differs."""
     # A folder of its own for each probe, deleted after: a project is about
     # 7 MB, and a run may build thousands.
     with tempfile.TemporaryDirectory(prefix="nxwright-probe-") as work:
-        project = _built(probe, Path(work))
+        project = _built(probe, Path(work), target)
         digest = sha256(project.read_bytes()).hexdigest()
-        if not again and record.get(probe.name) == digest and _fixtures_hold(probe, project):
+        if not again and record.get(probe.name) == digest \
+                and (not target.writes_fixtures or _fixtures_hold(probe, project)):
             return _SKIPPED
         # Out of the record until it matches again, so that a run that stops
         # here checks it again.
         if record.pop(probe.name, None) is not None:
-            _write_record(record)
-        difference = _checked(probe, project, tool)
+            _write_record(record, target)
+        difference = _checked(probe, project, tool, target)
     if difference is None:
         record[probe.name] = digest
-        _write_record(record)
+        _write_record(record, target)
     return difference
 
 
-def drop(name: str) -> bool:
-    """Deletes the Nextion Editor's file kept for the probe `name`, which did
-    not match, as when the agent drops the probe. Returns whether there was
-    one."""
-    kept = BUILD / _KEPT / (name + ".tft")
+def _kept_file(name: str, target: ProbeTarget) -> Path:
+    """Returns the path where the TFT file of the probe `name` is kept while
+    the probe does not match against `target`."""
+    return BUILD / target.kept / (name + ".tft")
+
+
+def drop(name: str, target: ProbeTarget = NEXTION_TARGET) -> bool:
+    """Deletes the TFT file kept for the probe `name` after it did not match
+    against `target`. Returns whether there was one."""
+    kept = _kept_file(name, target)
     if not _NAME.fullmatch(name) or not kept.exists():
         return False
     delete_built_file(kept)
@@ -426,38 +514,41 @@ def refuse_unless_deletable(path: Path):
         raise ValueError("%s is not a file, so the probe runner does not delete it" % path)
 
 
-def make_base_folders(series: list = None) -> list:
-    """Writes the base folder of each of `series`, all of BASE_MODELS' by
-    default, in probes/, as `nxwright new` does: one blank page, and Noto
-    Sans at 24 pixels, for BASE_MODELS' screen model at 0 degrees, in
-    iso-8859-1 and nxlang. Returns the warnings nxwright gives, such as of
-    characters the font leaves out. Raises ProbeError, writing nothing, when
-    one of the folders is already there. The probes' projects, and so their
-    fixtures, come from these folders, so they are made again only on
-    purpose, when nxwright changes what `nxwright new` writes."""
+def make_base_folders(series: list = None, target: ProbeTarget = NEXTION_TARGET) -> list:
+    """Writes the base folder of each series in `series`, or of every series
+    that `target` has a base model for, under probes/
+    (ProbeTarget.base_folder). Each folder has the files `nxwright new`
+    writes: one blank page, and Noto Sans at 24 pixels, for the series'
+    base model at 0 degrees, in iso-8859-1 and nxlang. Returns the warnings
+    nxwright gives, such as for characters the font leaves out. Raises
+    ProbeError, and writes nothing, if one of the folders already exists.
+    The probes' projects, and so their fixtures, come from these folders,
+    so the folders are written again only on purpose, when nxwright changes
+    what `nxwright new` writes."""
     # nxwright's library, not its command line, which loads every package
     # nxwright uses, some of which the Editor tool's Python lacks.
     from nxwright.project.device_settings import DeviceSettings
     from nxwright.project.screen_models import model_named
     from nxwright.source.source_folder import NXLANG, new_source_folder
-    series = list(BASE_MODELS) if series is None else series
-    there = [letter for letter in series if (BASES / letter).exists()]
+    series = list(target.base_models) if series is None else series
+    there = [letter for letter in series if target.base_folder(letter).exists()]
     if there:
         raise ProbeError("the base folders of %s are already in %s"
                          % (", ".join(there), BASES))
     warnings = []
     for letter in series:
-        settings = DeviceSettings(model_named(BASE_MODELS[letter]), 0, "iso-8859-1")
-        warning = new_source_folder(BASES / letter, settings, NXLANG, letter)
+        settings = DeviceSettings(model_named(target.base_models[letter]), 0, "iso-8859-1")
+        warning = new_source_folder(target.base_folder(letter), settings, NXLANG, letter)
         if warning:
             warnings.append("%s: %s" % (letter, warning))
     return warnings
 
 
 class EditorTool:
-    """nxwright's Editor tool, driving the agent's own dedicated Nextion
-    Editor. Its commands run in this process, through the tool's main, which
-    saves starting Python, and loading the tool's packages, for each one.
+    """nxwright's Editor tool, driving the agent's own dedicated editor, the
+    Nextion Editor or the TJC Editor. Its commands run in this process,
+    through the tool's main, which saves starting Python, and loading the
+    tool's packages, for each one.
     Used in a `with` block, it holds the Editor for the run, so that no one
     else's command comes between a probe's open and its TFT file.
 
@@ -465,7 +556,9 @@ class EditorTool:
     Editor, and the tool's own Python, which has the packages the tool
     needs. A command that stops the tool raises ProbeError. One that never
     returns ends this process, through the tool's watchdog, and a run
-    started again goes on where it was."""
+    started again goes on where it was.
+
+    `target` is the editor that the tool drives (target_driven)."""
 
     def __init__(self):
         if not os.environ.get("NXWRIGHT_EDITOR_NAME"):
@@ -476,6 +569,7 @@ class EditorTool:
         except ImportError as error:
             raise ProbeError("nxwright's Editor tool could not be loaded (%s): run with its "
                              "Python, %s" % (error, _TOOL_PYTHON)) from None
+        self.target = target_driven()
         self._editor = editor
         self._holder = "nxwright-probe-%d" % os.getpid()
 
@@ -577,12 +671,13 @@ def _refuse_bad_probes(probes: list):
                          % ", ".join(comparing))
 
 
-def _built(probe: Probe, work: Path) -> Path:
-    """Copies the probe's base folder into `work`, applies its change, builds
-    the project there, applies its built_change, and returns its path."""
+def _built(probe: Probe, work: Path, target: ProbeTarget = NEXTION_TARGET) -> Path:
+    """Copies the probe's base folder for `target` into `work`, applies the
+    probe's change, builds the project there, applies the probe's
+    built_change, and returns the project's path."""
     from nxwright.source.project_files import build
     source = work / "source"
-    shutil.copytree(BASES / probe.base, source)
+    shutil.copytree(target.base_folder(probe.base), source)
     if probe.change is not None:
         probe.change(source)
     project = work / _PROJECT
@@ -623,7 +718,7 @@ def _fixtures_hold(probe: Probe, project: Path) -> bool:
     return kept == (probe.kept or probe.ours)(project)
 
 
-def _checked(probe: Probe, project: Path, tool) -> Optional[str]:
+def _checked(probe: Probe, project: Path, tool, target: ProbeTarget) -> Optional[str]:
     """Has `tool` write the TFT file of the probe's built `project`, and
     compares the probe's pieces. Returns None when they match, having
     written the probe's fixtures and deleted the TFT file, or else says
@@ -631,14 +726,15 @@ def _checked(probe: Probe, project: Path, tool) -> Optional[str]:
     tool stops, as when the Nextion Editor refuses the project, having
     closed the messages the Editor shows: one left open would stop the
     next probe's commands too. A rejection probe is checked by
-    _checked_rejection instead."""
+    _checked_rejection instead. `target` gives where the file is kept, and
+    whether fixtures are written."""
     if probe.rejected_with is not None:
-        return _checked_rejection(probe, project, tool)
+        return _checked_rejection(probe, project, tool, target)
     try:
         tft = tool.write_tft(project, BUILD / _TFT)
     except ProbeError as error:
         raise CouldNotRun("%s\n%s" % (error, tool.close_messages())) from None
-    kept = BUILD / _KEPT / (probe.name + ".tft")
+    kept = _kept_file(probe.name, target)
     try:
         data = tft.read_bytes()
         # Only what is cut from the Nextion Editor's file may fail as the
@@ -647,10 +743,10 @@ def _checked(probe: Probe, project: Path, tool) -> Optional[str]:
             borrowed = None if probe.borrows is None else probe.borrows(data)
             theirs = probe.theirs(data)
         except ProbeMismatch as error:
-            difference = "the Nextion Editor's file could not be read: %s" % error
+            difference = "%s's file could not be read: %s" % (target.name, error)
         else:
             ours = probe.ours(project) if probe.borrows is None else probe.ours(project, borrowed)
-            difference = _first_difference(ours, theirs)
+            difference = _first_difference(ours, theirs, target.name)
     except Exception:
         # nxwright failing on a probe is the agent's to look into, with the
         # Nextion Editor's file at hand.
@@ -659,7 +755,7 @@ def _checked(probe: Probe, project: Path, tool) -> Optional[str]:
     if difference is not None:
         _keep(tft, kept)
         return difference
-    if probe.fixtures is not None:
+    if probe.fixtures is not None and target.writes_fixtures:
         try:
             _write_fixtures(probe, ours if probe.kept is None else probe.kept(project))
         except Exception:
@@ -671,7 +767,8 @@ def _checked(probe: Probe, project: Path, tool) -> Optional[str]:
     return None
 
 
-def _checked_rejection(probe: Probe, project: Path, tool) -> Optional[str]:
+def _checked_rejection(probe: Probe, project: Path, tool,
+                       target: ProbeTarget) -> Optional[str]:
     """Has `tool` compile the built `project` of the rejection probe `probe`.
     Returns None when the Nextion Editor rejects the project with the error
     that the probe expects. Otherwise, returns a sentence that says what the
@@ -680,7 +777,7 @@ def _checked_rejection(probe: Probe, project: Path, tool) -> Optional[str]:
     Nextion Editor rejects the project. Raises CouldNotRun when the tool
     stops for any reason other than a failed compile, after closing the
     messages that the Nextion Editor shows."""
-    kept = BUILD / _KEPT / (probe.name + ".tft")
+    kept = _kept_file(probe.name, target)
     try:
         tft = tool.write_tft(project, BUILD / _TFT)
     except CompileFailed as error:
@@ -711,14 +808,17 @@ def _keep(tft: Path, kept: Path):
     tft.rename(kept)
 
 
-def _first_difference(ours: dict, theirs: dict) -> Optional[str]:
-    """Says where nxwright's pieces `ours` first differ from the Nextion
-    Editor's `theirs`, or returns None when they are the same. The pieces
-    are compared in the order of `ours`, which for a whole file is the
-    file's: its checksum, last, differs whenever another piece does."""
+def _first_difference(ours: dict, theirs: dict,
+                      editor_name: str = "the Nextion Editor") -> Optional[str]:
+    """Returns a sentence that says where nxwright's pieces `ours` first
+    differ from `theirs`, which come from the file of the editor called
+    `editor_name`, or None when they are the same. The pieces are compared
+    in the order of `ours`. For a whole file, that is the order of the file,
+    so its checksum, which differs whenever another piece does, is compared
+    last."""
     if set(ours) != set(theirs):
-        return "nxwright gives the pieces %s, and the Nextion Editor's file %s" % (
-            ", ".join(sorted(ours)) or "none", ", ".join(sorted(theirs)) or "none")
+        return "nxwright gives the pieces %s, and %s's file %s" % (
+            ", ".join(sorted(ours)) or "none", editor_name, ", ".join(sorted(theirs)) or "none")
     for piece in ours:
         mine, editor = ours[piece], theirs[piece]
         if mine == editor:
@@ -726,10 +826,10 @@ def _first_difference(ours: dict, theirs: dict) -> Optional[str]:
         at = next((index for index, (a, b) in enumerate(zip(mine, editor)) if a != b),
                   min(len(mine), len(editor)))
         start = max(0, at - _AROUND)
-        return ("%s first differs at byte %d of %d (the Nextion Editor's: %d): nxwright %s, "
-                "the Nextion Editor %s" % (piece, at, len(mine), len(editor),
-                                           mine[start:at + _AROUND].hex(" "),
-                                           editor[start:at + _AROUND].hex(" ")))
+        return ("%s first differs at byte %d of %d (%s's: %d): nxwright %s, %s %s"
+                % (piece, at, len(mine), editor_name, len(editor),
+                   mine[start:at + _AROUND].hex(" "), editor_name,
+                   editor[start:at + _AROUND].hex(" ")))
     return None
 
 
@@ -767,17 +867,19 @@ def _write_piece_table(probe: Probe, table: dict, places: dict = None):
                                   encoding="utf-8", newline="\n")
 
 
-def _read_record() -> dict:
+def _read_record(target: ProbeTarget) -> dict:
+    """Returns the record of the probes matched against `target`."""
     try:
-        return json.loads((BUILD / _RECORD).read_text(encoding="utf-8"))
+        return json.loads((BUILD / target.record).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
 
 
-def _write_record(record: dict):
-    """Writes the record whole, then puts it in place, so that a run stopped
-    as it writes leaves the earlier record, not half of one."""
+def _write_record(record: dict, target: ProbeTarget):
+    """Writes the record of `target` to a new file, then moves it in place
+    of the old one, so that a run stopped while writing leaves the earlier
+    record whole."""
     BUILD.mkdir(parents=True, exist_ok=True)
-    written = BUILD / (_RECORD + ".new")
+    written = BUILD / (target.record + ".new")
     written.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
-    os.replace(written, BUILD / _RECORD)
+    os.replace(written, BUILD / target.record)

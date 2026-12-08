@@ -45,6 +45,15 @@ release, such as a new one unpacked from its zip, NXWRIGHT_EDITOR names its
 program, and NXWRIGHT_EDITOR_NAME a dedicated Editor of its own. tools/tft/README.md
 gives the steps for a new release.
 
+To check the probes against the TJC Editor, set NXWRIGHT_EDITOR to its
+program, USART HMI.exe, and give it an NXWRIGHT_EDITOR_NAME of its own. The
+probes then start from the TJC base folders in probes/tjc/, which bases can
+write too. Such a run only compares files: it writes no fixtures, and keeps
+a record of its own. It leaves out the E-series probes, because TJC has no E
+series. It leaves out the rejection probes too, because they look for the
+Nextion Editor's errors in English, and the TJC Editor writes its errors in
+Chinese. keep and research work only with the Nextion Editor.
+
 research has the Nextion Editor compile the lines of a file, one a line, in
 page0's Touch Release event on the base folder of a series, beside the
 text t0, the numbers n0 and n1, the timer tm0, and the waveform s0
@@ -85,9 +94,10 @@ import pkgutil
 import sys
 
 from tools.tft import probing
-from tools.tft.probing.probe_runner import (BASE_MODELS, EditorTool, ProbeError, ProbeMismatch,
-                                        cut_probes, drop, kept_from_the_editor,
-                                        make_base_folders, run_probes)
+from tools.tft.probing.probe_runner import (BASE_MODELS, NEXTION_TARGET, EditorTool, ProbeError,
+                                        ProbeMismatch, cut_probes, drop,
+                                        kept_from_the_editor, make_base_folders, probes_for,
+                                        run_probes, target_driven)
 from tools.tft.probing.research import event_blocks
 from nxwright import NxwrightError
 
@@ -144,13 +154,19 @@ def main(arguments: list) -> int:
         running.error("give a module, or else --fixtures or --all, which take every module")
     try:
         if options.action == "drop":
-            print("Deleted the file kept for %s" % options.probe if drop(options.probe)
+            print("Deleted the file kept for %s" % options.probe
+                  if drop(options.probe, target_driven())
                   else "No file is kept for %s" % options.probe)
             return 0
         if options.action == "bases":
-            for warning in make_base_folders(options.series or None):
+            target = target_driven()
+            series = options.series or list(target.base_models)
+            missing = [letter for letter in series if letter not in target.base_models]
+            if missing:
+                raise ProbeError("%s has no series %s" % (target.name, ", ".join(missing)))
+            for warning in make_base_folders(series, target):
                 print("probe: warning: %s" % warning, file=sys.stderr)
-            print("Wrote the base folders of %s" % ", ".join(options.series or BASE_MODELS))
+            print("Wrote the base folders of %s for %s" % (", ".join(series), target.name))
             return 0
         if options.action == "research":
             _research(options.series, options.lines)
@@ -160,6 +176,7 @@ def main(arguments: list) -> int:
         if options.action == "keep":
             probes = _probes_of(options.module)
             with EditorTool() as tool:
+                _refuse_other_than_nextion(tool, "keep")
                 kept_from_the_editor(probes, tool, options.version)
             print("%d kept" % len(probes))
             return 0
@@ -177,7 +194,9 @@ def main(arguments: list) -> int:
         elif options.again is not None:
             again = set(options.again) or {probe.name for probe in probes}
         with EditorTool() as tool:
-            result = run_probes(probes, tool, again)
+            probes = _taken(probes, tool.target)
+            result = run_probes(probes, tool, again & {probe.name for probe in probes},
+                                target=tool.target)
     # nxwright's own refusals, as of a probe's change or a base folder, are
     # the run's to report too.
     except (ProbeError, ProbeMismatch, NxwrightError) as error:
@@ -198,7 +217,9 @@ def _run_every_module(with_fixtures_only: bool) -> int:
     results = {}
     with EditorTool() as tool:
         for module, probes in modules:
-            results[module] = run_probes(probes, tool, {probe.name for probe in probes})
+            probes = _taken(probes, tool.target)
+            results[module] = run_probes(probes, tool, {probe.name for probe in probes},
+                                         target=tool.target)
     lines = [_counts(results.values())]
     failed = {module: result.failed for module, result in results.items() if result.failed}
     if failed:
@@ -267,8 +288,31 @@ def _research(series: str, file: Path):
     if not lines:
         raise ProbeError("the file of lines %s holds no line" % file)
     with EditorTool() as tool:
+        _refuse_other_than_nextion(tool, "research")
         for place, block in event_blocks(series, lines, tool):
             print("%5d %s" % (place, block.hex(" ")))
+
+
+def _taken(probes: list, target) -> list:
+    """Returns the probes of `probes` that can run against `target`
+    (probe_runner.probes_for), and says on standard error how many it
+    leaves out, and why."""
+    taken, left = probes_for(probes, target)
+    if left:
+        rejections = sum(1 for probe in left if probe.rejected_with is not None)
+        print("probe: left out %d %s that cannot run against %s: %d for a series it does not "
+              "have, and %d rejection probes" % (len(left), "probe" if len(left) == 1 else "probes",
+                                                 target.name, len(left) - rejections, rejections),
+              file=sys.stderr)
+    return taken
+
+
+def _refuse_other_than_nextion(tool, action: str):
+    """Raises ProbeError when `tool` drives another editor than the Nextion
+    Editor: `action` works only with the Nextion Editor."""
+    if tool.target is not NEXTION_TARGET:
+        raise ProbeError("%s works only with the Nextion Editor, but NXWRIGHT_EDITOR points to "
+                         "%s" % (action, tool.target.name))
 
 
 def _cut(modules: list) -> int:

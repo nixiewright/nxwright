@@ -117,7 +117,7 @@ class RunnerTestCase(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def fake_built(self, probe: Probe, work: Path) -> Path:
+    def fake_built(self, probe: Probe, work: Path, target=None) -> Path:
         project = work / "probe.HMI"
         project.write_bytes(self.projects.get(probe.name, b"project"))
         return project
@@ -148,7 +148,8 @@ class MatchTest(RunnerTestCase):
         self.assertEqual(result.matched, ["p"])
         self.assertEqual(self.fixture().read_bytes(), b"ab")
         self.assertEqual(list((self.build / "tft").iterdir()), [])
-        self.assertEqual(probe_runner._read_record(), {"p": sha256(b"project").hexdigest()})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET),
+                         {"p": sha256(b"project").hexdigest()})
 
     def test_one_that_keeps_no_fixtures(self):
         self.run_quietly([self.probe({"code": b"ab"}, fixtures=None)], FakeTool())
@@ -159,6 +160,79 @@ class MatchTest(RunnerTestCase):
         self.assertTrue(self.kept().exists())
         self.run_quietly([self.probe({"code": b"ab"})], FakeTool())
         self.assertFalse(self.kept().exists())
+
+
+class TjcTargetTest(RunnerTestCase):
+    """A run against the TJC Editor only compares. It writes no fixtures, and
+    keeps its record, and the files of the probes that do not match,
+    separate from the Nextion Editor's."""
+
+    def run_on_tjc(self, probes, tool=None):
+        return run_probes(probes, tool or FakeTool(), say=lambda line: None,
+                          target=probe_runner.TJC_TARGET)
+
+    def test_a_match_writes_no_fixtures_and_has_its_own_record(self):
+        result = self.run_on_tjc([self.probe({"code": b"ab"})])
+        self.assertEqual(result.matched, ["p"])
+        self.assertFalse(self.fixtures.exists())
+        self.assertEqual(probe_runner._read_record(probe_runner.TJC_TARGET),
+                         {"p": sha256(b"project").hexdigest()})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET), {})
+
+    def test_a_recorded_probe_is_skipped_without_fixtures(self):
+        self.run_on_tjc([self.probe({"code": b"ab"})])
+        tool = FakeTool()
+        result = self.run_on_tjc([self.probe({"code": b"ab"})], tool)
+        self.assertEqual((result.skipped, tool.calls), (["p"], 0))
+
+    def test_the_file_of_a_mismatch_is_kept_apart(self):
+        self.run_on_tjc([self.probe({"code": b"ab"}, {"code": b"aX"})])
+        self.assertTrue((self.build / "kept-tjc" / "p.tft").exists())
+        self.assertFalse(self.kept().exists())
+
+    def test_a_probe_that_cannot_run_is_refused(self):
+        probe = Probe("e", "E", None, lambda project: {}, lambda data: {})
+        with self.assertRaisesRegex(ProbeError, "cannot run against the TJC Editor: e$"):
+            self.run_on_tjc([probe])
+
+
+class ProbesForTest(unittest.TestCase):
+    """The probes that can run against an editor."""
+
+    def test_the_tjc_editor_leaves_out_e_and_the_rejection_probes(self):
+        on_t = Probe("t", "T", None, len, len)
+        on_e = Probe("e", "E", None, len, len)
+        rejection = Probe("r", "K", None, None, None, rejected_with="Invalid Variables")
+        probes = [on_t, on_e, rejection]
+        self.assertEqual(probe_runner.probes_for(probes, probe_runner.TJC_TARGET),
+                         ([on_t], [on_e, rejection]))
+        self.assertEqual(probe_runner.probes_for(probes, probe_runner.NEXTION_TARGET),
+                         (probes, []))
+
+    def test_the_tjc_base_folders(self):
+        self.assertEqual(probe_runner.TJC_TARGET.base_folder("T"),
+                         probe_runner.BASES / "tjc" / "T")
+        self.assertEqual(probe_runner.NEXTION_TARGET.base_folder("T"), probe_runner.BASES / "T")
+
+
+class TargetDrivenTest(unittest.TestCase):
+    """The editor that the probes run against, chosen by the program in
+    NXWRIGHT_EDITOR."""
+
+    def test_by_the_program(self):
+        others = {key: value for key, value in os.environ.items() if key != "NXWRIGHT_EDITOR"}
+        for given, target in ((r"C:\TJC Editor\USART HMI.exe", probe_runner.TJC_TARGET),
+                              (r"C:\Nextion Editor\Nextion Editor.exe",
+                               probe_runner.NEXTION_TARGET),
+                              (None, probe_runner.NEXTION_TARGET)):
+            environment = dict(others, **({} if given is None else {"NXWRIGHT_EDITOR": given}))
+            with self.subTest(program=given), mock.patch.dict(os.environ, environment, clear=True):
+                self.assertIs(probe_runner.target_driven(), target)
+
+    def test_another_program_is_refused(self):
+        with mock.patch.dict(os.environ, {"NXWRIGHT_EDITOR": r"C:\Tools\editor.exe"}), \
+                self.assertRaisesRegex(ProbeError, "is not a program the tool knows"):
+            probe_runner.target_driven()
 
 
 class SkipTest(RunnerTestCase):
@@ -212,7 +286,7 @@ class MismatchTest(RunnerTestCase):
         self.assertIn("code first differs at byte 1 of 2", lines[0])
         self.assertEqual(self.kept().read_bytes(), b"file")
         self.assertFalse(self.fixture().exists())
-        self.assertEqual(probe_runner._read_record(), {})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET), {})
 
     def test_the_first_piece_that_differs_in_the_probe_s_order(self):
         # A whole file's pieces come in the file's order. Its checksum, last,
@@ -236,7 +310,7 @@ class MismatchTest(RunnerTestCase):
     def test_a_matched_probe_that_stops_matching_leaves_the_record(self):
         self.run_quietly([self.probe({"code": b"ab"})], FakeTool())
         self.run_quietly([self.probe({"code": b"ac"}, {"code": b"ab"})], FakeTool())
-        self.assertEqual(probe_runner._read_record(), {})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET), {})
 
     def test_the_compile_failing_keeps_the_file(self):
         def failing(project: Path) -> dict:
@@ -295,7 +369,8 @@ class CouldNotRunTest(RunnerTestCase):
         self.assertEqual((result.matched, result.failed), (["q"], []))
         self.assertEqual(tool.closings, 1)
         self.assertEqual(lines[0], "p: could not run: " + why)
-        self.assertEqual(probe_runner._read_record(), {"q": sha256(b"project").hexdigest()})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET),
+                         {"q": sha256(b"project").hexdigest()})
         self.assertFalse(self.kept("p").exists())
 
     def test_a_firmware_file_missing(self):
@@ -317,7 +392,7 @@ class CouldNotRunTest(RunnerTestCase):
         self.assertEqual(result.matched, ["q"])
 
     def test_nxwright_refusing_the_probe_s_project(self):
-        def refused(probe: Probe, work: Path) -> Path:
+        def refused(probe: Probe, work: Path, target=None) -> Path:
             raise NxwrightError("page0.toml: type text has no attribute disup")
         with mock.patch.object(probe_runner, "_built", refused):
             result = self.run_quietly([self.probe({"code": b"ab"})], FakeTool())
@@ -345,7 +420,8 @@ class RejectionTest(RunnerTestCase):
                             say=lines.append)
         self.assertEqual((result.matched, result.failed, result.could_not_run), (["r"], [], {}))
         self.assertEqual(lines, ["r: matches"])
-        self.assertEqual(probe_runner._read_record(), {"r": sha256(b"project").hexdigest()})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET),
+                         {"r": sha256(b"project").hexdigest()})
         self.assertFalse(self.kept("r").exists())
 
     def test_one_already_matched_is_skipped(self):
@@ -362,7 +438,7 @@ class RejectionTest(RunnerTestCase):
             "r: the Nextion Editor compiles the project, but the probe expects the error "
             "\"Invalid Variables\"; the Nextion Editor's file is kept as %s" % self.kept("r")])
         self.assertEqual(self.kept("r").read_bytes(), b"file")
-        self.assertEqual(probe_runner._read_record(), {})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET), {})
 
     def test_rejected_with_another_error(self):
         # The Nextion Editor's error here is a SYNTAX ERROR. The words that
@@ -376,7 +452,7 @@ class RejectionTest(RunnerTestCase):
             "r: the Nextion Editor rejects the project, but not with the error \"Invalid "
             "Variables\". Its Output panel says:\n" + self.SYNTAX_ERROR])
         self.assertFalse(self.kept("r").exists())
-        self.assertEqual(probe_runner._read_record(), {})
+        self.assertEqual(probe_runner._read_record(probe_runner.NEXTION_TARGET), {})
 
     def test_rejected_after_compiling_deletes_the_kept_file(self):
         for output in (self.SYNTAX_ERROR, self.INVALID_VARIABLES):
@@ -643,7 +719,7 @@ class KeptFromTheEditorTest(RunnerTestCase):
 
     def test_the_keep_command(self):
         # It gives the probe module's probes and the version, as numbers.
-        with (mock.patch.object(probe_command, "EditorTool", mock.MagicMock()),
+        with (mock.patch.object(probe_command, "EditorTool", nextion_tool()),
               mock.patch.object(probe_command, "kept_from_the_editor") as kept,
               mock.patch("sys.stdout", io.StringIO())):
             code = probe_command.main(["keep", "first_probes", "--version", "1.63.3"])
@@ -736,6 +812,14 @@ class DeleteGuardTest(RunnerTestCase):
         refuse_unless_deletable(file)
 
 
+def nextion_tool() -> mock.MagicMock:
+    """Returns a stand-in for the class EditorTool, whose instances drive
+    the Nextion Editor."""
+    tool_class = mock.MagicMock()
+    tool_class.return_value.__enter__.return_value.target = probe_runner.NEXTION_TARGET
+    return tool_class
+
+
 class EditorToolTest(unittest.TestCase):
     """The Editor tool's commands, run in this process. A fake module stands
     in for the tool, which needs packages of its own."""
@@ -749,9 +833,14 @@ class EditorToolTest(unittest.TestCase):
         package.editor = tool
         modules = {"tools": types.ModuleType("tools"), "tools.editor": package,
                    "tools.editor.editor": tool}
-        patch = mock.patch.dict(sys.modules, modules)
-        patch.start()
-        self.addCleanup(patch.stop)
+        # The stand-in package has no editor_brands module, which
+        # target_driven reads, so the tests set the target to the Nextion
+        # Editor.
+        for patch in (mock.patch.dict(sys.modules, modules),
+                      mock.patch.object(probe_runner, "target_driven",
+                                        return_value=probe_runner.NEXTION_TARGET)):
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def test_it_needs_the_agents_own_editor(self):
         environment = {key: value for key, value in os.environ.items()
@@ -873,6 +962,53 @@ class BaseFoldersTest(unittest.TestCase):
             self.assertFalse((Path(folder) / "K").exists())
 
 
+class TjcCommandTest(unittest.TestCase):
+    """The commands when NXWRIGHT_EDITOR gives the TJC Editor's program."""
+
+    def tjc_tool(self) -> mock.MagicMock:
+        tool_class = mock.MagicMock()
+        tool_class.return_value.__enter__.return_value.target = probe_runner.TJC_TARGET
+        return tool_class
+
+    def test_run_leaves_out_the_probes_that_cannot_run(self):
+        calls = []
+
+        def stand_in_run(probes, tool, again, target=None):
+            calls.append(([probe.name for probe in probes], target))
+            return probe_runner.RunResult([], [], [])
+        with (mock.patch.object(probe_command, "EditorTool", self.tjc_tool()),
+              mock.patch.object(probe_command, "run_probes", stand_in_run),
+              mock.patch("sys.stdout", io.StringIO()),
+              mock.patch("sys.stderr", io.StringIO()) as errors):
+            code = probe_command.main(["run", "first_probes", "--again"])
+        self.assertEqual(code, 0)
+        (names, target), = calls
+        self.assertIs(target, probe_runner.TJC_TARGET)
+        self.assertIn("blank-T", names)
+        self.assertNotIn("blank-E", names)
+        self.assertIn("left out 1 probe that cannot run against the TJC Editor",
+                      errors.getvalue())
+
+    def test_bases_refuses_a_series_the_tjc_editor_does_not_have(self):
+        with (mock.patch.object(probe_command, "target_driven",
+                                return_value=probe_runner.TJC_TARGET),
+              mock.patch.object(probe_command, "make_base_folders") as making,
+              mock.patch("sys.stderr", io.StringIO()) as errors):
+            code = probe_command.main(["bases", "E"])
+        self.assertEqual(code, 2)
+        making.assert_not_called()
+        self.assertIn("the TJC Editor has no series E", errors.getvalue())
+
+    def test_keep_works_only_with_the_nextion_editor(self):
+        with (mock.patch.object(probe_command, "EditorTool", self.tjc_tool()),
+              mock.patch.object(probe_command, "kept_from_the_editor") as kept,
+              mock.patch("sys.stderr", io.StringIO()) as errors):
+            code = probe_command.main(["keep", "first_probes", "--version", "1.63.3"])
+        self.assertEqual(code, 2)
+        kept.assert_not_called()
+        self.assertIn("keep works only with the Nextion Editor", errors.getvalue())
+
+
 class CommandTest(unittest.TestCase):
     """Probe modules are found by name without starting the Nextion Editor."""
 
@@ -892,7 +1028,7 @@ class CommandTest(unittest.TestCase):
     def test_only_checks_the_probes_listed(self):
         # The second of first_probes alone, checked whatever the record lists.
         chosen = first_probes.PROBES[1]
-        with (mock.patch.object(probe_command, "EditorTool"),
+        with (mock.patch.object(probe_command, "EditorTool", nextion_tool()),
               mock.patch.object(probe_command, "run_probes",
                                 return_value=probe_runner.RunResult([chosen.name], [], []))
               as running, mock.patch("sys.stdout", io.StringIO())):
@@ -913,12 +1049,12 @@ class CommandTest(unittest.TestCase):
     def test_prints_characters_that_windows_console_cannot_encode(self):
         # The Nextion Editor's errors quote the code, which may be in any
         # language. A Windows console may print in cp1252, which has no ｱ.
-        def stand_in_run(probes, tool, again):
+        def stand_in_run(probes, tool, again, target=None):
             print('p: could not run: Error:Invalid Variables:t0.txt="aｱ"')
             return probe_runner.RunResult([], [], [], {"p": "why"})
         output = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
         errors = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
-        with (mock.patch.object(probe_command, "EditorTool"),
+        with (mock.patch.object(probe_command, "EditorTool", nextion_tool()),
               mock.patch.object(probe_command, "run_probes", stand_in_run),
               mock.patch("sys.stdout", output), mock.patch("sys.stderr", errors)):
             self.assertEqual(probe_command.main(["run", "first_probes"]), 1)
@@ -956,7 +1092,7 @@ class AllModulesTest(unittest.TestCase):
         printed, and each call's (probes, again)."""
         calls = []
 
-        def stand_in_run(probes, tool, again):
+        def stand_in_run(probes, tool, again, target=None):
             calls.append((probes, again))
             names = [probe.name for probe in probes]
             return probe_runner.RunResult(
@@ -964,7 +1100,7 @@ class AllModulesTest(unittest.TestCase):
                 [name for name in names if name == failing],
                 {name: "the Editor refused it\nClosed 1 message:\n- 'Error': Invalid Pic ID"
                  for name in names if name == unrunnable})
-        with (mock.patch.object(probe_command, "EditorTool"),
+        with (mock.patch.object(probe_command, "EditorTool", nextion_tool()),
               mock.patch.object(probe_command, "run_probes", stand_in_run),
               mock.patch("sys.stdout", io.StringIO()) as output):
             code = probe_command.main(["run", *options])
@@ -1067,6 +1203,8 @@ class StandInCompileTool:
     """Writes nxwright's own TFT file of a project, made on zeros for the
     firmware, in place of the Nextion Editor's, as the Nextion Editor names
     it."""
+
+    target = probe_runner.NEXTION_TARGET
 
     def write_tft(self, project: Path, folder: Path) -> Path:
         from nxwright.tft.commands.compile import compile_project

@@ -80,6 +80,18 @@ nxwright's simulator also matches some bugs in a screen's firmware, which have a
 
 After the move, the compile takes only the new release's firmware, and nxwright offers to download it to any user who does not have it.
 
+## The TJC Editor
+
+The probes can also run against the TJC Editor, to check nxwright's compile for TJC screens. Set `NXWRIGHT_EDITOR` to the TJC Editor's `USART HMI.exe`, and `NXWRIGHT_EDITOR_NAME` to a new name for its [dedicated Editor](../editor/README.md), then run the probes as above:
+
+```
+python -m tools.tft.probe run release_sample --again
+```
+
+A run against the TJC Editor starts from the base folders in `tools/tft/probes/tjc/`, which are for TJC models the same size as the Nextion base models: TJC4832T035 for the T series, TJC4832K035 for K, TJC4832T135 for F, and TJC8048X550 for P. TJC has no series like E, so the run leaves out the E-series probes. It leaves out the rejection probes too, because they look for the wording of the Nextion Editor's errors, which the TJC Editor writes in Chinese.
+
+The probes only compare files when they run against the TJC Editor, and do not write fixtures. The run keeps its own list of matched probes, and puts the file of each probe that does not match in `tools/tft/build/kept-tjc/`.
+
 ## Areas
 
 An area is a subject that the probes cover. All the modules below are in `tools/tft/probing/`.
