@@ -23,7 +23,7 @@ You can mix the two. `nxwright compile --project-file` also writes the project f
 
 ## Compiling
 
-`nxwright compile` works for every series of screens: Basic, Enhanced, Intelligent, Discovery, and Edge. See [compile](commands.md#compile) for its options, and for what it rejects.
+`nxwright compile` works for every series of Nextion screens: Basic, Enhanced, Intelligent, Discovery, and Edge. It does not compile for TJC screens yet, though nxwright builds their project files. See [compile](commands.md#compile) for its options, and for what it rejects.
 
 ### The firmware
 

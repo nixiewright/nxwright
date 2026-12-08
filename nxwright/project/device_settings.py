@@ -4,6 +4,7 @@ Manifest header bytes, all numbers little-endian:
   +11       series (screen_models.py)
   +12       rotation, in quarter turns
   +13       character encoding (ENCODINGS); each page block repeats it at +43
+  +14       the brand's letter: O for Nextion, U for TJC (screen_models.Brand)
   +15       1 when "one time update of TFT files" is on
   +16..19   device ID: the screen model (screen_models.py)
   +20..23   the password, as its CRC (password_hash); zero when there is no
@@ -13,7 +14,8 @@ Manifest header bytes, all numbers little-endian:
   +39       1 when "ignore image resources at compile time" is on
 The other header bytes (manifest_header gives their values) were the same in
 every project the Editor saved, whatever its model or settings, apart from the
-stamp, the header size, the table offset, and the resource count.
+stamp, the header size, the table offset, the resource count, and the
+editor's version (editor_version.py).
 
 The two "one time update" and "memory file storage size" settings exist only
 for the Intelligent (P) and Edge (E) series in the Editor.
@@ -23,7 +25,6 @@ import re
 import struct
 
 from nxwright import NxwrightError, after_start
-from nxwright.project.editor_version import CURRENT_VERSION
 from nxwright.project.screen_models import ScreenModel, model_with_id
 from nxwright.project.stamp import CRC_START, word_crc
 
@@ -106,19 +107,20 @@ def manifest_header(settings: DeviceSettings) -> bytes:
     """Returns the manifest header for `settings`, with the stamp and the
     resource count left at zero. Raises NxwrightError for an encoding
     ENCODINGS does not hold."""
+    brand = settings.model.brand
     header = bytearray(HEADER_SIZE)
     struct.pack_into("<I", header, 4, HEADER_SIZE)
-    header[8:11] = bytes([0x01, CURRENT_VERSION[0], 0x21])
+    header[8:11] = bytes([0x01, brand.current_version[0], 0x21])
     header[11] = settings.model.series_code
     header[12] = settings.rotation // 90
     header[13] = encoding_code(settings.encoding)
-    header[14] = 0x4f
+    header[14] = brand.project_letter
     header[15] = int(settings.one_time_update)
     header[16:20] = settings.model.device_id
     header[20:24] = settings.password_hash
     struct.pack_into("<I", header, 24, HEADER_SIZE)
     struct.pack_into("<I", header, 32, settings.memory_file_storage_size)
-    header[36] = CURRENT_VERSION[1]
+    header[36] = brand.current_version[1]
     header[38] = int(settings.ignore_library_resources)
     header[39] = int(settings.ignore_image_resources)
     header[65] = 3

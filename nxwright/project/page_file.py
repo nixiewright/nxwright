@@ -6,9 +6,9 @@ A page file is a page block plus the fonts the page uses:
   - They appear in order of first use, scanning the objects' records in order.
   - Each "font" attribute is renumbered to its font's position in that list.
   - Pictures are not embedded; picture attributes keep their project IDs.
-  - Header bytes 40 to 55 hold the form the Editor writes into every page
-    it writes, with the project's encoding (page_header.py), whatever form
-    the page had.
+  - Header bytes 40 to 55 hold the form the editor of the project's brand
+    writes into every page it writes, with the project's encoding
+    (page_header.py), whatever form the page had.
   - The block is stamped like a page block (see stamp.py).
 """
 from pathlib import Path
@@ -22,12 +22,14 @@ from nxwright.project.page_block import Attribute, PageBlock, encode_page
 from nxwright.project.page_header import header_40
 from nxwright.project.page_text import page_from_text
 from nxwright.project.replacing import is_page_file, written_beside
+from nxwright.project.screen_models import NEXTION, Brand
 from nxwright.project.stamp import with_stamp
 
 
-def build_page_file(page: PageBlock, fonts: dict, encoding: str) -> bytes:
-    """Returns the page file for `page`, of a project in the encoding
-    `encoding`, a name of ENCODINGS.
+def build_page_file(page: PageBlock, fonts: dict, encoding: str,
+                    brand: Brand = NEXTION) -> bytes:
+    """Returns the page file for `page`, of a project of `brand` in the
+    encoding `encoding`, a name of ENCODINGS.
 
     `fonts` maps project font IDs to font blocks. Raises NxwrightError when
     the page uses a font missing from `fonts`.
@@ -42,7 +44,7 @@ def build_page_file(page: PageBlock, fonts: dict, encoding: str) -> bytes:
         if font_id not in used:
             used.append(font_id)
         font_attribute.value = bytes([used.index(font_id)])
-    page.unknown_40 = header_40(encoding_code(encoding))
+    page.unknown_40 = header_40(encoding_code(encoding), brand)
     page.stamp = 0
     return with_stamp(encode_page(page, embedded=tuple(fonts[font_id] for font_id in used)))
 
@@ -86,10 +88,13 @@ def write_page_file(dump_folder: Path, page_id: int, output: Path):
     fonts = {font_id: path.read_bytes()
              for font_id, path in numbered_files(dump_folder / "fonts", ".zi").items()}
     # A dump of a screen model nxwright does not know shows no settings.
-    # Its encoding is then taken to be the Editor's default, as extracting does.
+    # Its encoding is then taken to be the Editor's default, and its brand
+    # Nextion, as extracting does.
     settings = dump_device_settings(dump_folder)
-    encoding = settings.encoding if settings is not None else DEFAULT_ENCODING
-    page_file = build_page_file(page, fonts, encoding)
+    if settings is None:
+        page_file = build_page_file(page, fonts, DEFAULT_ENCODING)
+    else:
+        page_file = build_page_file(page, fonts, settings.encoding, settings.model.brand)
     with written_beside(output) as written:
         try:
             written.write_bytes(page_file)

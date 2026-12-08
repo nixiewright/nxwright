@@ -36,7 +36,7 @@ from nxwright import NxwrightError
 from nxwright.project.device_settings import encoding_code
 from nxwright.project.ffmpeg import sound_as_wav
 from nxwright.project.media_files import sound_file
-from nxwright.project.screen_models import MODELS
+from nxwright.project.screen_models import NEXTION, models_of
 from nxwright.project.zi_font import decodes, turned_font
 
 from nxwright.tft.component_types import SERIES_WRITTEN_AS_P, two_byte_start
@@ -168,10 +168,11 @@ MATCHED = [
     Rule("series", "P", "the Intelligent series"),
     Rule("series", "E", "the Edge series"),
     Rule("series", "F", "the Discovery series"),
-    # Each screen model of these series that nxwright knows: models differ in
+    # Each Nextion screen model of these series that nxwright knows, as the
+    # compile does not write TJC files yet: models differ in
     # their device ID and screen size alone, which header 1 gives.
     *[Rule("model", model.name, "%s, %d by %d" % (model.name, model.width, model.height))
-      for model in MODELS if model.series in SERIES],
+      for model in models_of(NEXTION) if model.series in SERIES],
     *[Rule("rotation", str(degrees), "%d degrees" % degrees) for degrees in (0, 90, 180, 270)],
     Rule("resource", "picture", "any picture"),
     Rule("resource", "font", "a font in the TFT file's orientation (font_orientation), or one "

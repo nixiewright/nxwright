@@ -278,9 +278,9 @@ When a page header has a value that nxwright has not seen, the page file keeps i
 
 - `system_page = 5`: a system page value nxwright does not know, as a number.
 - `locked = 2`: a lock value other than locked or unlocked, as a number.
-- `header_21 = { bytes = "4f22" }`: two header bytes that differ from `4f 21`, the value in every page seen so far.
+- `header_21 = { bytes = "4f22" }`: two header bytes that differ from `4f 21`, the value in every page seen so far, or from `55 21` in a project for a TJC screen. When `nxwright device` moves the folder to a screen of the other brand, the first of the two bytes changes to that brand's letter.
 
-The build writes the rest of the page's header in the Nextion Editor's current form, including the folder's encoding ([format.md](format.md)). If a page's header is in a form nxwright has not seen, extracting warns you, and the build still writes the current form.
+The build writes the rest of the page's header in the current form of the editor of the screen's brand, the Nextion Editor or the TJC Editor, including the folder's encoding ([format.md](format.md)). If a page's header is in a form nxwright has not seen, extracting warns you, and the build still writes the current form.
 
 For what the build refuses in page files, such as names, lengths, and values, see [build-rules.md](build-rules.md#page-files).
 

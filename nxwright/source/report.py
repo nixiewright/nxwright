@@ -39,12 +39,12 @@ from nxwright.project.byte_differences import (ADDED, REMOVED, compare_by_name,
                                                differing_ranges, ranges_text)
 from nxwright.project.container import HmiContainer, numbered_block
 from nxwright.project.device_settings import NO_PASSWORD, read_device_settings
-from nxwright.project.editor_version import (CURRENT_VERSION, OLDEST_VERSION,
-                                             is_checked_version, version_text)
+from nxwright.project.editor_version import is_checked_version, version_text
 from nxwright.project.page_block import parse_page
 from nxwright.project.resources import parse_manifest
+from nxwright.project.screen_models import Brand
 from nxwright.source.project_files import build, extract
-from nxwright.source.unknown_content import unknown_in_project_file
+from nxwright.source.unknown_content import brand_of_header, unknown_in_project_file
 
 # The path of nxwright's pyproject.toml when nxwright runs from a copy of its
 # source. The file is beside the package's folder.
@@ -144,19 +144,27 @@ def _nxwright_version() -> str:
 
 
 def _version_lines(header: bytes, blocks: dict, manifest) -> list:
-    """Returns the report's lines on the Nextion Editor's version, as the
-    project file records it (editor_version.py). `header` is the manifest
-    header, `blocks` the file's live blocks, and `manifest` its parsed
-    manifest. The lines give the version in the manifest header, then how
-    many pages have each form of the page header's bytes 40 to 43."""
-    lines = ["## The Nextion Editor's version in the project file", "",
-             "From %s to %s, the Nextion Editor writes the second and third numbers of its "
-             "version in the manifest header when it saves a project, and in a page's header "
-             "when it writes that page. A page that it did not write keeps the version it had."
-             % (version_text(*OLDEST_VERSION), version_text(*CURRENT_VERSION)), ""]
+    """Returns the report's lines on the editor's version, as the project
+    file records it (editor_version.py). `header` is the manifest header,
+    `blocks` the file's live blocks, and `manifest` its parsed manifest. The
+    lines give the version in the manifest header, then how many pages have
+    each form of the page header's bytes 40 to 43. The editor is that of the
+    brand of the project's model, or the Nextion Editor when nxwright does
+    not know the model."""
+    brand = brand_of_header(header)
+    editor = brand.editor[0].upper() + brand.editor[1:]
+    if brand.oldest_version == brand.current_version:
+        since = "%s, %s" % (version_text(*brand.current_version), brand.editor)
+    else:
+        since = "From %s to %s, %s" % (version_text(*brand.oldest_version),
+                                       version_text(*brand.current_version), brand.editor)
+    lines = ["## %s's version in the project file" % editor, "",
+             "%s writes the second and third numbers of its version in the manifest header "
+             "when it saves a project, and in a page's header when it writes that page. A page "
+             "that it did not write keeps the version it had." % since, ""]
     if len(header) > 65:
         lines.append("- The manifest header: %s (bytes 9, 36, and 65 are `%s`)"
-                     % (_version(header[9], header[36]),
+                     % (_version(header[9], header[36], brand),
                         _hex(bytes([header[9], header[36], header[65]]))))
     else:
         lines.append("- The manifest header is too short to give a version.")
@@ -167,19 +175,20 @@ def _version_lines(header: bytes, blocks: dict, manifest) -> list:
         except NxwrightError:
             unreadable += 1
     lines += ["- %s: %s (page header bytes 40 to 43 are `%s`)"
-              % (_counted(count, "page"), _version(form[1], form[2]), _hex(form))
+              % (_counted(count, "page"), _version(form[1], form[2], brand), _hex(form))
               for form, count in sorted(forms.items())]
     if unreadable:
         lines.append("- %s that nxwright cannot read" % _counted(unreadable, "page"))
     return lines
 
 
-def _version(second: int, third: int) -> str:
+def _version(second: int, third: int, brand: Brand) -> str:
     """Returns the version with the numbers `second` and `third` as the
-    report gives it. A version that nxwright was not checked with is marked
-    as such, because its bytes may mean something else."""
+    report gives it. A version of `brand`'s editor that nxwright was not
+    checked with is marked as such, because its bytes may mean something
+    else."""
     text = version_text(second, third)
-    return text if is_checked_version(second, third) else (
+    return text if is_checked_version(second, third, brand) else (
         "%s, if these bytes still give the version" % text)
 
 

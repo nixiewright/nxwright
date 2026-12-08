@@ -72,7 +72,7 @@ import webbrowser
 from nxwright import NxwrightError
 from nxwright.project.ffmpeg import find_ffmpeg
 from nxwright.project.replacing import held_by_the_nextion_editor, is_project_file, written_beside
-from nxwright.project.screen_models import model_with_id
+from nxwright.project.screen_models import NEXTION, ScreenModel, model_with_id
 from nxwright.source.defines import DEFINE_OPTION, define_arguments, overriding_defines
 from nxwright.source.lint import build_warnings
 from nxwright.source.project_files import build
@@ -231,6 +231,9 @@ def compile_folder(source: Path, output: Path, firmware_file: Path = None,
         project, built = Project.from_file(source), None
     else:
         raise NxwrightError("%s is neither a source folder nor a project file" % source)
+    # Before the firmware is looked for, so that no firmware of another
+    # brand is offered for download.
+    _refuse_unsupported_brand(project.settings.model)
     found = find_firmware(project.settings.model.series, firmware_file, editor_folder, asker)
     if found.firmware is None:
         message = _no_firmware_message(found.skipped)
@@ -241,6 +244,15 @@ def compile_folder(source: Path, output: Path, firmware_file: Path = None,
     return Compiled(compile_project(project, found.firmware, find_ffmpeg(ffmpeg_file)),
                     found.source, tuple(warnings + compile_warnings(project)),
                     built if project_file is not None else None)
+
+
+def _refuse_unsupported_brand(model: ScreenModel):
+    """Raises NxwrightError for a model of a brand nxwright cannot compile
+    for yet: any brand but Nextion. This is a gap in nxwright, not a fault
+    of the project."""
+    if model.brand != NEXTION:
+        raise NxwrightError("cannot compile for the %s: nxwright does not support compiling for "
+                            "%s screens yet" % (model.name, model.brand.name))
 
 
 def _is_tft_file(path: Path) -> bool:

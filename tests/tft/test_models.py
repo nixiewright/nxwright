@@ -11,7 +11,7 @@ The probe that keeps fixtures is compared whole in tests/tft/test_whole_files.py
 import struct
 import unittest
 
-from nxwright.project.screen_models import MODELS
+from nxwright.project.screen_models import NEXTION, models_of
 from nxwright.tft import frame, packaging
 from tools.tft.probing import model_probes
 from nxwright.tft.component_types import place_fits_its_record
@@ -50,16 +50,18 @@ class HeaderTest(unittest.TestCase):
 
 
 class RulesTest(unittest.TestCase):
-    """The rules take each model of T, K, P, E, and F, and the page's size and a
-    component's place as the model's screen is, at the project's rotation."""
+    """The rules take each Nextion model of T, K, P, E, and F, and the page's
+    size and a component's place as the model's screen is, at the project's
+    rotation."""
 
     def test_each_model_of_t_k_p_e_and_f(self):
-        covered = [Need("model", model.name, series=model.series) for model in MODELS
+        covered = [Need("model", model.name, series=model.series) for model in models_of(NEXTION)
                    if model.series in ("T", "K", "P", "E", "F")]
         self.assertEqual(len(covered), 27)
         self.assertEqual(unmatched(covered, packaging.MATCHED), [])
-        # A model nxwright does not know is refused.
-        left = [Need("model", "NX0000F000", series="F")]
+        # A model nxwright does not know is refused, and so is a TJC model,
+        # as the compile does not write TJC files yet.
+        left = [Need("model", "NX0000F000", series="F"), Need("model", "TJC3224T024", series="T")]
         self.assertEqual(unmatched(left, packaging.MATCHED), left)
 
     def test_the_page_s_size(self):

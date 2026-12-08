@@ -112,6 +112,7 @@ from nxwright.language.nxlang import (MOST_GLOBALS, ProgramNames, compile_progra
                                       read_program_names)
 from nxwright.project.page_block import Event, PageBlock
 from nxwright.project.page_header import with_lock
+from nxwright.project import screen_models
 from nxwright.project.screen_models import ScreenModel
 from nxwright.source.series_components import check_series_components
 
@@ -1015,13 +1016,17 @@ def _source_files_from_dump(dump_folder: Path, project_name: str,
     # model nxwright does not know is still read in the project's own encoding.
     encoding = (settings.encoding if settings is not None
                 else dump_encoding(dump_folder) or DEFAULT_ENCODING)
+    # A project of a model nxwright does not know is read as Nextion's. The
+    # brand is named through its module, as NEXTION here is the language.
+    brand = settings.model.brand if settings is not None else screen_models.NEXTION
     pages, warnings = [], []
     page_files = page_text_files(dump_folder)
     check_ids_without_gaps(page_files, "page")
     for page_id in range(len(page_files)):
         page = _without_trailing_spaces(
             page_from_text(page_files[page_id].read_text(encoding="utf-8")))
-        source = page_to_source(page, names, defaults, encoding, keep_locks_without_password)
+        source = page_to_source(page, names, defaults, encoding, keep_locks_without_password,
+                                brand)
         warnings += source.warnings
         pages.append(page.name)
         files[page_toml_path(page.name)] = source.toml.encode("utf-8")

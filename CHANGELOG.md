@@ -4,6 +4,12 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.5] - 2026-12-07
+
+- nxwright now extracts and builds projects for six TJC screens, such as the TJC3224T024.
+- `nxwright device` now moves a source folder between a Nextion screen and a TJC screen.
+- `nxwright compile` refuses TJC screens for now, before it looks for firmware.
+
 ### [0.6.4] - 2026-12-07
 
 - A test can now run the whole app with `AppSimulation`: touch it, let its time pass, and run the MCU emulator beside it.

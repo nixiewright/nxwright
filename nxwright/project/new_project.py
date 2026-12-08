@@ -106,7 +106,8 @@ def _page_blocks(dump_folder: Path, settings: DeviceSettings) -> list:
         page = page_from_text(files[page_id].read_text(encoding="utf-8"))
         # Only the start of the field carries the encoding. The rest, zero on
         # every page seen, is kept as the dump has it.
-        page.unknown_40 = header_40(encoding_code(settings.encoding))[:4] + page.unknown_40[4:]
+        page.unknown_40 = (header_40(encoding_code(settings.encoding), settings.model.brand)[:4]
+                           + page.unknown_40[4:])
         blocks.append(("%d.pa" % page_id, with_stamp(encode_page(page))))
     return blocks
 

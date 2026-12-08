@@ -40,7 +40,7 @@ from nxwright.project.component_defaults import (DERIVED_ATTRIBUTES, NAME_PREFIX
 from nxwright.project.device_settings import ENCODINGS, DeviceSettings
 from nxwright.project.editor_limits import NAME_LIMIT
 from nxwright.project.object_types import TYPE_NAMES
-from nxwright.project.screen_models import model_named, model_with_id
+from nxwright.project.screen_models import NEXTION, model_named, model_with_id
 from nxwright.source.keyboards import CHINESE_INPUT, KEYBOARD_PAGES, keyboard
 
 from nxwright.tft import component_types, frame, label_numbers
@@ -354,10 +354,16 @@ def read_decoded(tft: TftFile) -> DecodedFile:
     its settings and resources, from its headers and its section, and the
     rest, from its user code (decoded_user_code). Raises DecodeError as
     decoded_user_code does, and for a file whose user code the reader could
-    not split, or whose model or encoding nxwright does not know."""
+    not split, whose model or encoding nxwright does not know, or whose
+    model's brand nxwright cannot decode yet: any brand but Nextion."""
     model = model_with_id(tft.device_id)
     if model is None:
         raise DecodeError("no model nxwright knows has this device ID", 0, tft.device_id)
+    if model.brand != NEXTION:
+        # The file is decoded by the Nextion Editor's rules, which are not
+        # checked against the files of another brand's editor.
+        raise DecodeError("the file is for the %s, and nxwright cannot decode %s files yet"
+                          % (model.name, model.brand.name))
     encoding = ENCODINGS.get(tft.header_2_value(_ENCODING))
     if encoding is None:
         raise DecodeError("header 2 gives an encoding nxwright does not know", 0,

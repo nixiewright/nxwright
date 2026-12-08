@@ -1,6 +1,6 @@
 # nxwright's independence
 
-nxwright is an independent, cross-platform, open-source project, not affiliated with or endorsed by ITEAD or Nextion. It reads and writes the Nextion Editor's project files so that you can keep your app as text. It can also compile your app into a TFT file without the Windows-only Nextion Editor, and upload the file to your screen.
+nxwright is an independent, cross-platform, open-source project, not affiliated with or endorsed by ITEAD, Nextion, or TJC. It reads and writes the Nextion Editor's project files so that you can keep your app as text, and those of the TJC Editor, TJC's editor for its own screens. It can also compile your app into a TFT file without the Windows-only Nextion Editor, and upload the file to your screen.
 
 nxwright is built on public documents and on observing the Nextion Editor, and ships none of the vendor's files.
 
@@ -37,7 +37,7 @@ To test or simulate Chinese input, nxwright needs the screen's pinyin table. It 
 
 ## For contributors
 
-Please keep nxwright free of the vendor's material, and keep its facts traceable to their sources:
+Please keep nxwright free of the vendors' material, and keep its facts traceable to their sources. Everything below about the Nextion Editor applies to the TJC Editor too:
 
 - Work out how the Nextion Editor behaves by observing it: the files it saves, the code its compile accepts and refuses, and what its simulator does. See [tools/editor](tools/editor/README.md) for a tool that drives the Nextion Editor.
 - Do not decompile or disassemble the Nextion Editor or the screen's firmware, and do not decode the data inside the Nextion Editor's executable and library files.

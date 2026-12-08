@@ -1,6 +1,6 @@
 """The screen model table and the device settings, against manifests the
-Editor saved: one per model (fixtures/manifests/<model>.main), and one per
-device setting changed alone (fixtures/manifests/settings-*.main)."""
+model's editor saved: one per model (fixtures/manifests/<model>.main), and one
+per device setting changed alone (fixtures/manifests/settings-*.main)."""
 from pathlib import Path
 import unittest
 
@@ -9,7 +9,7 @@ from nxwright.project.device_settings import (DeviceSettings, manifest_header,
                                               read_device_settings)
 from nxwright.project.resources import encode_manifest, parse_manifest
 from nxwright.project.screen_copy import FORMAT_COMPRESSED, FORMAT_RAW, FORMAT_RAW_WITH_HEADER
-from nxwright.project.screen_models import (MODELS, NEXTION, Brand, ScreenModel, device_id_of,
+from nxwright.project.screen_models import (MODELS, NEXTION, TJC, ScreenModel, device_id_of,
                                             model_named, model_with_id, models_of)
 from nxwright.project.stamp import stamp_number, with_model_manifest_stamp
 
@@ -23,9 +23,9 @@ def manifest_of(name: str) -> bytes:
 class ScreenModelTest(unittest.TestCase):
 
     def test_the_table_holds_each_model_once(self):
-        self.assertEqual(len(MODELS), 27)
-        self.assertEqual(len({model.name for model in MODELS}), 27)
-        self.assertEqual(len({model.device_id for model in MODELS}), 27)
+        self.assertEqual((len(models_of(NEXTION)), len(models_of(TJC))), (27, 6))
+        self.assertEqual(len({model.name for model in MODELS}), 33)
+        self.assertEqual(len({model.device_id for model in MODELS}), 33)
 
     def test_each_models_manifest_names_it_and_gives_its_stamp_number(self):
         for model in MODELS:
@@ -79,32 +79,39 @@ class ScreenModelTest(unittest.TestCase):
                  "NX8048P043": "23a359a8", "NX8048P050": "883d9555", "NX8048P070": "a7ba27da",
                  "NX1060P070": "c27334c4", "NX1060P101": "a04fc44f", "NX4848E021": "fe0a77a2",
                  "NX4848E028": "4bb13d0b", "NX4848E040": "65afb221", "NX4880E043": "7c0da0b7"}
-        self.assertEqual({model.name: model.device_id.hex() for model in MODELS}, saved)
+        self.assertEqual({model.name: model.device_id.hex() for model in models_of(NEXTION)},
+                         saved)
         # The device ID of a TJC model, read off a project the TJC Editor saved.
         self.assertEqual(device_id_of("TJC3224T024_011").hex(), "69314cea")
 
-    def test_every_model_is_nextions_with_its_series_from_its_name(self):
-        self.assertEqual(models_of(NEXTION), MODELS)
-        for model in MODELS:
+    def test_a_nextion_models_series_comes_from_its_name(self):
+        for model in models_of(NEXTION):
             with self.subTest(model=model.name):
-                self.assertEqual((model.brand, model.series, model.brand_series),
-                                 (NEXTION, model.name[6], None))
-        self.assertEqual(models_of(Brand("TJC")), ())
+                self.assertEqual((model.series, model.brand_series), (model.name[6], None))
+
+    def test_a_tjc_model_has_the_series_of_its_nextion_twin(self):
+        # The TJC Editor's own series, its series code, and the Nextion
+        # series whose behaviour it has, as the TJC Editor's projects and TFT
+        # files gave them.
+        for name, brand_series, series, code in (
+                ("TJC3224T024", "T0", "T", 0), ("TJC3224K024", "K0", "K", 1),
+                ("TJC3224T124", "T1", "F", 100), ("TJC8048X543", "X5", "P", 3)):
+            with self.subTest(model=name):
+                model = model_named(name)
+                self.assertEqual((model.brand, model.brand_series, model.series,
+                                  model.series_code), (TJC, brand_series, series, code))
+        self.assertEqual(model_named("TJC8048X543").specs,
+                         "X5, 4.3 inch, 800 x 480, flash 128 MB, RAM 512 KB, 200 MHz")
+        self.assertEqual(model_named("TJC2424T112").specs,
+                         "T1, 1.28 inch, 240 x 240, flash 4 MB, RAM 3.5 KB, 64 MHz")
 
     def test_a_model_of_another_brand_gives_its_series_and_code(self):
-        tjc = Brand("TJC")
-        model = ScreenModel("TJC8048X543", device_id_of("TJC8048X543_011"), 0xc186697a, 800, 480,
-                            4.3, 128, 524288, 200, tjc, "P", brand_series="X5")
-        self.assertEqual((model.series, model.series_code, model.picture_format),
-                         ("P", 3, FORMAT_COMPRESSED))
-        self.assertEqual(model.specs,
-                         "X5, 4.3 inch, 800 x 480, flash 128 MB, RAM 512 KB, 200 MHz")
         coded = ScreenModel("TJC8048X243", device_id_of("TJC8048X243_011"), 0, 800, 480, 4.3, 16,
-                            524288, 200, tjc, "P", 4, "X2")
+                            524288, 200, TJC, "P", 4, "X2")
         self.assertEqual(coded.series_code, 4)
         with self.assertRaisesRegex(ValueError, "missing series for the TJC model TJC3224T024"):
             ScreenModel("TJC3224T024", device_id_of("TJC3224T024_011"), 0, 240, 320, 2.4, 4, 3584,
-                        48, tjc)
+                        48, TJC)
 
 
 class DeviceSettingsTest(unittest.TestCase):

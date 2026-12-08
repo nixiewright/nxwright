@@ -56,15 +56,15 @@ from nxwright.language.code_preprocessor import Owner, preprocess, preprocess_wi
 from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
 from nxwright.project.page_file_names import page_file_stem
 from nxwright.project.screen_colours import COLOUR_TEXT, hex_to_rgb565, rgb565_to_hex
-from nxwright.project.screen_models import ScreenModel
+from nxwright.project.screen_models import NEXTION, Brand, ScreenModel
 from nxwright.project.component_defaults import DERIVED_ATTRIBUTES, PLACEMENT_ATTRIBUTES
 from nxwright.project.device_settings import (DEFAULT_ENCODING, TextCodec, encoding_code,
                                               is_password_hash_text)
 from nxwright.project.editor_limits import (LEAST_SIDE, bounded_attributes, check_component_count,
                                              check_page_limits)
 from nxwright.project.page_block import HEADER_SIZE, Attribute, Event, Marker, PageBlock, PageObject
-from nxwright.project.page_header import (HEADER_21, NO_LOCK_PASSWORD, SYSTEM_PAGES, PageHeader,
-                                         header_16, header_40, page_header_of)
+from nxwright.project.page_header import (NO_LOCK_PASSWORD, SYSTEM_PAGES, PageHeader,
+                                         default_header_21, header_16, header_40, page_header_of)
 from nxwright.source.defines import filled
 from nxwright.source.mcu_names import MCU_NAME_KEY
 from nxwright.source.page_includes import read_included, table_place, with_included_tables
@@ -141,11 +141,12 @@ class PageSource:
 
 def page_to_source(page: PageBlock, names: ResourceNames, defaults: dict,
                    encoding: str = DEFAULT_ENCODING,
-                   keep_locks_without_password: bool = True) -> PageSource:
-    """Returns the source files of `page`. `defaults` ({type number:
-    TypeDefaults}) gives what can be left out. Its texts and code are in
-    `encoding`, the project's character encoding. Its warnings name each
-    event whose blank lines were dropped (_event_to_text).
+                   keep_locks_without_password: bool = True,
+                   brand: Brand = NEXTION) -> PageSource:
+    """Returns the source files of `page`, of a project of `brand`.
+    `defaults` ({type number: TypeDefaults}) gives what can be left out. Its
+    texts and code are in `encoding`, the project's character encoding. Its
+    warnings name each event whose blank lines were dropped (_event_to_text).
 
     If `keep_locks_without_password` is false, a page locked with no password
     is written unlocked. The build adds that lock to every page anyway, so
@@ -173,7 +174,7 @@ def page_to_source(page: PageBlock, names: ResourceNames, defaults: dict,
                                       page.name if index == 0 else None)
         table = {"name": content.name, "type": TYPE_NAMES.get(content.type, content.type)}
         if index == 0:
-            table.update(_header_keys(header))
+            table.update(_header_keys(header, brand))
         type_defaults = defaults.get(content.type)
         stored = [item.name for item in page_object.items
                   if isinstance(item, Attribute) and item.name not in DERIVED_ATTRIBUTES]
@@ -473,9 +474,12 @@ def _page_from_source(source: PageSource, page_name: str, names: ResourceNames, 
                                 "do not include it")
         raise NxwrightError("%s.%s is not an event listed in the page's .page.toml file"
                             % (name, event), file=page_nx_path(page_name))
+    # A folder whose screen model nxwright does not know is built as
+    # Nextion's.
+    brand = NEXTION if screen is None else screen.brand
     page = PageBlock(name=page_name, header_size=HEADER_SIZE,
-                     unknown_16=header_16(header),
-                     unknown_40=header_40(encoding_code(encoding)), objects=objects)
+                     unknown_16=header_16(header, brand),
+                     unknown_40=header_40(encoding_code(encoding), brand), objects=objects)
     check_page_limits(page, "")
     _check_fonts(page, names, page_name)
     return page
@@ -1524,11 +1528,12 @@ def _check_keyboard_scope(attributes: list, name: str, where: str):
                             fix={"kind": "global", "component": name})
 
 
-def _header_keys(header: PageHeader) -> dict:
-    """Returns the keys of a [page] table that give `header`: none for an
-    ordinary page, unlocked. A value that nxwright has not seen still has a
-    key. A system page mark or a lock has its number as its value. Bytes 21
-    and 22 are given as their stored bytes, under header_21."""
+def _header_keys(header: PageHeader, brand: Brand) -> dict:
+    """Returns the keys of a [page] table that give `header`, of a page in a
+    project of `brand`: none for an ordinary page, unlocked. A value that
+    nxwright has not seen still has a key. A system page mark or a lock has
+    its number as its value. Bytes 21 and 22 that are not the ones every
+    page of `brand` has are given as their stored bytes, under header_21."""
     keys = {}
     if header.system_page is not None:
         keys["system_page"] = header.system_page
@@ -1536,7 +1541,7 @@ def _header_keys(header: PageHeader) -> dict:
         keys["locked"] = header.locked
     if header.lock_password_hash != NO_LOCK_PASSWORD:
         keys["lock_password_hash"] = header.lock_password_hash.hex()
-    if header.header_21 != HEADER_21:
+    if header.header_21 not in (None, default_header_21(brand)):
         keys["header_21"] = {RAW_KEY: header.header_21.hex()}
     return keys
 
@@ -1587,11 +1592,15 @@ def _page_header(page_table: dict, components: list) -> PageHeader:
     password = page_table.get("lock_password_hash", NO_LOCK_PASSWORD.hex())
     if not is_password_hash_text(password):
         raise NxwrightError("lock_password_hash must be 8 lower-case hexadecimal digits")
-    stored_21 = page_table.get("header_21", {RAW_KEY: HEADER_21.hex()})
-    header_21 = (_raw_bytes("header_21", stored_21, "")
-                 if isinstance(stored_21, dict) else None)
-    if header_21 is None or len(header_21) != 2:
-        raise NxwrightError("header_21 must be 2 bytes, such as { %s = \"4f21\" }" % RAW_KEY)
+    # Without header_21, the page has the bytes every page of its brand has
+    # (page_header.default_header_21).
+    header_21 = None
+    if "header_21" in page_table:
+        stored_21 = page_table["header_21"]
+        header_21 = (_raw_bytes("header_21", stored_21, "")
+                     if isinstance(stored_21, dict) else None)
+        if header_21 is None or len(header_21) != 2:
+            raise NxwrightError("header_21 must be 2 bytes, such as { %s = \"4f22\" }" % RAW_KEY)
     return PageHeader(system_page, locked, bytes.fromhex(password), header_21)
 
 

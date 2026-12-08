@@ -8,31 +8,36 @@ user locked and unlocked in the Editor:
            zero for none
   +20      1 while the page is locked, 0 otherwise. The Editor will not let
            a locked page be changed, and adds its stock keyboards locked.
-  +21..22  4f 21 on every page
+  +21..22  the brand's letter (screen_models.Brand), then 21: 4f 21 on
+           every page of a Nextion project, 55 21 on every page of a TJC
+           project
   +23      0 for an ordinary page, or the Editor's system page it is
            (SYSTEM_PAGES). The Editor shows those with their own icon, and
            can reset one to its stock version; a project may change them.
-  +40..43  01 44 02 and the project's character encoding, as the Editor
-           1.68.2 writes them whenever it writes a page. The 44 and the 02
-           are the second and third numbers of its version
-           (editor_version.py). An older Editor wrote 01, the two numbers
-           of its own version, and 00: 01 3d 02 00 for 1.61.2. A page keeps
-           the form of the Editor that last wrote it. In one project for an
-           NSPanel screen, 32 of the 38 pages had 01 44 01 00, the form of
-           1.68.1, and the other 6 had the current form.
+  +40..43  01 44 02 and the project's character encoding, as the Nextion
+           Editor 1.68.2 writes them whenever it writes a page. The 44 and
+           the 02 are the second and third numbers of its version
+           (editor_version.py), and the TJC Editor 1.68.3 writes 44 03.
+           An older Editor wrote 01, the two numbers of its own version,
+           and 00: 01 3d 02 00 for 1.61.2. A page keeps the form of the
+           Editor that last wrote it. In one project for an NSPanel screen,
+           32 of the 38 pages had 01 44 01 00, the form of 1.68.1, and the
+           other 6 had the current form.
   +44..55  zero on every page
 
 When bytes 16 to 23 have a value that was not seen in those files, nxwright
 keeps the value in its own field, and the build writes it back. A system
 page mark or a lock value is kept as its number, and bytes 21 and 22 are
-kept as they are. Like the Editor, the build writes bytes 40 to 55 in the
+kept as they are when they are not the ones every page of the project's
+brand has. Like the Editor, the build writes bytes 40 to 55 in the
 current form, whatever the page had. The finder of unknown content
 (source/unknown_content.py) reports each value that was not seen.
 """
 from dataclasses import dataclass, replace
 
-from nxwright.project.editor_version import CURRENT_VERSION, is_checked_version
+from nxwright.project.editor_version import is_checked_version
 from nxwright.project.page_block import PageBlock
+from nxwright.project.screen_models import NEXTION, Brand
 
 # Byte 23 of the system pages, by the name a page file gives them: the stock
 # keyboards the Editor adds for a component's `key`, whose value is the same
@@ -41,10 +46,17 @@ from nxwright.project.page_block import PageBlock
 SYSTEM_PAGES = {"keyboard": 1, "keypad": 2, "speed-dial": 3, "chinese-input": 4}
 # Bytes 16 to 19 of a page whose lock has no password.
 NO_LOCK_PASSWORD = bytes(4)
-# Bytes 21 and 22, the same on every page seen.
-HEADER_21 = bytes.fromhex("4f21")
-_HEADER_40_START = bytes([0x01, *CURRENT_VERSION])
 _HEADER_40_END = bytes(12)
+
+
+def default_header_21(brand: Brand) -> bytes:
+    """Returns the header bytes 21 and 22 that every page of a project of
+    `brand` has: its letter, then 21."""
+    return bytes([brand.project_letter, 0x21])
+
+
+# Bytes 21 and 22 of every page of a Nextion project.
+HEADER_21 = default_header_21(NEXTION)
 
 
 @dataclass(frozen=True)
@@ -53,34 +65,42 @@ class PageHeader:
     name of SYSTEM_PAGES or the number of an unknown mark, or None for an
     ordinary page; whether the page is locked, or the number of a lock value
     other than 0 and 1; the password of the page's lock, as 4 bytes of
-    password_hash, or NO_LOCK_PASSWORD; and the page's bytes 21 and 22."""
+    password_hash, or NO_LOCK_PASSWORD; and the page's bytes 21 and 22, or
+    None for those that every page of the project's brand has
+    (default_header_21)."""
     system_page: object = None
     locked: object = False
     lock_password_hash: bytes = NO_LOCK_PASSWORD
-    header_21: bytes = HEADER_21
+    header_21: object = None
 
 
-def header_16(header: PageHeader) -> bytes:
-    """Returns the header bytes 16 to 23 of a page."""
+def header_16(header: PageHeader, brand: Brand = NEXTION) -> bytes:
+    """Returns the header bytes 16 to 23 of a page in a project of
+    `brand`."""
     mark = SYSTEM_PAGES.get(header.system_page, header.system_page or 0)
-    return (header.lock_password_hash + bytes([int(header.locked)]) + header.header_21
+    header_21 = default_header_21(brand) if header.header_21 is None else header.header_21
+    return (header.lock_password_hash + bytes([int(header.locked)]) + header_21
             + bytes([mark]))
 
 
-def header_40(encoding_code: int) -> bytes:
-    """Returns the header bytes 40 to 55 of a page in a project whose
-    encoding has the number `encoding_code`."""
-    return _HEADER_40_START + bytes([encoding_code]) + _HEADER_40_END
+def _header_40_start(brand: Brand) -> bytes:
+    return bytes([0x01, *brand.current_version])
 
 
-def header_40_form_known(field_40: bytes) -> bool:
+def header_40(encoding_code: int, brand: Brand = NEXTION) -> bytes:
+    """Returns the header bytes 40 to 55 of a page in a project of `brand`
+    whose encoding has the number `encoding_code`."""
+    return _header_40_start(brand) + bytes([encoding_code]) + _HEADER_40_END
+
+
+def header_40_form_known(field_40: bytes, brand: Brand = NEXTION) -> bool:
     """Returns whether a page's header bytes 40 to 43, the start of
-    `field_40`, are in a form that an Editor from 1.60.1 to the current one
-    writes (editor_version.py). The current form ends with the encoding's
-    number, and an older form ends with 0."""
-    if field_40[:3] == _HEADER_40_START:
+    `field_40`, are in a form that `brand`'s editor writes, from its oldest
+    version to its current one (editor_version.py). The current form ends
+    with the encoding's number, and an older form ends with 0."""
+    if field_40[:3] == _header_40_start(brand):
         return True
-    return field_40[0] == 0x01 and is_checked_version(field_40[1], field_40[2]) \
+    return field_40[0] == 0x01 and is_checked_version(field_40[1], field_40[2], brand) \
         and field_40[3] == 0
 
 

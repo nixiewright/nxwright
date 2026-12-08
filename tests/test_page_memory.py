@@ -10,7 +10,7 @@ from nxwright.project.page_block import Attribute, PageBlock, PageObject
 from nxwright.project.memory_table import Part, memory_table, read_memory_table
 from nxwright.project.page_memory import (Unmeasured, global_memory, measure_page, page_memory,
                                           project_memory)
-from nxwright.project.screen_models import MODELS, model_named
+from nxwright.project.screen_models import NEXTION, model_named, models_of
 from nxwright.project.component_defaults import nxwright_defaults
 
 TABLE = """
@@ -136,7 +136,8 @@ class ShippedTableTest(unittest.TestCase):
     def test_every_series_and_model(self):
         table = memory_table()
         self.assertEqual(set(table.series), {"T", "K", "P", "E", "F"})
-        self.assertEqual(set(table.memory), {model.name for model in MODELS})
+        # The memory probe has measured the Nextion models alone so far.
+        self.assertEqual(set(table.memory), {model.name for model in models_of(NEXTION)})
         for letter, costs in table.series.items():
             with self.subTest(series=letter):
                 self.assertIn("text", costs.types)

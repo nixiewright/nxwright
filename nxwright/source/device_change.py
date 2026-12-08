@@ -24,12 +24,20 @@ takes seconds. Each font can keep its orientation, because the Nextion
 Editor accepts a font in any orientation. Its compile turns each font as
 needed, and its design view draws a font the same in every orientation.
 
+A screen model of another brand, such as a TJC screen in place of a Nextion
+one, changes the folder like any other model. The next build writes the new
+brand's marks in the project file (page_header.py). A page file that keeps
+bytes 21 and 22 of its header, under header_21, because they are not the
+ones every page of the old brand has, gets the new brand's letter in place
+of the old one, and keeps its second byte.
+
 After a change, the folder's checks say what the build then refuses, such as
 a component past a smaller screen's edge, a type the new series lacks, or a
 text the new encoding cannot store.
 """
 from dataclasses import dataclass, replace
 from pathlib import Path
+import re
 
 from nxwright import NxwrightError
 from nxwright.source.folder_index import APP_FILE, FolderIndex, text_on_disk
@@ -48,6 +56,11 @@ from nxwright.source.source_folder import (app_text_in, folder_byte_reader, fold
                                            read_bytes, resource_paths, screen_copy_path)
 from nxwright.source.resource_adding import encodings_taken
 
+# The line of a page file's [page] table that keeps bytes 21 and 22 of the
+# page's header, as extract writes it (page_source._header_keys): its start,
+# the first byte, then the rest.
+_HEADER_21_LINE = re.compile(r'^(\s*header_21\s*=\s*\{\s*bytes\s*=\s*")([0-9a-fA-F]{2})'
+                             r'([0-9a-fA-F]{2}"\s*\}\s*)$', re.MULTILINE)
 # A note names at most this many runs of the characters a converted font
 # leaves out, and counts the rest. A one-byte font leaves out at most some
 # 50 runs, all named. A gb2312 font made one-byte leaves out thousands,
@@ -128,6 +141,9 @@ def device_change_files(source_folder: Path, screen: str = None, rotation: int =
         return {}, []
     told = told or (lambda line: None)
     files = _page_files(source_folder, app, new.page_size, told)
+    if new.model.brand != old.model.brand:
+        files.update(_pages_of_new_brand(source_folder, app, old.model.brand, new.model.brand,
+                                         files))
     notes = []
     if (new.rotation, new.encoding) != (old.rotation, old.encoding):
         fonts, notes = _changed_fonts(source_folder, app, old, new, told)
@@ -170,6 +186,26 @@ def _page_files(source_folder: Path, app: dict, page_size: tuple, told) -> dict:
                 edited = edited.replace("\n", "\r\n")
             files[path] = edited.encode("utf-8")
     return files
+
+
+def _pages_of_new_brand(source_folder: Path, app: dict, old_brand, new_brand,
+                        files: dict) -> dict:
+    """Returns {path: new bytes} of each page file whose header_21 starts
+    with `old_brand`'s letter, that letter replaced by `new_brand`'s. The
+    file's text is taken from `files`, {path: new bytes}, when it is there,
+    so that an edit already made is kept."""
+    old_letter = "%02x" % old_brand.project_letter
+    new_letter = "%02x" % new_brand.project_letter
+    changed = {}
+    for page in app["pages"]:
+        path = page_toml_path(page)
+        text = (files.get(path) or read_bytes(source_folder / path)).decode("utf-8")
+        edited = _HEADER_21_LINE.sub(
+            lambda found: found[1] + (new_letter if found[2].lower() == old_letter
+                                      else found[2]) + found[3], text)
+        if edited != text:
+            changed[path] = edited.encode("utf-8")
+    return changed
 
 
 def _changed_fonts(source_folder: Path, app: dict, old, new, told) -> tuple:

@@ -2,6 +2,8 @@
 
 What is known about the project file (`.HMI`) of the Nextion Editor, the vendor's Windows program for designing Nextion screens. The vendor does not document it. The facts here were checked against Nextion Editor 1.68.2.
 
+The TJC Editor, TJC's editor for its own screens, writes project files of the same form, apart from a letter of its own and its version, which this page notes where they appear. Its facts were checked against the TJC Editor 1.68.3.
+
 The full byte-by-byte layouts are in the modules that read and write each part, so that the code and its description cannot drift apart. This page explains how the parts fit together.
 
 The [community format notes by vladtsvetkov880-hub](https://github.com/vladtsvetkov880-hub/nextion-hmi-format) (MIT license) were the starting point for the container and the checksum. nxwright does not copy or call that project's code.
@@ -61,8 +63,8 @@ The page header:
 - **Byte 23 marks the Nextion Editor's system pages**, the stock keyboards it adds for a component's `key`. Its value is the same number as the `key`: 1 for the full qwerty keyboard (keybdA), 2 for the numeric keyboard (keybdB), 3 for the speed dial (keybdC), 4 for Chinese input (keybdAP), and 0 for any other page. The Nextion Editor shows system pages with their own icon, and can reset one to its stock version. A project may change them.
 - **Byte 20 is 1 while the page is locked.** The Nextion Editor will not let a locked page be changed until it is unlocked, and it adds its keyboards locked.
   - A lock may have a password. Bytes 16 to 19 contain the password's hash, calculated like the project password's (`password_hash` in `project/device_settings.py`), and are zero when the lock has no password.
-- **Bytes 21 and 22** are `4f 21` on every page seen.
-- **Bytes 40 to 43 give the version of the Nextion Editor that last wrote the page, and the project's character encoding.** Byte 40 is 1, bytes 41 and 42 are the second and third numbers of the version, and byte 43 is the encoding's number. The Nextion Editor 1.68.2 writes `01 44 02 03` in a project in iso-8859-1: 0x44 is 68, and iso-8859-1 is encoding 3.
+- **Bytes 21 and 22** are `4f 21` on every page seen, and `55 21` on every page the TJC Editor wrote.
+- **Bytes 40 to 43 give the version of the Nextion Editor that last wrote the page, and the project's character encoding.** Byte 40 is 1, bytes 41 and 42 are the second and third numbers of the version, and byte 43 is the encoding's number. The Nextion Editor 1.68.2 writes `01 44 02 03` in a project in iso-8859-1: 0x44 is 68, and iso-8859-1 is encoding 3. The TJC Editor 1.68.3 writes `01 44 03 03`.
   - The releases from 1.60.1 to 1.68.1 write 0 in byte 43, and do not record the encoding: `01 3d 02 00` for 1.61.2, `01 43 01 00` for 1.67.1, `01 44 01 00` for 1.68.1. The form of 1.68.2, with the encoding, is called the newer form below.
   - The Nextion Editor writes these bytes only when it writes the page, so a project can have pages in several forms. One project had the form of 1.68.1 on 32 of its 38 pages, and the form of 1.68.2 on the rest.
   - Changing the encoding rewrites every page.
@@ -107,14 +109,14 @@ Colours are stored as **RGB565**: 5 bits of red, 6 of green, 5 of blue.
 
 ### The device settings
 
-The header of the manifest contains the project's device settings: the screen model (by a device ID), its series, the rotation, the character encoding, and the other options of the Nextion Editor's device settings page. `nxwright/project/device_settings.py` lists each one's bytes, and `nxwright/project/screen_models.py` lists the 27 models.
+The header of the manifest contains the project's device settings: the screen model (by a device ID), its series, the rotation, the character encoding, and the other options of the Nextion Editor's device settings page. `nxwright/project/device_settings.py` lists each one's bytes, and `nxwright/project/screen_models.py` lists the 27 models, and the TJC models nxwright knows.
 
-A model's device ID is the CRC of its full name, such as `NX3224T024_011`, stored little-endian. The CRC is the one the two stamps use (see Checksums), fed the name one byte at a time.
+A model's device ID is the CRC of its full name, such as `NX3224T024_011` or `TJC3224T024_011`, stored little-endian. The CRC is the one the two stamps use (see Checksums), fed the name one byte at a time.
 
 The header also gives the manifest's stamp (bytes 0 to 3), its own size (bytes 4 to 7), and where the list of entries starts and how many entries it has (bytes 24 to 31). In every project seen, its remaining bytes have these values:
 
-- Bytes 8, 10, and 14 are `0x01`, `0x21`, and `0x4f`.
-- Bytes 9 and 36 are the second and third numbers of the version of the Nextion Editor that last saved the project: `0x44` and 2 for 1.68.2, `0x3d` and 2 for 1.61.2.
+- Bytes 8, 10, and 14 are `0x01`, `0x21`, and `0x4f`. The TJC Editor writes `0x55` in byte 14.
+- Bytes 9 and 36 are the second and third numbers of the version of the Nextion Editor that last saved the project: `0x44` and 2 for 1.68.2, `0x3d` and 2 for 1.61.2, and `0x44` and 3 for the TJC Editor 1.68.3.
 - Byte 65 is 3 in a project saved by 1.68.2, 2 in one saved by 1.67.1 or 1.68.1, and 0 in one saved by 1.60.1 to 1.65.1.
 - Byte 37, bytes 40 to 64, and bytes 66 to 95 are 0.
 

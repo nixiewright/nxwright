@@ -1,8 +1,10 @@
 """The screen models nxwright knows, and what a project file stores for each.
 
-Each model has a brand, which is the maker of the screen. A brand has its
-own editor, which writes the files for its models. Every model in the table
-below is a Nextion model.
+Each model has a brand, which is the maker of the screen: Nextion or TJC. A
+brand has its own editor, which writes the files for its models. A TJC
+screen can replace the Nextion screen of the same size and series, and TJC's
+editor, the TJC Editor, is the Nextion Editor with a Chinese interface and
+marks of its own in the files it writes.
 
 A project specifies its screen model by a device ID, in bytes 16 to 19 of
 its manifest, and the model's series in byte 11. The device ID is the CRC
@@ -20,9 +22,8 @@ the size of a new project's pages. Some models are listed taller than wide,
 although their names suggest the opposite (NX3224T024 is 240 by 320).
 
 The series codes, stamp numbers, and screen sizes were read from projects
-the Nextion Editor saved, one per model, and from the Nextion Editor's list
-of models, which also gives each model's diagonal, flash, RAM, and
-processor frequency.
+each brand's editor saved, one per model, and from its list of models, which
+also gives each model's diagonal, flash, RAM, and processor frequency.
 """
 from dataclasses import dataclass
 from typing import Optional
@@ -43,11 +44,26 @@ _PICTURE_FORMATS = {"T": FORMAT_RAW, "K": FORMAT_RAW, "F": FORMAT_RAW_WITH_HEADE
 class Brand:
     """A brand of screens. Each brand has its own editor, which writes the
     files for the brand's models. `name` is the name nxwright uses for the
-    brand, such as "Nextion"."""
+    brand, such as "Nextion", and `editor` the name of its editor in
+    messages, such as "the Nextion Editor".
+
+    `project_letter` is the letter the brand's editor writes at manifest
+    byte 14 and page header byte 21 of a project file. `oldest_version`
+    and `current_version` are the second and third numbers of the oldest
+    version of the editor whose projects nxwright was checked with, and of
+    the version whose form the build writes (editor_version.py)."""
     name: str
+    editor: str
+    project_letter: int
+    oldest_version: tuple
+    current_version: tuple
 
 
-NEXTION = Brand("Nextion")
+NEXTION = Brand("Nextion", "the Nextion Editor", ord("O"), (60, 1), (68, 2))
+TJC = Brand("TJC", "the TJC Editor", ord("U"), (68, 3), (68, 3))
+# What the TJC Editor calls each series it shares with Nextion, and the
+# Nextion series its models behave like.
+_TJC_SERIES = {"T0": "T", "K0": "K", "T1": "F", "X5": "P"}
 
 
 @dataclass(frozen=True)
@@ -95,7 +111,9 @@ class ScreenModel:
         in a list of models, such as "5.0 inch, 800 x 480, flash 128 MB, RAM
         512 KB, 200 MHz". If the model has a `brand_series`, the specs start
         with it, as in "X5, 5.0 inch, ..."."""
-        specs = "%.1f inch, %d x %d, flash %d MB, RAM %g KB, %d MHz" % (
+        # Python writes a float with as few digits as give it back: 2.4 as
+        # "2.4", 5.0 as "5.0", and 1.28 as "1.28".
+        specs = "%s inch, %d x %d, flash %d MB, RAM %g KB, %d MHz" % (
             self.inches, self.width, self.height, self.flash_mb, self.ram_bytes / 1024,
             self.frequency_mhz)
         return "%s, %s" % (self.brand_series, specs) if self.brand_series else specs
@@ -112,9 +130,8 @@ def device_id_of(full_name: str) -> bytes:
     return word_crc(CRC_START, full_name.encode("ascii")).to_bytes(4, "little")
 
 
-# Every model's full name ends in "_011" in the Nextion Editor's list of
-# models, as in "NX3224T024_011". The table below leaves that ending out of
-# each name.
+# Every model's full name ends in "_011" in each editor's list of models, as
+# in "NX3224T024_011". The table below leaves that ending out of each name.
 _FULL_NAME_END = "_011"
 
 
@@ -122,6 +139,13 @@ def _model(name: str, stamp_number: int, width: int, height: int, inches: float,
            ram_bytes: int, frequency_mhz: int) -> ScreenModel:
     return ScreenModel(name, device_id_of(name + _FULL_NAME_END), stamp_number, width, height,
                        inches, flash_mb, ram_bytes, frequency_mhz)
+
+
+def _tjc_model(tjc_series: str, name: str, stamp_number: int, width: int, height: int,
+               inches: float, flash_mb: int, ram_bytes: int, frequency_mhz: int) -> ScreenModel:
+    return ScreenModel(name, device_id_of(name + _FULL_NAME_END), stamp_number, width, height,
+                       inches, flash_mb, ram_bytes, frequency_mhz, TJC, _TJC_SERIES[tjc_series],
+                       brand_series=tjc_series)
 
 
 MODELS = (
@@ -152,6 +176,12 @@ MODELS = (
     _model("NX4848E028", 0xbf81fb57, 480, 480, 2.8, 128, 524288, 200),
     _model("NX4848E040", 0xd25c2cb3, 480, 480, 4.0, 128, 524288, 200),
     _model("NX4880E043", 0x7e7b6d4d, 480, 800, 4.3, 128, 524288, 200),
+    _tjc_model("T0", "TJC3224T024", 0x32f2d7ac, 240, 320, 2.4, 4, 3584, 48),
+    _tjc_model("K0", "TJC3224K024", 0xf21ef4de, 240, 320, 2.4, 16, 3584, 48),
+    _tjc_model("T1", "TJC2424T112", 0x218f9578, 240, 240, 1.28, 4, 3584, 64),
+    _tjc_model("T1", "TJC3224T124", 0x052f0572, 240, 320, 2.4, 4, 3584, 64),
+    _tjc_model("X5", "TJC4848X540", 0xf5ad9bbf, 480, 480, 4.0, 128, 524288, 200),
+    _tjc_model("X5", "TJC8048X543", 0xc186697a, 800, 480, 4.3, 128, 524288, 200),
 )
 _BY_NAME = {model.name: model for model in MODELS}
 _BY_ID = {model.device_id: model for model in MODELS}

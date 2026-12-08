@@ -55,7 +55,7 @@ nxwright new app --screen NX8048P050 --name "Living room"
 
 `new` starts a source folder for a new project, with one blank page the size of the screen and one font, so that you can add a first text and build.
 
-- `--screen`, `--rotation`, `--encoding`: the device settings. The rotation is 0 by default, and the encoding `iso-8859-1`.
+- `--screen`, `--rotation`, `--encoding`: the device settings. The screen is a Nextion model, such as `NX8048P050`, or a TJC model, such as `TJC3224T024`. The rotation is 0 by default, and the encoding `iso-8859-1`, also for a TJC model, though the TJC Editor starts its own projects in `gb2312`.
 - `--language`: the code's language, `nxlang` by default, or `nextion` for strict Nextion syntax ([language.md](language.md)).
 - `--name`: the name nxwright shows for the app. By default, the folder's name. The name is stored in `app.toml`, so it does not change if you later rename the folder.
 - If you leave out the device settings or the language, the command prompts for them.
@@ -767,6 +767,7 @@ nxwright device app --screen NX4832T035 --rotation 90 --encoding utf-8
 
 - Each page takes the new screen's size, at its rotation: each page file's `w` and `h` change.
 - Every component keeps its place and its size.
+- A screen of the other brand, such as a TJC screen in place of a Nextion one, changes the folder in the same way. The build writes that brand's marks in the project file, and a page file's `header_21` takes its letter ([source-folder.md](source-folder.md)).
 - Pictures, animations, and sounds stay as they are. The build makes the pictures' screen copies for the series and the rotation, and the Nextion Editor makes an animation's `.screen.gmov` file again when it compiles.
 - For a picture whose file is of a type nxwright does not decode, the folder keeps the project's screen copy, such as `pictures/logo.screen` ([source-folder.md](source-folder.md#layout)). The command makes that screen copy again from the pixels it contains, in the new screen's format and rotation. If the picture is partly transparent, and the new screen's format cannot store transparency, the command stops and writes nothing. The Nextion Editor blends such a picture with white, working from the picture's file, and nxwright cannot decode that file.
 
