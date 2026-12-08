@@ -31,9 +31,12 @@ bytes 21 and 22 of its header, under header_21, because they are not the
 ones every page of the old brand has, gets the new brand's letter in place
 of the old one, and keeps its second byte.
 
-After a change, the folder's checks say what the build then refuses, such as
-a component past a smaller screen's edge, a type the new series lacks, or a
-text the new encoding cannot store.
+After a change, change_device runs the folder's checks to find what the
+build will now refuse, such as a component past a smaller screen's edge, a
+type the new series lacks, or a text the new encoding cannot store.
+preview_device_change runs the same checks for a new screen without writing
+anything. `nxwright device --brand` uses it to list the errors before the
+user confirms the switch (brand_switch.py).
 """
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -46,6 +49,7 @@ from nxwright.project.device_settings import encoding_code, is_unknown_encoding
 from nxwright.project.media_files import turned_video, video_frames, video_rotation
 from nxwright.project.screen_copy import (FORMAT_COMPRESSED, OPAQUE, ROTATIONS,
                                           decode_screen_copy, encode_screen_copy)
+from nxwright.project.editor_limits import components_past_the_screen
 from nxwright.project.screen_models import model_named
 from nxwright.project.zi_font import converted_font, font_facts
 from nxwright.source.device_keys import settings_from_keys
@@ -53,7 +57,8 @@ from nxwright.source.folder_check import check_folder
 from nxwright.source.page_source import RAW_KEY, page_toml_path
 from nxwright.source.source_folder import (app_text_in, folder_byte_reader, folder_lister,
                                            folder_reader, kept_picture_paths, read_app,
-                                           read_bytes, resource_paths, screen_copy_path)
+                                           read_bytes, read_folder_source, resource_paths,
+                                           screen_copy_path)
 from nxwright.source.resource_adding import encodings_taken
 
 # The line of a page file's [page] table that keeps bytes 21 and 22 of the
@@ -107,6 +112,82 @@ def change_device(source_folder: Path, screen: str = None, rotation: int = None,
                              listed=folder_lister(source_folder))
         refusals = ["%s: %s" % (finding.place, finding.message) for finding in check.errors()]
     return DeviceChange(list(files), notes, refusals)
+
+
+@dataclass
+class DevicePreview:
+    """The result of a change of screen, worked out without writing
+    anything. `refusals` lists the errors the folder's checks would then
+    find, in the same form as DeviceChange.refusals. `past_the_edge` lists
+    the components that would reach past the new screen's edge, whatever its
+    series, leaving out those already in `refusals`. Each entry is a line
+    such as "pages/home.page.toml: component `t0` reaches past the screen,
+    which is 480 by 272 at this rotation". `impossible` is None, or the
+    error that keeps the change from being made, such as a picture the new
+    screen cannot store. When it is set, the other two lists are empty."""
+    refusals: list
+    past_the_edge: list
+    impossible: str = None
+
+
+def preview_device_change(source_folder: Path, screen: str) -> DevicePreview:
+    """Returns the DevicePreview of changing the source folder's screen model
+    to the one named `screen`. The folder's checks read the files that
+    device_change_files would write, and the other files from disk.
+
+    Only some series make the build fail on a component past the screen's
+    edge (editor_limits.SERIES_REFUSING_PLACES_PAST_THE_SCREEN). To warn
+    about it on the other series too, the function compares each
+    component's place and size with the new screen's size. It builds the
+    pages as they are now, because a change of screen keeps each
+    component's place and size. A page that does not build is skipped, and
+    the checks report its error."""
+    source_folder = Path(source_folder)
+    try:
+        files, _ = device_change_files(source_folder, screen=screen)
+    except NxwrightError as error:
+        return DevicePreview([], [], str(error))
+    changed = {Path(path).as_posix(): data for path, data in files.items()}
+    on_disk, bytes_on_disk = folder_reader(source_folder), folder_byte_reader(source_folder)
+
+    def read(path: str) -> str:
+        if path in changed:
+            return changed[path].decode("utf-8-sig").replace("\r\n", "\n")
+        return on_disk(path)
+
+    def read_changed_bytes(path: str, size: int = None) -> bytes:
+        if path in changed:
+            return changed[path] if size is None else changed[path][:size]
+        return bytes_on_disk(path, size)
+
+    check = check_folder(read, lambda path: path in changed or (source_folder / path).is_file(),
+                         read_bytes=read_changed_bytes, listed=folder_lister(source_folder))
+    refusals = ["%s: %s" % (finding.place, finding.message) for finding in check.errors()]
+    settings = settings_from_keys(read_app(source_folder))
+    page_size = replace(settings, model=model_named(screen)).page_size
+    return DevicePreview(refusals, _past_the_edge(source_folder, page_size, refusals))
+
+
+def _past_the_edge(source_folder: Path, page_size: tuple, refusals: list) -> list:
+    """Returns the lines of DevicePreview.past_the_edge for the folder's
+    pages as they are now. `page_size` is the new screen's (width, height)
+    at the folder's rotation."""
+    try:
+        folder = read_folder_source(folder_reader(source_folder), skip_broken_pages=True)
+    except NxwrightError:
+        return []
+    found = []
+    for page_id, page in enumerate(folder.app["pages"]):
+        try:
+            block = folder.build_page(page_id, [])
+        except NxwrightError:
+            continue
+        path = page_toml_path(page)
+        for _, message in components_past_the_screen(block, page_size):
+            if not any(refusal.startswith(path) and refusal.endswith(message)
+                       for refusal in refusals):
+                found.append("%s: %s" % (path, message))
+    return found
 
 
 def device_change_files(source_folder: Path, screen: str = None, rotation: int = None,

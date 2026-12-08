@@ -321,3 +321,50 @@ def model_named(name: str) -> ScreenModel:
 def model_with_id(device_id: bytes):
     """Returns the model whose device ID is `device_id`, or None."""
     return _BY_ID.get(bytes(device_id))
+
+
+# How the models of another brand match a model's pixel size (models_like).
+SAME_SIZE = "same size"
+BIGGER_SIZE = "closest bigger size"
+NONE_AS_BIG = "none as big"
+
+
+@dataclass(frozen=True)
+class SizeMatch:
+    """The models of another brand that a project can switch to from a
+    given model, and how their pixel size matches that model's. `kind` is
+    SAME_SIZE, BIGGER_SIZE, or NONE_AS_BIG. `models` lists the models of the
+    given model's series first, then the others, each group in the order of
+    MODELS."""
+    kind: str
+    models: tuple
+
+
+def models_like(model: ScreenModel, brand: Brand) -> SizeMatch:
+    """Returns the models of `brand` that match the pixel size of `model`,
+    a model of another brand.
+
+    The candidates are the models of the same width and height. When there
+    are none, they are those of the closest bigger size: at least as wide
+    and as tall, with the fewest pixels. When no model is as wide and as
+    tall, they are those with the most pixels. Among the candidates, if
+    some have the diagonal of `model`, only those are kept."""
+    others = models_of(brand)
+    size = (model.width, model.height)
+    same = [other for other in others if (other.width, other.height) == size]
+    bigger = [other for other in others
+              if other.width >= model.width and other.height >= model.height]
+    if same:
+        kind, found = SAME_SIZE, same
+    elif bigger:
+        least = min(_pixels(other) for other in bigger)
+        kind, found = BIGGER_SIZE, [other for other in bigger if _pixels(other) == least]
+    else:
+        most = max(_pixels(other) for other in others)
+        kind, found = NONE_AS_BIG, [other for other in others if _pixels(other) == most]
+    found = [other for other in found if other.inches == model.inches] or found
+    return SizeMatch(kind, tuple(sorted(found, key=lambda other: other.series != model.series)))
+
+
+def _pixels(model: ScreenModel) -> int:
+    return model.width * model.height

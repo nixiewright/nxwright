@@ -25,6 +25,8 @@ You can mix the two. `nxwright compile --project-file` also writes the project f
 
 `nxwright compile` works for every series of TJC screens, and for every series of Nextion screens: Basic, Enhanced, Intelligent, Discovery, and Edge. See [compile](commands.md#compile) for its options, and for what it rejects.
 
+To move your app from a Nextion screen to a TJC screen, or back, run `nxwright device app --brand TJC` or `--brand Nextion`. It lets you choose among the other brand's screens of the same size ([device](commands.md#a-screen-of-the-other-brand)).
+
 ### The firmware
 
 Every TFT file contains the screen's firmware, the program that runs your app on the screen. Nextion makes the firmware, so nxwright does not ship it. The compile takes it from an installed Nextion Editor, or can download the Nextion Editor's zip, about 50 MB, from Nextion's site. See [The firmware](commands.md#the-firmware) for every source, and for how to choose one.

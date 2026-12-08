@@ -763,17 +763,28 @@ Details:
 
 ```
 nxwright device app --screen NX4832T035 --rotation 90 --encoding utf-8
+nxwright device app --brand TJC
 ```
 
-`device` changes the folder's screen model, its rotation, its character encoding, or any of them.
+`device` changes the folder's screen model, its rotation, its character encoding, or any of them. With `--brand`, it switches the folder to a screen of the other brand, Nextion or TJC ([A screen of the other brand](#a-screen-of-the-other-brand)).
 
 ### A new screen
 
 - Each page takes the new screen's size, at its rotation: each page file's `w` and `h` change.
 - Every component keeps its place and its size.
-- A screen of the other brand, such as a TJC screen in place of a Nextion one, changes the folder in the same way. The build writes that brand's marks in the project file, and a page file's `header_21` takes its letter ([source-folder.md](source-folder.md)).
+- Switching to a screen of the other brand, such as a TJC screen in place of a Nextion one, changes the folder in the same way, whether you give the screen with `--screen` or choose it with `--brand`. The build writes that brand's marks in the project file, and a page file's `header_21` gets that brand's letter ([source-folder.md](source-folder.md)).
 - Pictures, animations, and sounds stay as they are. The build makes the pictures' screen copies for the series and the rotation, and the Nextion Editor makes an animation's `.screen.gmov` file again when it compiles.
 - For a picture whose file is of a type nxwright does not decode, the folder keeps the project's screen copy, such as `pictures/logo.screen` ([source-folder.md](source-folder.md#layout)). The command makes that screen copy again from the pixels it contains, in the new screen's format and rotation. If the picture is partly transparent, and the new screen's format cannot store transparency, the command stops and writes nothing. The Nextion Editor blends such a picture with white, working from the picture's file, and nxwright cannot decode that file.
+
+### A screen of the other brand
+
+In a folder for a Nextion screen, `--brand TJC` lists the TJC screens that have the same size in pixels, and asks which one to switch to. `--brand Nextion` does the same the other way round. When some of these screens also have the same diagonal, only those are listed. Screens whose series behaves like yours come first, marked `same series`. `--brand` cannot be combined with the other options.
+
+- If the other brand has no screen of the same size, `device` offers those of the closest bigger size. If none is as big as yours, it offers the biggest ones, and the parts of your pages past the new screen's edges will be cut off.
+- Before writing anything, `device` lists the errors the build would report on the screen you chose, and the components that would reach past its edges. Only some series report a component past the edge as an error ([What a series refuses](build-rules.md#what-a-series-refuses)), so on the other series, the list of those components is the only warning you get.
+- If `device` cannot switch to the screen you chose, for example because a picture is partly transparent and the new screen cannot store transparency, you can choose another.
+
+Without a terminal, such as in a script, `device --brand` writes nothing, and lists the screens to choose from. Pass one of them with `--screen`.
 
 ### A new rotation
 

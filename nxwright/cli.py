@@ -34,6 +34,7 @@ from nxwright.project.screen_copy import ROTATIONS
 from nxwright.project.screen_models import MODELS, model_named
 from nxwright.project.zi_font import GRID_ENCODINGS, font_facts
 from nxwright.source.defines import DEFINE_OPTION, define_arguments, overriding_defines
+from nxwright.source.brand_switch import NoAnswer, chosen_model
 from nxwright.source.device_change import change_device
 from nxwright.source.folder_check import check_folder
 from nxwright.source.formatting import format_folder
@@ -402,8 +403,18 @@ def _run_rename(arguments) -> str:
 
 
 def _run_device(arguments) -> str:
+    screen = arguments.screen
+    if arguments.brand is not None:
+        if (arguments.screen, arguments.rotation, arguments.encoding) != (None, None, None):
+            raise NxwrightError("--brand cannot be combined with --screen, --rotation, or "
+                                "--encoding")
+        try:
+            screen = chosen_model(arguments.source_folder, arguments.brand,
+                                  _terminal_asker(), lambda line: print(line, flush=True))
+        except NoAnswer as error:
+            raise _NoAnswer(str(error)) from None
     # Each step as it starts, at once: a video can take a while.
-    change = change_device(arguments.source_folder, arguments.screen, arguments.rotation,
+    change = change_device(arguments.source_folder, screen, arguments.rotation,
                            arguments.encoding, told=lambda line: print(line, flush=True))
     if not change.written:
         return "%s already has these settings; nothing written" % arguments.source_folder
@@ -1003,11 +1014,17 @@ _SUBCOMMANDS = [
      "each of its characters that the new encoding has, and the command lists the ones it "
      "loses. Components keep their places and sizes, so the command then lists what the build "
      "refuses, such as a component past a smaller screen's edge, or a text the new encoding "
-     "cannot store. If a font cannot be converted, the command stops and writes nothing.",
+     "cannot store. If a font cannot be converted, the command stops and writes nothing. "
+     "With --brand, the command lists the other brand's screens of the same size, and asks "
+     "which one to switch to. Before writing anything, it lists the errors the build would "
+     "report on that screen.",
      [("source_folder", {"type": Path, "help": "the source folder"}),
       ("--screen", {"help": "the new screen model, such as NX8048P050"}),
       ("--rotation", {"type": int, "choices": ROTATIONS, "help": "the new rotation, in degrees"}),
-      ("--encoding", {"help": "the new character encoding, such as utf-8"})]),
+      ("--encoding", {"help": "the new character encoding, such as utf-8"}),
+      ("--brand", {"help": "switch to a screen of this brand, Nextion or TJC, of the same "
+                           "size as the folder's screen. You choose which one in the "
+                           "terminal."})]),
     ("new-page", _run_new_page, "add a blank page to a source folder",
      "Adds a blank page the size of the screen, at the folder's rotation, as `new` starts page0, "
      "with an empty code file, and lists it last in app.toml. Without a name, it takes the first "

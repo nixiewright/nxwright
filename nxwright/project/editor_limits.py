@@ -362,18 +362,28 @@ def check_component_places(page: PageBlock, screen: ScreenModel, page_size: tupl
     the component's number in the page."""
     if screen.series not in SERIES_REFUSING_PLACES_PAST_THE_SCREEN:
         return
+    for index, message in components_past_the_screen(page, page_size)[:1]:
+        error = NxwrightError(after_start(where, message))
+        error.table = index
+        raise error
+
+
+def components_past_the_screen(page: PageBlock, page_size: tuple) -> list:
+    """Returns (number in the page, message) for each component of the page
+    that reaches past the screen, whatever the screen's series. `page_size`
+    is the screen's (width, height) at its rotation. A component without a
+    place is left out."""
     width, height = page_size
+    found = []
     for index, page_object in enumerate(page.objects[1:], start=1):
         place = [page_object.attribute(key) for key in ("x", "y", "w", "h")]
         if None in place:
             continue
         x, y, w, h = (int.from_bytes(value, "little") for value in place)
         if x + w > width or y + h > height:
-            error = NxwrightError(after_start(
-                where, "%s reaches past the screen, which is %d by %d at this rotation"
-                % (object_label(page_object, index), width, height)))
-            error.table = index
-            raise error
+            found.append((index, "%s reaches past the screen, which is %d by %d at this "
+                                 "rotation" % (object_label(page_object, index), width, height)))
+    return found
 
 
 # Attributes code can change on the other series that the Editor's compile

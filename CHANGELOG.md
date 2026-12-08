@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.15] - 2026-12-07
+
+- `nxwright device --brand TJC` or `--brand Nextion` switches a folder to a screen of the other brand.
+
 ### [0.6.14] - 2026-12-07
 
 - The build and `nxwright check` now count each page's memory on TJC screens too, and fail a page that takes more memory than its TJC model lists. They used to warn that the memory of a TJC screen was not checked.
