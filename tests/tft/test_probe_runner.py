@@ -31,9 +31,10 @@ from nxwright.tft import firmware as tft_firmware
 from tools.tft.probing import (component_probes, copied_rejections, first_probes,
                                packaging_probes, probe_runner)
 from tools.tft import probe as probe_command
-from tools.tft.probing.probe_runner import (CompileFailed, EditorTool, Probe, ProbeError,
-                                        ProbeMismatch, drop, kept_from_the_editor,
-                                        refuse_unless_deletable, run_probes)
+from tools.tft.probing.probe_runner import (CompileFailed, CouldNotRun, EditorTool, Probe,
+                                        ProbeError, ProbeMismatch, drop,
+                                        kept_from_the_editor, refuse_unless_deletable,
+                                        run_probes)
 from nxwright.tft.tft_file import firmware_names, read_tft
 from tests.tft.made_tft import made_tft, made_user_code
 from tests.tft.stand_in_firmware import stand_in_firmware, write_editor_folder
@@ -1174,6 +1175,20 @@ class AllModulesTest(unittest.TestCase):
             with self.subTest(options=options), mock.patch("sys.stderr", io.StringIO()), \
                     self.assertRaises(SystemExit):
                 probe_command.main(["run", *options])
+
+
+class AdpcmSoundTest(unittest.TestCase):
+    """The probe of an ADPCM sound needs ffmpeg to make its sound."""
+
+    def test_without_ffmpeg_the_probe_could_not_run(self):
+        from tools.tft.probing import resampled_sound_probes
+        change = resampled_sound_probes.with_a_sound(44100, "adpcm", 1)
+        with (tempfile.TemporaryDirectory() as work,
+              mock.patch.object(resampled_sound_probes, "find_ffmpeg", return_value=None)):
+            folder = Path(work) / "P"
+            folder.mkdir()
+            with self.assertRaisesRegex(CouldNotRun, "ffmpeg is not on the PATH"):
+                change(folder)
 
 
 class ProbedEditorFirmwareTest(unittest.TestCase):

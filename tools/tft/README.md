@@ -23,6 +23,7 @@ The weekly release check (`tools/editor/latest_release.py`) reports each new rel
 1. Download the new release's zip. Nextion serves it at a predictable address, such as `https://nextion.tech/download/nextion-setup-v1-68-2.zip`.
 2. Unpack the zip into a new folder, and do not install the new release.
 3. Set `NXWRIGHT_EDITOR` to the unpacked `Nextion Editor.exe`, and `NXWRIGHT_EDITOR_NAME` to a new name for its [dedicated Editor](../editor/README.md), such as `release-1691`. The probes will then drive the new release, and nxwright's compile will read its firmware from the new release's folder.
+4. Copy the new release's `VideoBox/ffmpegmaker.exe` into a folder of its own as `ffmpeg.exe`, and put that folder first on the PATH. nxwright resamples the sounds of `resampled_sound_probes` with this ffmpeg, and a newer ffmpeg gives slightly different samples, so some of those probes would not match.
 
 ### Three ways to run the probes
 

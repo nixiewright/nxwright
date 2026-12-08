@@ -11,9 +11,16 @@ The Nextion Editor refused any sound of 22050 samples a second but one of
 Each compares the whole file. Run them with
 `tools.tft.probe run resampled_sound_probes`.
 
-nxwright resamples with the ffmpeg the PATH finds, as the compile command
-does when --ffmpeg names none, so a run needs one there. None keeps
-fixtures: a test would need ffmpeg to write them again.
+nxwright resamples with the first ffmpeg on the PATH, which is also the one
+the compile command uses when --ffmpeg is not given. For these probes, that
+must be the ffmpeg that comes with the Nextion Editor or the TJC Editor,
+whichever the probes drive: its VideoBox/ffmpegmaker.exe. A newer ffmpeg
+gives slightly different samples, and some of the probes then do not
+match. See tools/tft/README.md, under "Before you start", for how to set it
+up.
+
+None of these probes keeps fixtures, because a test would need ffmpeg to
+write them again.
 """
 from pathlib import Path
 import struct
@@ -26,7 +33,7 @@ from tools.tft.probing.audio_probes import audio_component
 from nxwright.tft.commands.compile import compile_project
 from tools.tft.probing.component_probes import editor_file, with_components
 from tools.tft.probing.packaging_probes import file_parts, firmware_for_model
-from tools.tft.probing.probe_runner import Probe
+from tools.tft.probing.probe_runner import CouldNotRun, Probe
 from nxwright.tft.project import Project
 
 # Each sound's form: its rate, its bytes a sample, or "float" or "adpcm"
@@ -81,7 +88,10 @@ def with_a_sound(rate: int, width, channels: int):
         elif width == "adpcm":
             plain = folder.parent / "tone-16-bit.wav"
             _write_ramp(plain, rate, 2, channels)
-            subprocess.run([find_ffmpeg(), "-y", "-loglevel", "error", "-i", str(plain),
+            ffmpeg = find_ffmpeg()
+            if ffmpeg is None:
+                raise CouldNotRun("cannot make the ADPCM sound: ffmpeg is not on the PATH")
+            subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(plain),
                             "-acodec", "adpcm_ms", str(path)], check=True)
         else:
             _write_ramp(path, rate, width, channels)
