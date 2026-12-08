@@ -191,9 +191,7 @@ class TjcProjectTest(unittest.TestCase):
                                  ("P", code, code))
                 self.assertEqual([row.name for row in tft.table[:3]],
                                  ["input.bin", main, "cdx.dll"])
-                self.assertEqual(compiled.warnings, (
-                    "compiling for the TJC series %s is experimental: nxwright's TFT files for "
-                    "it have not been compared with the TJC Editor's yet" % model[7:9],))
+                self.assertEqual(compiled.warnings, ())
 
     def test_the_x_series_firmware_is_found_in_a_folder_then_in_the_cache(self):
         self.make("TJC8048X743")

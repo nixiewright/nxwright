@@ -150,7 +150,6 @@ nxwright compile thermostat.HMI thermostat.tft
 
 `compile` turns a source folder, or a project file, into a TFT file, the file a Nextion or TJC screen runs.
 
-- Compiling for the TJC series X2, X3, and X7 is experimental, because nxwright's TFT files for these series have not been compared with the TJC Editor's yet.
 - If the project has something nxwright cannot compile, such as a number too large for its attribute, the compile lists every problem, and does not write any file.
 - A sound at 22050 samples a second must be 16-bit, mono or stereo, or the compile fails. A sound at any other rate needs ffmpeg to convert it: either the ffmpeg on your PATH, or the program you give with `--ffmpeg`. Without ffmpeg, the compile fails.
 - `--project-file <file.HMI>` also saves the project file that the compile builds from a source folder, so that you have one that always matches the TFT file. The pages of that project file are locked ([build](#build)), unless you give `--no-lock`. The locks do not change the TFT file.

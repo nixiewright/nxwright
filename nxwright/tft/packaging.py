@@ -171,10 +171,9 @@ def compiled_for(model: ScreenModel) -> bool:
 # also matched with animations, videos, and sounds.
 # The firmware of the TJC Editor 1.68.3 was matched on one model of each of
 # the T0, K0, T1, and X5 series, with the probes that can run on a TJC model.
-# TJC's X2, X3, and X7 are compiled as P, each with its own series code and
-# main firmware file. nxwright's TFT files for them have not been compared
-# with the TJC Editor's yet, so the compile warns that compiling for them is
-# experimental (compile_warnings in commands/compile.py).
+# TJC's X2, X3, and X7 are compiled as P (compiled_for). They were matched
+# on one model each, with the P probes of release_sample.py and
+# matched_editor_bugs.py, and with each component type on its own.
 MATCHED = [
     Rule("firmware", None, "the firmware of the Nextion Editor %s, or for a TJC model, of the "
          "TJC Editor %s" % (matched_versions_text(), matched_versions_text(TJC)),

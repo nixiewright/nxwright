@@ -111,12 +111,6 @@ DISUP_WARNING = ("%(where)s has a disup of %(disup)d. Older Nextion Editors, suc
                  "have this attribute, meant to disable the release event after a drag. nxwright "
                  "compiles with the firmware of the Nextion Editor 1.68.2, which has no disup, "
                  "so the release event of %(where)s may run after a drag")
-# The TJC series whose TFT files nxwright has not yet compared with the TJC
-# Editor's. A compile for one of them gives the warning below, with %s
-# replaced by the series' name.
-_NOT_YET_COMPARED = ("X2", "X3", "X7")
-_NOT_YET_COMPARED_WARNING = ("compiling for the TJC series %s is experimental: nxwright's TFT "
-                             "files for it have not been compared with the TJC Editor's yet")
 
 
 def main(arguments: list) -> int:
@@ -318,15 +312,11 @@ def _print_json(event: dict):
 
 
 def compile_warnings(project: Project) -> list:
-    """Returns the warnings for `project` that do not stop the compile: first
-    one if its model's series is still experimental (_NOT_YET_COMPARED),
-    then one for each object whose disup is not 0, in page order
-    (DISUP_WARNING). Only the compile command gives these
-    warnings. compile_project and package, which the probes call, do not."""
+    """Returns a warning for each object of `project` whose disup is not 0,
+    in page order (DISUP_WARNING). These warnings do not stop the compile.
+    Only the compile command gives them. The probes call compile_project
+    and package, which do not."""
     warnings = []
-    model = project.settings.model
-    if model.brand_series in _NOT_YET_COMPARED:
-        warnings.append(_NOT_YET_COMPARED_WARNING % model.brand_series)
     for page in project.pages:
         for number, page_object in enumerate(page.objects):
             disup = int.from_bytes(page_object.attribute(frame.DISUP) or b"", "little")
