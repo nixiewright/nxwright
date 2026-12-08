@@ -38,6 +38,20 @@ range holds for every older release too. A series and version it does not
 name reads by the compile's numbers. The compile knows nothing of these:
 the decompiler derives an older version's numbers from 1.68.2's.
 
+The TJC Editor's X3, which nxwright compiles as P, also lacks some of P's
+system variables before 1.68.1, and numbers the ones above them lower too.
+These ranges are in _TJC_X3_LACKED, and their versions are the TJC Editor's
+own:
+
+  - 1.60.2 and 1.61.7 lack those of the GPIO pins and PWM outputs (pio0 to
+    pio7, pwm4 to pwm7, and pwmf) and of the clock (rtc0 to rtc6). No
+    release between 1.61.7 and 1.64.1 was probed, so this range is assumed
+    to last up to 1.64.1.
+  - 1.64.1 to 1.67.6 lack only those of the clock.
+
+TJC's X2 and X7 number their system variables the same way as P
+(model_lacked_operands).
+
 A decoder that checks the blocks the Nextion Editor adds, such as a
 timer's timerset, writes them with the compile, then renumbers them as the
 file's version writes them (as_written).
@@ -52,6 +66,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Optional
 
+from nxwright.project.screen_models import TJC, ScreenModel
 from nxwright.tft.statements import COLOURS, COMMAND_TAG, SYSTEM_VARIABLES, series_commands
 
 
@@ -96,6 +111,23 @@ _F_BEFORE_1_65 = _F_BEFORE_1_67 | {(4, 0x0e), (4, 0x19), (4, 0x1a), (4, 0x1b)}
 # 1.61.1.
 _F_BEFORE_1_63 = _F_BEFORE_1_65 | {(4, 0x0f), (4, 0x10), (4, 0x21), (8, 0x22)}
 _F_OWN = frozenset({"lowpower", "portbusy"})
+
+
+def _p_operands(*names: str) -> frozenset:
+    """Returns the (table, number) on 1.68.2 of each system variable of P
+    named in `names`."""
+    return frozenset(SYSTEM_VARIABLES["P"][name] for name in names)
+
+
+_P_CLOCK = _p_operands(*("rtc%d" % number for number in range(7)))
+_P_GPIO = _p_operands(*("pio%d" % number for number in range(8)),
+                      *("pwm%d" % number for number in range(4, 8)), "pwmf")
+# The system variables of P that the TJC Editor's X3 does not have, by
+# ranges of the TJC Editor's own versions, oldest first. Each entry is (the
+# first version after the range, what the range lacks). 1.60.2 and 1.61.7
+# reject each of these on X3, and number the system variables above them one
+# less for each.
+_TJC_X3_LACKED = (((1, 64, 1), _P_GPIO | _P_CLOCK), ((1, 68, 1), _P_CLOCK))
 # By series: (the first version not in a range, the numbers of the range),
 # oldest first. A range holds from the version that ends the one before it.
 OLDER = {
@@ -122,21 +154,36 @@ def commands(series: str, version: tuple) -> dict:
     return dict(_commands(series, _older(series, version)))
 
 
-def operands(series: str, version: tuple) -> dict:
+def operands(series: str, version: tuple, model_lacks: frozenset = frozenset()) -> dict:
     """Returns {name: (table, number)} of each system variable and colour a
     file of `series` and of the Nextion Editor `version` has, as that
-    version numbers it."""
+    version numbers it. `model_lacks` gives the system variables that the
+    file's model lacks too, each as (table, number) on 1.68.2
+    (model_lacked_operands)."""
     older = _older(series, version)
-    if older is None:
-        return {**SYSTEM_VARIABLES[series], **COLOURS[series]}
-    if older.operands_as is not None:
+    if older is not None and older.operands_as is not None:
         found = {**SYSTEM_VARIABLES[older.operands_as], **COLOURS[older.operands_as]}
         found.update({name: SYSTEM_VARIABLES[series][name] for name in older.own})
         return found
-    return {name: (table, number - sum(1 for table_of, below in older.lacked_operands
+    lacked = (frozenset() if older is None else older.lacked_operands) | model_lacks
+    return {name: (table, number - sum(1 for table_of, below in lacked
                                        if table_of == table and below < number))
             for name, (table, number) in {**SYSTEM_VARIABLES[series], **COLOURS[series]}.items()
-            if (table, number) not in older.lacked_operands}
+            if (table, number) not in lacked}
+
+
+def model_lacked_operands(model: ScreenModel, editor_version: tuple) -> frozenset:
+    """Returns the system variables of `model`'s series that a file of
+    `model` does not have, each as (table, number) on 1.68.2.
+    `editor_version` is the version of the Nextion Editor or the TJC Editor
+    that made the file. Only files for TJC's X3 made before 1.68.1 lack any
+    (_TJC_X3_LACKED)."""
+    if model.brand != TJC or model.brand_series != "X3":
+        return frozenset()
+    for first, lacked in _TJC_X3_LACKED:
+        if editor_version < first:
+            return lacked
+    return frozenset()
 
 
 def as_written(block: bytes, series: str, version: tuple) -> bytes:

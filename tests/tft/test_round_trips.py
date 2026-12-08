@@ -22,13 +22,13 @@ from nxwright import NxwrightError
 from nxwright.project.screen_copy import (FORMAT_COMPRESSED, OPAQUE, ScreenPixels,
                                           decode_screen_copy, encode_alphas, encode_screen_copy,
                                           screen_copy_format, stored_order)
-from nxwright.project.screen_models import TJC
+from nxwright.project.screen_models import TJC, model_named
 from nxwright.project.zi_font import turned_font
 from nxwright.cli import main
 from nxwright.source.device_change import change_device
 from nxwright.source.project_files import build
 from nxwright.tft.commands.compile import compile_project
-from nxwright.tft.decompiling import DecodeError
+from nxwright.tft.decompiling import DecodeError, numbers
 from nxwright.tft.decompiling.compared import mismatches
 from nxwright.tft.decompiling.round_trip import _older_editor_warning, compiled_again, round_trip
 from nxwright.tft.decompiling.decoded_file import FONT_ROW, decoded_user_code, read_decoded
@@ -40,10 +40,11 @@ from nxwright.tft.packaging import FONT_HEADER, Firmware, package
 from tools.tft.probing import (compile_probes, e_probes, editor_1_60_1_p_probes,
                            editor_1_60_1_probes, f_probes, k_probes,
                            older_editor_probes, p_probes, release_probes,
-                           tjc_editor_1_60_2_component_probes,
-                           tjc_editor_1_64_1_component_probes)
+                           tjc_editor_1_60_2_component_probes, tjc_editor_1_60_2_probes,
+                           tjc_editor_1_64_1_component_probes, tjc_editor_1_64_1_probes,
+                           tjc_editor_1_66_1_probes)
 from tools.tft.probing import research
-from tools.tft.probing.probe_runner import _built
+from tools.tft.probing.probe_runner import TJC_SERIES_MODELS, _built
 from nxwright.tft.project import Project
 from nxwright.tft.tft_file import firmware_names, read_tft
 from tests.tft.unit_inputs import font_in_other_bytes, user_code_of
@@ -360,18 +361,43 @@ class OlderEditorFilesTest(unittest.TestCase):
                         probe, fixtures, nextion_rules_of(TJC, module.VERSION, probe.base),
                         _disup_of(probe, fixtures))
 
+    def test_each_probe_of_the_tjc_editor_on_x2_x3_and_x7_gives_the_folder_of_1_68_2(self):
+        # The probes of P's components, kept from older releases of the TJC
+        # Editor on the models of X2, X3, and X7, which nxwright compiles as
+        # P. test_tjc_older_releases.py checks their probes of program.s. The
+        # files of 1.60.2 and 1.64.1 keep a dragged component's disup. Those
+        # of 1.66.1 do not, because their components' lists of attribute
+        # names have no disup.
+        for module in (tjc_editor_1_60_2_probes, tjc_editor_1_64_1_probes,
+                       tjc_editor_1_66_1_probes):
+            for series, probes in module.X_SERIES_PROBES.items():
+                fixtures = release_probes.fixtures_of(module.VERSION, tjc=True, tjc_series=series)
+                for probe in probes[1:]:
+                    disup = _disup_of(probe, fixtures) if module.VERSION <= (1, 64, 1) else None
+                    lacked = numbers.model_lacked_operands(
+                        model_named(TJC_SERIES_MODELS[series]), module.VERSION)
+                    with self.subTest(probe.name):
+                        self.assert_gives_the_folder_of_1_68_2(
+                            probe, fixtures, nextion_rules_of(TJC, module.VERSION, "P"), disup,
+                            lacked)
+
     def assert_gives_the_folder_of_1_68_2(self, probe, fixtures: str, version: tuple,
-                                          disup: int = None):
+                                          disup: int = None,
+                                          model_lacked_operands: frozenset = frozenset()):
         """Asserts that `probe`, of the Nextion Editor `version`, decoded
         from its user code, gives the same source folder as nxwright's compile
         of the same project for 1.68.2. The probe is named after the probe
         of that project, after `fixtures`, its fixtures' folder's name. With
         `disup`, one component of the folder has that disup, which 1.68.2's
         compile leaves out, and the folder is the same once it is taken out
-        too."""
+        too. `model_lacked_operands` gives the system variables that the
+        probe's own model lacks (numbers.model_lacked_operands), because the
+        folder of 1.68.2 is decoded with a model that lacks none."""
         expected = _decoded_of_1_68_2(probe, fixtures)
-        decoded = decoded_user_code(user_code_of(probe, version), probe.base, expected.model,
-                                    expected.rotation, expected.encoding, version)
+        decoded = replace(decoded_user_code(user_code_of(probe, version), probe.base,
+                                            expected.model, expected.rotation, expected.encoding,
+                                            version),
+                          model_lacked_operands=model_lacked_operands)
         files = folder_files(decoded, {})
         if disup is not None:
             line = b"disup = %d\n" % disup

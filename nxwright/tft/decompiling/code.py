@@ -106,7 +106,8 @@ class _Reader:
         self.commands = {numbered[name]: (name, command)
                          for name, command in series_commands(decoded.series).items()
                          if name in numbered}
-        operands = numbers.operands(decoded.series, decoded.version)
+        operands = numbers.operands(decoded.series, decoded.version,
+                                    decoded.model_lacked_operands)
         self.named = {key: name for name, key in operands.items()}
 
     def line(self, block: bytes, place: int) -> str:

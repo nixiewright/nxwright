@@ -40,7 +40,8 @@ from nxwright.project.device_settings import DeviceSettings, TextCodec
 from nxwright.project.media_files import animation_files, animation_frames
 from nxwright.project.pictures import read_picture, write_png
 from nxwright.project.resources import ANIMATIONS, FONTS, SOUNDS, VIDEOS
-from nxwright.project.screen_copy import decode_screen_copy, screen_copy_format, stored_pixels
+from nxwright.project.screen_copy import (FORMAT_JPEG, decode_jpeg_screen_copy,
+                                          decode_screen_copy, screen_copy_format, stored_pixels)
 from nxwright.project.screen_models import model_named
 from nxwright.source.device_keys import device_keys
 from nxwright.source.macros_source import MACROS_PATH, macros_to_source
@@ -185,12 +186,17 @@ def unmatched_names(decoded: DecodedFile) -> list:
 
 
 def picture_file(block: bytes, rotation: int) -> bytes:
-    """Returns a PNG file whose screen copy, as the build makes it at
-    `rotation`, in the format of the screen copy `block`, is `block`.
-    Raises DecodeError for a screen copy nxwright cannot decode, or one
-    holding a pixel no colour and alpha round to."""
+    """Returns a PNG file from which the build makes the screen copy
+    `block` again, at `rotation` and in the format of `block`. The build
+    never makes a JPEG screen copy, so for a JPEG one the PNG file has the
+    JPEG's colours and the screen copy's alphas. Raises DecodeError for a
+    screen copy nxwright cannot decode, or one with a pixel that no colour
+    and alpha round to."""
     try:
         kind = screen_copy_format(block)
+        if kind == FORMAT_JPEG:
+            image = decode_jpeg_screen_copy(block, rotation)
+            return write_png(image.width, image.height, image.tobytes())
         pixels = decode_screen_copy(block, rotation)
     except NxwrightError as error:
         raise DecodeError("a picture's screen copy cannot be read (%s)" % error, 0,

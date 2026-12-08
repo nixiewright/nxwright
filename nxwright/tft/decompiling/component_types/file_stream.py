@@ -6,11 +6,11 @@ where its buffer lies are the compile's, and are not attributes.
 The Nextion Editor adds two blocks of its own for each file stream: the
 init block with its ID in its page's load section (objects.p_init_blocks),
 and a call of its close at the end of its page's unload event
-(file_stream.unload_lines). The Nextion Editors before 1.67.1 add the call
-of the file stream's close, but no init block. The calls follow the page's
-own code, in the order of the file streams' IDs. The decoder checks that its
-call is where the compile writes it, and gives both, so that the source
-folder leaves them out.
+(file_stream.unload_lines). The calls follow the page's own code, in the
+order of the file streams' IDs. The decoder checks that each call is where
+the compile writes it, and gives both blocks in its result, so that the
+source folder leaves them out. Releases of the Nextion Editor before 1.67.1,
+and of the TJC Editor before 1.66.1, add only the call, and no init block.
 """
 from nxwright.tft.component_types import file_stream
 from nxwright.tft.decompiling import DecodeError
@@ -19,10 +19,15 @@ from nxwright.tft.decompiling.objects import (ObjectValues, attribute_of_entry, 
                                        named_entries, p_init_blocks, p_values)
 
 # The first release whose files have a file stream's init block. The
-# probes of 1.60.1, and of every release from 1.63.1 to 1.65.1, have none,
-# and those of 1.67.1, 1.68.1, and 1.68.2 have one
-# (ResearchNotes/tft/older-editors.md).
-_INIT_BLOCK_FROM = (1, 67, 1)
+# Nextion Editor's probes only place it after 1.65.1 and no later than
+# 1.67.1: those of 1.60.1, and of every release from 1.63.1 to 1.65.1, have
+# none, and those of 1.67.1, 1.68.1, and 1.68.2 have one
+# (ResearchNotes/tft/older-editors.md). The Nextion Editor has no release in
+# between. The TJC Editor 1.64.1 adds none, and 1.66.1 adds one on X7. A TJC
+# Editor file is read by the rules of the Nextion Editor version with the
+# same number (firmware_versions.nextion_rules_of), so the init block starts
+# at 1.66.1.
+_INIT_BLOCK_FROM = (1, 66, 1)
 
 
 def decoded_values(decoded_object: DecodedObject, decoded_page: DecodedPage,
@@ -30,7 +35,7 @@ def decoded_values(decoded_object: DecodedObject, decoded_page: DecodedPage,
     """Returns the ObjectValues of the file stream `decoded_object`, of
     `decoded_page`. Raises DecodeError when a value does not lie in its
     memory, when its page's load section lacks its init block in a file
-    made by 1.67.1 or later, and when its page's unload event does not end
+    whose version has one (_INIT_BLOCK_FROM), and when its page's unload event does not end
     with the calls of the file streams' close, its own among them."""
     # The decoder of code imports the decoders, so it is imported here.
     from nxwright.tft.decompiling.code import decoded_lines

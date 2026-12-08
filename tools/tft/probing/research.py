@@ -1,5 +1,6 @@
-"""Has the Nextion Editor compile lines of code, so that the blocks it
-writes can be read before any probe checks them (`tools.tft.probe research`).
+"""Has the Nextion Editor or the TJC Editor compile lines of code, so that
+the blocks it writes can be read before any probe checks them
+(`tools.tft.probe research`).
 
 The lines go in page0's Touch Release event, on a series' base folder,
 beside the components the probes of commands' operands use
@@ -21,12 +22,12 @@ def research_probe(series: str, lines: list) -> Probe:
 
 
 def event_blocks(series: str, lines: list, tool) -> list:
-    """Returns the blocks the Nextion Editor writes for `lines` in page0's
+    """Returns the blocks the driven editor writes for `lines` in page0's
     Touch Release event on the base folder of `series` (research_probe), as
     (place, block), the place counted in bytes from the event's first
     block, each block's 4-byte size word among them. `tool` writes the TFT
-    file (probe_runner.EditorTool). Raises ProbeError when the Nextion
-    Editor refuses the lines, quoting its Output panel, and ProbeMismatch
+    file (probe_runner.EditorTool). Raises ProbeError when the editor
+    refuses the lines, quoting its Output panel, and ProbeMismatch
     when its file cannot be read."""
     found, place = [], 0
     data = editor_tft(research_probe(series, lines), tool)

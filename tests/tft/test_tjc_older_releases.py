@@ -4,9 +4,10 @@ follows (firmware_versions.nextion_rules_of).
 
 The probes of each release (tools/tft/probing/tjc_editor_*_probes.py) keep
 the user code that the release writes for a project of program.s, on T0, K0,
-T1, and X5. The tests decode each file by the rules of its release and
-series, and check that its program.s decodes to the same source as the user
-code that nxwright compiles for the same project with 1.68.2's numbers.
+T1, and X5, and on each of X2, X3, and X7 that the release has. The tests
+decode each file by the rules of its release and series, and check that its
+program.s decodes to the same source as the user code that nxwright
+compiles for the same project with 1.68.2's numbers.
 test_decompiling_numbers.py checks the Nextion Editor's older releases the
 same way.
 """
@@ -23,7 +24,7 @@ from nxwright.tft.decompiling.decoded_file import CodeRun, decoded_user_code
 from nxwright.tft.firmware_versions import TJC_RELEASES_PROBED, nextion_rules_of
 from nxwright.tft.tft_file import layout_of, split_blocks
 from tools.tft import probing
-from tools.tft.probing.probe_runner import TJC_BASE_MODELS
+from tools.tft.probing.probe_runner import TJC_BASE_MODELS, TJC_SERIES_MODELS
 from tools.tft.probing.statement_probes import program_blocks
 from tests.tft.unit_inputs import decoded_file_of, piece, probe_project, user_code_of
 
@@ -32,6 +33,23 @@ _MODULES = sorted((importlib.import_module("tools.tft.probing." + module.name)
                    for module in pkgutil.iter_modules(probing.__path__)
                    if module.name.startswith("tjc_editor_") and "component" not in module.name),
                   key=lambda module: module.VERSION)
+
+
+def _program_probes(module) -> list:
+    """Returns the probes of program.s of a release's module: on T0, K0, T1,
+    and X5, then on each of X2, X3, and X7 that the release has."""
+    return module.PROBES + [probes[0] for probes in module.X_SERIES_PROBES.values()]
+
+
+def _model_lacked_operands(module, probe) -> frozenset:
+    """Returns the system variables of its series that the model of
+    `probe`, of the TJC Editor release of `module`, does not have
+    (numbers.model_lacked_operands)."""
+    for series, probes in module.X_SERIES_PROBES.items():
+        if probe is probes[0]:
+            return numbers.model_lacked_operands(model_named(TJC_SERIES_MODELS[series]),
+                                                 module.VERSION)
+    return frozenset()
 
 
 class RulesTest(unittest.TestCase):
@@ -72,6 +90,27 @@ class NumbersTest(unittest.TestCase):
         self.assertNotIn("getv", older)
         self.assertNotIn("beep", numbers.commands("P", (1, 63, 3)))
 
+    def test_x3_before_1_68_1(self):
+        # X3 lacks the GPIO pins' and the PWM outputs' system variables, and
+        # the clock's, in 1.60.2 and 1.61.7, and the clock's alone up to
+        # 1.67.6. Each system variable above one it lacks is one less for
+        # each. The TJC Editor 1.60.2 and 1.67.6 numbered every one of them
+        # this way.
+        x3, x2 = model_named("TJC8048X350"), model_named("TJC8048X250")
+        cases = (((1, 60, 2), {"tch3": (4, 0x18), "baud": (4, 0x1d), "spay": (4, 0x26),
+                               "volume": (8, 0x11), "BLUE": (4, 0x19)},
+                  {"pio0", "pwm4", "pwmf", "rtc0", "rtc6", "scache"}),
+                 ((1, 67, 6), {"pio0": (4, 0x15), "baud": (4, 0x29), "spay": (4, 0x33),
+                               "volume": (8, 0x12), "BLUE": (4, 0x25)}, {"rtc0", "rtc6"}),
+                 ((1, 68, 1), {"rtc0": (4, 0x14), "baud": (4, 0x30)}, set()))
+        for version, numbered, lacked in cases:
+            with self.subTest(version=version):
+                found = numbers.operands("P", nextion_rules_of(TJC, version, "P"),
+                                         numbers.model_lacked_operands(x3, version))
+                self.assertEqual({name: found[name] for name in numbered}, numbered)
+                self.assertEqual(lacked & set(found), set())
+                self.assertEqual(numbers.model_lacked_operands(x2, version), frozenset())
+
     def test_t1_before_1_63(self):
         # The TJC Editor's T1 lacks getv, repo, wepo, and piccolor before
         # 1.63, and spstr before 1.61.1, in addition to what F lacks before 1.65.
@@ -95,7 +134,7 @@ class ReleasesTest(unittest.TestCase):
     def test_program_s_of_each_release(self):
         checked = 0
         for module in _MODULES:
-            for probe in module.PROBES:
+            for probe in _program_probes(module):
                 version = nextion_rules_of(TJC, module.VERSION, probe.base)
                 project = probe_project(probe)
                 decoded, attribute_of_entry = decoded_file_of(project)
@@ -106,16 +145,19 @@ class ReleasesTest(unittest.TestCase):
                 ours = split_blocks(program_blocks(project)["program-s"])
                 with self.subTest(probe.name):
                     self.assertEqual(blocks[-2:], [appended, b""])
+                    theirs = replace(decoded, version=version,
+                                     model_lacked_operands=_model_lacked_operands(module, probe))
                     self.assertEqual(
-                        decoded_lines(CodeRun(0, blocks[:-2]), None,
-                                      replace(decoded, version=version), attribute_of_entry),
+                        decoded_lines(CodeRun(0, blocks[:-2]), None, theirs, attribute_of_entry),
                         decoded_lines(CodeRun(0, ours), None, decoded, attribute_of_entry))
                 checked += 1
-        self.assertEqual(checked, 4 * len(TJC_RELEASES_PROBED[:-1]))
+        # T0, K0, T1, and X5 in each release; X3 in each, X2 from 1.64.1, and
+        # X7 from 1.66.1.
+        self.assertEqual(checked, 4 * 12 + 12 + 10 + 8)
 
     def test_each_file_decodes_whole(self):
         for module in _MODULES:
-            for probe in module.PROBES:
+            for probe in _program_probes(module):
                 version = nextion_rules_of(TJC, module.VERSION, probe.base)
                 model = model_named(TJC_BASE_MODELS[probe.base])
                 with self.subTest(probe.name):

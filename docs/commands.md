@@ -234,7 +234,7 @@ nxwright decompile thermostat.tft app
 `decompile` turns a TFT file back into a source folder. Use it to recover a project when you still have its TFT file but have lost the project.
 
 - The folder to write must be new or empty.
-- The command reads a file made by versions 1.60.1 to 1.68.2 of the Nextion Editor, or by versions 1.60.2 to 1.68.3 of the TJC Editor, and fails on any other. For the TJC series X2, X3, and X7, it reads only files made by the TJC Editor 1.68.3.
+- The command reads a file made by versions 1.60.1 to 1.68.2 of the Nextion Editor, or by versions 1.60.2 to 1.68.3 of the TJC Editor, and fails on any other. For the TJC series X2, X3, and X7, it reads only files made by the TJC Editor from 1.60.2 on for X3, from 1.64.1 on for X2, and from 1.66.1 on for X7.
 - For a file made by the Nextion Editor 1.68.2 or the TJC Editor 1.68.3, the command first checks its work, by compiling the new folder with the file's own firmware and comparing the result with your file. A file made by an older version of either editor is decompiled without this check.
   - If the result differs from your file, or the folder cannot be compiled again, the command prompts you before writing anything. In a script, with no terminal to answer the prompt, the command exits with 3 and does not write anything. `--continue-unconfirmed` writes the folder without the prompt.
 - A TFT file does not keep the names of pages, components, int variables, and macros, only a checksum of each. The command works out the names it can from those checksums, and replaces any other with a readable one, such as `text3` for the text component of ID 3.

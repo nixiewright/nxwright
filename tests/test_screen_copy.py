@@ -5,11 +5,13 @@ import unittest
 
 from nxwright import NxwrightError
 from nxwright.project.pictures import read_picture
-from nxwright.project.screen_copy import (FORMAT_COMPRESSED, FORMAT_RAW, FORMAT_RAW_WITH_HEADER,
-                                          OPAQUE, ROTATIONS, ScreenPixels, decode_screen_copy,
-                                          encode_screen_copy, is_compressed_format_3,
-                                          matches_within_editor_rounding, screen_copy_format,
-                                          stored_pixels)
+from nxwright.project.screen_copy import (FORMAT_COMPRESSED, FORMAT_JPEG, FORMAT_RAW,
+                                          FORMAT_RAW_WITH_HEADER, OPAQUE, ROTATIONS, ScreenPixels,
+                                          decode_jpeg_screen_copy, decode_screen_copy,
+                                          decode_variant_2_frame, encode_screen_copy,
+                                          is_compressed_format_3, is_variant_2_frame,
+                                          matches_within_editor_rounding, rgb565,
+                                          screen_copy_format, stored_pixels)
 from tests.pictures import rgba_image
 
 # The samples in compressed/ and raw/ come from a project turned by 180 degrees,
@@ -303,6 +305,143 @@ class ModelFixtureTest(unittest.TestCase):
                         self.assertEqual(encoded[:16] + encoded[24:44], block[:16] + block[24:44])
                     else:
                         self.assertEqual(encoded, _without_unused_words(block))
+
+
+def _variant_2_frame(width: int, height: int, data: bytes) -> bytes:
+    """Returns a frame of the TJC Editor's variant 2 of the compressed
+    format: its second header, then `data`, its colours' segments."""
+    return struct.pack("<5I", 2, width, height, 98419516, len(data)) + data
+
+
+def _segment(bits: int, colours: list) -> bytes:
+    """Returns the start of a variant 2 segment: a run of length 0, the
+    number of its colours, its bits of index, then the colours."""
+    return struct.pack("<HHB%dH" % len(colours), 0, len(colours), bits, *colours)
+
+
+class TjcVariant2Test(unittest.TestCase):
+    """The TJC Editor's variant 2 of the compressed format. The samples in
+    tjc-variant-2/ are the screen copies that the TJC Editor 1.65.5 wrote for
+    an X2 project, at 0 and 270 degrees. Each sample's name ends with its
+    rotation."""
+    FOLDER = "tjc-variant-2"
+
+    def test_samples_decode_to_their_png(self):
+        pairs = fixture_pairs(self.FOLDER)
+        self.assertEqual(len(pairs), 6)
+        for name, png, block in pairs:
+            with self.subTest(name=name):
+                self.assertEqual(screen_copy_format(block), FORMAT_COMPRESSED)
+                self.assertTrue(is_variant_2_frame(block[24:]))
+                image = read_picture(png)
+                decoded = decode_screen_copy(block, int(name.rsplit("-", 1)[1]))
+                # The TJC Editor's colours for partly transparent pixels can be one step
+                # off.
+                if name.startswith("alpha"):
+                    self.assertTrue(matches_within_editor_rounding(decoded, image,
+                                                                   FORMAT_COMPRESSED))
+                else:
+                    self.assertEqual(decoded, stored_pixels(image, FORMAT_COMPRESSED))
+
+    def test_a_frame_decodes_as_its_screen_copy(self):
+        # An animation's frame is a screen copy from its second header on.
+        for name, _, block in fixture_pairs(self.FOLDER):
+            if name.endswith("-0"):
+                with self.subTest(name=name):
+                    self.assertEqual(decode_variant_2_frame(block[24:]),
+                                     decode_screen_copy(block, 0))
+
+    def test_runs_pixels_bank_switches_and_segments(self):
+        # With 1 bit of index, a byte's kind is its top 7 bits. 0x04 is two
+        # pixels of colour 0, 0x03 one of colour 1, and 00 05 a run of five of
+        # colour 0. 0xFF, the highest kind, switches to the bank of colours
+        # from 2, so 0x02 is one pixel of colour 2. The second segment's own
+        # colours start again at its bank 0: with 2 bits of index, 0x04 is one
+        # pixel of its colour 0.
+        red, green, blue, white = 0xF800, 0x07E0, 0x001F, 0xFFFF
+        data = (_segment(1, [red, green, blue]) + bytes([0x04, 0x03, 0x00, 0x05, 0xFF, 0x02])
+                + _segment(2, [white]) + bytes([0x04]))
+        self.assertEqual(decode_variant_2_frame(_variant_2_frame(10, 1, data)).colours,
+                         [red, red, green] + [red] * 5 + [blue, white])
+
+    def test_the_other_mark(self):
+        # Some of the TJC Editor's files mark the format 60 01, where others
+        # mark it 64 01. Only the compressed format has that mark.
+        _, _, block = fixture_pairs(self.FOLDER)[0]
+        other = block[:1] + b"\x60\x01" + block[3:]
+        self.assertEqual(decode_screen_copy(other, 0), decode_screen_copy(block, 0))
+        with self.assertRaisesRegex(NxwrightError, "not a screen copy in a known format"):
+            screen_copy_format(other[:3] + bytes([FORMAT_RAW]) + other[4:])
+
+    def test_other_frames_are_not_variant_2(self):
+        _, _, compressed = fixture_pairs("compressed")[0]
+        self.assertFalse(is_variant_2_frame(compressed[24:]))
+        self.assertFalse(is_variant_2_frame(b"\x02\x00\x00"))
+
+    def test_malformed_frames_are_refused(self):
+        cases = (
+            ("segment has 0 bits of index", _segment(0, [0]) + b"\x01"),
+            ("refers to a colour its segment does not have", _segment(4, [0]) + b"\x11"),
+            ("run past the last pixel", _segment(4, [0]) + b"\x30"),
+            ("do not cover the picture exactly", _segment(4, [0]) + b"\x10"),
+        )
+        for message, data in cases:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(NxwrightError, message):
+                    decode_variant_2_frame(_variant_2_frame(2, 1, data))
+        with self.assertRaisesRegex(NxwrightError, "longer than 65535"):
+            decode_variant_2_frame(_variant_2_frame(70000, 1, _segment(4, [0]) + b"\x10"))
+        with self.assertRaisesRegex(NxwrightError, "not a frame of the compressed format"):
+            decode_variant_2_frame(b"\x01" * 30)
+
+
+class TjcJpegTest(unittest.TestCase):
+    """The JPEG format. The samples in tjc-jpeg/ are the screen copies that
+    the TJC Editor 1.60.2 wrote for an X3 project, at 0 and 270 degrees.
+    Each sample's name ends with its rotation."""
+    FOLDER = "tjc-jpeg"
+
+    def test_samples_decode_to_their_png(self):
+        # The JPEG's colours are near the picture's, and the alphas are the
+        # build's own.
+        pairs = fixture_pairs(self.FOLDER)
+        self.assertEqual(len(pairs), 4)
+        for name, png, block in pairs:
+            with self.subTest(name=name):
+                self.assertEqual(screen_copy_format(block), FORMAT_JPEG)
+                rotation = int(name.rsplit("-", 1)[1])
+                source = read_picture(png)
+                decoded = decode_jpeg_screen_copy(block, rotation)
+                self.assertEqual(decoded.size, source.size)
+                ours, theirs = decoded.tobytes(), source.tobytes()
+                self.assertEqual(ours[3::4], bytes((alpha * OPAQUE // 255 * 255 + OPAQUE - 1)
+                                                   // OPAQUE for alpha in theirs[3::4]))
+                differences = [abs(our - their) for place, (our, their)
+                               in enumerate(zip(ours, theirs)) if place % 4 != 3]
+                self.assertLess(sum(differences) / len(differences), 4)
+
+    def test_decode_screen_copy_rounds_the_colours(self):
+        _, _, block = fixture_pairs(self.FOLDER)[0]
+        image = decode_jpeg_screen_copy(block, 0)
+        pixels = decode_screen_copy(block, 0)
+        self.assertEqual(pixels.colours, [rgb565(*pixel[:3])
+                                          for pixel in image.get_flattened_data()])
+        self.assertEqual(pixels.alphas, [pixel[3] * OPAQUE // 255
+                                         for pixel in image.get_flattened_data()])
+
+    def test_malformed_screen_copies_are_refused(self):
+        name, _, block = next(pair for pair in fixture_pairs(self.FOLDER)
+                              if pair[0] == "many-0")
+        size = len(block) - 24
+        cut = block[:16] + struct.pack("<I", size - 100) + block[20:-100]
+        swapped = block[:12] + block[14:16] + block[12:14] + block[16:]
+        for message, broken in (("cannot be read", cut), ("does not contain a 64 by 96", swapped),
+                                ("does not match its size", block[:-1])):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(NxwrightError, message):
+                    decode_screen_copy(broken, 0)
+        with self.assertRaisesRegex(NxwrightError, "format 1 is not supported"):
+            encode_screen_copy(decode_screen_copy(block, 0), FORMAT_JPEG, 0)
 
 
 class EditorRoundingTest(unittest.TestCase):

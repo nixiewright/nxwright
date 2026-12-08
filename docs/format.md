@@ -102,6 +102,8 @@ The screen copy's format depends on the **screen model's series**, and its pixel
 
 In format 3, the Nextion Editor uses the compressed variant only when it is smaller than the raw one. In formats 0 and 4, the rotation decides the order the pixels are stored in, and a marker in the screen copy's first byte records it. See `screen_copy.py` for the details of all three formats and the four pixel orders.
 
+Some older releases of the TJC Editor write two other formats for TJC's X series. Format 1, which release 1.60.2 writes for X3, is a JPEG picture of the pixels followed by the transparency. A variant of format 4 splits the picture into segments, each with its own list of colours, and gives each pixel's colour by its number in that list. Release 1.65.5 writes it for X2, and 1.66.1 for X7. See `screen_copy.py` for the details of both.
+
 Colours are stored as **RGB565**: 5 bits of red, 6 of green, 5 of blue.
 
 - Opaque pixels are the picture's colours, with their lowest bits dropped.

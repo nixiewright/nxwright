@@ -1066,6 +1066,29 @@ class TjcCommandTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(kept.call_args.args[2], (1, 65, 5))
 
+    def test_keep_on_a_tjc_series_keeps_the_module_s_probes_of_that_series(self):
+        tool = self.tjc_tool()
+        with (mock.patch.object(probe_command, "EditorTool", tool),
+              mock.patch.object(probe_command, "kept_from_the_editor") as kept,
+              mock.patch("sys.stdout", io.StringIO())):
+            code = probe_command.main(["keep", "tjc_editor_1_65_5_probes", "--version", "1.65.5",
+                                       "--tjc-series", "X2"])
+        self.assertEqual(code, 0)
+        tool.assert_called_once_with("X2")
+        self.assertEqual([probe.name for probe in kept.call_args.args[0]],
+                         ["tjc-editor-1-65-5-x2-p-program"])
+
+    def test_keep_refuses_a_tjc_series_the_release_does_not_have(self):
+        # X7 begins at 1.66.1 among the releases kept.
+        with (mock.patch.object(probe_command, "EditorTool", self.tjc_tool()),
+              mock.patch.object(probe_command, "kept_from_the_editor") as kept,
+              mock.patch("sys.stderr", io.StringIO()) as errors):
+            code = probe_command.main(["keep", "tjc_editor_1_65_5_probes", "--version", "1.65.5",
+                                       "--tjc-series", "X7"])
+        self.assertEqual(code, 2)
+        kept.assert_not_called()
+        self.assertIn("lists no probes on X7", errors.getvalue())
+
 
 class CommandTest(unittest.TestCase):
     """Probe modules are found by name without starting the Nextion Editor."""
@@ -1342,6 +1365,34 @@ class ResearchTest(unittest.TestCase):
         printed = output.getvalue().splitlines()
         self.assertEqual(len(printed), 2)
         self.assertTrue(printed[0].startswith("    0 "))
+
+    def test_the_command_works_with_the_tjc_editor_and_its_x_series(self):
+        lines = self.root / "lines.txt"
+        lines.write_text("sys0=1\n", encoding="utf-8")
+        for arguments, series in ((["research", "T", str(lines)], None),
+                                  (["research", "P", str(lines), "--tjc-series", "X2"], "X2")):
+            tool = mock.MagicMock()
+            tool.return_value.__enter__.return_value.target = (
+                probe_runner.TJC_TARGET if series is None
+                else probe_runner.tjc_series_target(series))
+            with (self.subTest(series=series), mock.patch.object(probe_command, "EditorTool", tool),
+                  mock.patch.object(probe_command, "event_blocks", return_value=[(0, b"\x01")]),
+                  mock.patch("sys.stdout", io.StringIO()) as output):
+                self.assertEqual(probe_command.main(arguments), 0)
+            tool.assert_called_once_with(series)
+            self.assertEqual(output.getvalue(), "    0 01\n")
+
+    def test_the_command_refuses_a_series_the_editor_lacks(self):
+        lines = self.root / "lines.txt"
+        lines.write_text("sys0=1\n", encoding="utf-8")
+        tool = mock.MagicMock()
+        tool.return_value.__enter__.return_value.target = probe_runner.TJC_TARGET
+        with (mock.patch.object(probe_command, "EditorTool", tool),
+              mock.patch.object(probe_command, "event_blocks") as blocks,
+              mock.patch("sys.stderr", io.StringIO()) as errors):
+            self.assertEqual(probe_command.main(["research", "E", str(lines)]), 2)
+        blocks.assert_not_called()
+        self.assertIn("the TJC Editor has no series E", errors.getvalue())
 
     def test_a_file_of_lines_missing_or_empty(self):
         empty = self.root / "empty.txt"

@@ -70,12 +70,19 @@ class ReadTest(unittest.TestCase):
         tft = read_tft(made_tft("T", version=(1, 65, 5), brand=TJC, macros_unset=True), "a.tft")
         self.assertEqual((tft.brand, tft.version, tft.problems), (TJC, (1, 65, 5), []))
 
-    def test_an_older_tjc_file_of_an_x_series_is_refused(self):
-        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.65.5, but nxwright "
-                                    "reads files for the series X2 only if the TJC Editor "
-                                    "1.68.3 made them"):
-            read_tft(made_tft("P", version=(1, 65, 5), brand=TJC, series_code=4,
-                              macros_unset=True), "x2.tft")
+    def test_an_x2_file_older_than_its_first_release_probed_is_refused(self):
+        # X2 is in the TJC Editor's releases probed from 1.64.1 on.
+        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.61.7, but nxwright "
+                                    "reads files for the series X2 only from the TJC Editor "
+                                    "1.64.1 on"):
+            read_tft(made_tft("P", version=(1, 61, 7), brand=TJC, series_code=4,
+                              macros_unset=True, first_blocks=2), "x2.tft")
+
+    def test_an_older_x2_file_is_read(self):
+        tft = read_tft(made_tft("P", version=(1, 65, 5), brand=TJC, series_code=4,
+                                macros_unset=True), "x2.tft")
+        self.assertEqual((tft.series, tft.series_code, tft.version, tft.problems),
+                         ("P", 4, (1, 65, 5), []))
 
     def test_a_letter_of_no_brand_is_refused(self):
         data = bytearray(made_tft("T"))

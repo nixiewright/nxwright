@@ -12,3 +12,5 @@ from tools.tft.probing import release_probes
 
 VERSION = (1, 67, 2)
 PROBES = release_probes.program_probes(VERSION, tjc=True)
+# The probes on TJC's X2, X3, and X7, which `probe keep --tjc-series` keeps.
+X_SERIES_PROBES = release_probes.tjc_series_probes(VERSION)

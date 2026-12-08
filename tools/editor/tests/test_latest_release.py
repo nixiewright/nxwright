@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import unittest
 
+from nxwright.tft.firmware_versions import TJC_SERIES_PROBED_SINCE, version_text
 from tools.editor import latest_release
 
 _NXWRIGHT = Path(__file__).resolve().parents[3]
@@ -97,13 +98,20 @@ class TestedVersionTest(unittest.TestCase):
         # allowed are 1.60.1, the oldest Nextion Editor version whose files
         # the decompile reads, and the TJC Editor's tested version. That
         # version may come right after "TJC Editor", or end the range
-        # "1.60.2 to ... of the TJC Editor".
+        # "1.60.2 to ... of the TJC Editor". The sentence that gives the
+        # oldest versions read of the TJC series X2, X3, and X7 may contain
+        # those versions, which firmware_versions.TJC_SERIES_PROBED_SINCE
+        # gives.
         version = latest_release.tested_version()
         tjc_versions_read = "1.60.2 to %s of the TJC Editor" % latest_release.tested_tjc_version()
+        since = {series: version_text(first) for series, first in TJC_SERIES_PROBED_SINCE.items()}
+        x_series_read = ("from %(X3)s on for X3, from %(X2)s on for X2, and from %(X7)s on for X7"
+                         % since)
         for name in ("screens.md", "commands.md"):
             with self.subTest(document=name):
                 text = (_NXWRIGHT / "docs" / name).read_text(encoding="utf-8")
                 text = text.replace(tjc_versions_read, "of the TJC Editor")
+                text = text.replace(x_series_read, "")
                 self.assertEqual(_versions_in(_without_tjc_version(text)), {"1.60.1", version})
 
     def test_the_tjc_version_is_allowed_only_after_tjc_editor(self):

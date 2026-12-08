@@ -62,10 +62,11 @@ remove or replace the component before you build the folder.
 
 The command fails on a file made by a Nextion Editor older than 1.60.1 or
 later than 1.68.2, or by a TJC Editor older than 1.60.2 or later than
-1.68.3. A later version may number its commands differently, and the round
-trip check would not catch that, because code read with the wrong numbers
-compiles back into the same bytes. The command also fails on a file for the
-TJC series X2, X3, or X7 made by a TJC Editor older than 1.68.3.
+1.68.3. It also fails on a file for the TJC series X2 made by a TJC Editor
+older than 1.64.1, or for X7 made by one older than 1.66.1. A version later
+than those it reads may number its commands differently, and the round trip
+check would not catch that, because code read with the wrong numbers
+compiles back into the same bytes.
 
 The command exits with:
 

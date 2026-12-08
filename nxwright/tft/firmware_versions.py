@@ -84,6 +84,11 @@ TJC_VERSIONS = {
 TJC_RELEASES_PROBED = ((1, 60, 2), (1, 61, 7), (1, 64, 1), (1, 65, 5), (1, 66, 1), (1, 66, 2),
                        (1, 66, 3), (1, 67, 1), (1, 67, 2), (1, 67, 6), (1, 68, 1), (1, 68, 2),
                        (1, 68, 3))
+# The first release probed of each of TJC's series X2, X3, and X7, which
+# have series codes of their own. A file of such a series made by an older
+# release cannot be read: no release probed shows whether those releases had
+# the series, or how they wrote its files.
+TJC_SERIES_PROBED_SINCE = {"X3": (1, 60, 2), "X2": (1, 64, 1), "X7": (1, 66, 1)}
 # Where the TJC Editor got a change before the Nextion Editor did. Each
 # entry is (series, first TJC version, Nextion version), and a series of None
 # means every series. From that TJC version up to, but not including, that

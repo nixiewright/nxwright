@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.23] - 2026-12-07
+
+- `nxwright tft-read`, `tft-listing`, `tft-compare`, and `decompile` now read files of the TJC series X2, X3, and X7 made by older releases of the TJC Editor: from 1.60.2 on for X3, from 1.64.1 on for X2, and from 1.66.1 on for X7. They used to read only the files of 1.68.3. `nxwright decompile` also decodes their pictures and animation frames.
+
 ### [0.6.22] - 2026-12-07
 
 - If a source folder has a component marked `undecoded = true`, the simulator and the folder's tests now fail with the same error as the build. If code called one of the component's methods, they used to fail on that code instead, with an error that said the method could not be called.

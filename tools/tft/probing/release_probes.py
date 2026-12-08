@@ -7,7 +7,8 @@ ResearchNotes/tft/older-editors.md, Where each change begins).
 
 The Nextion Editor's probes cover each release from 1.60.1 to 1.68.1 where a
 change of numbers or layout begins. The TJC Editor's probes cover its
-releases from 1.60.2 to 1.68.2, on T0, K0, T1, and X5, with fixtures of
+releases from 1.60.2 to 1.68.2, on T0, K0, T1, and X5, and on each of X2,
+X3, and X7 that a release has (tjc_series_probes). They keep fixtures of
 their own (fixtures_of). Each release has a module of its own, such as
 editor_1_61_1_probes.py or tjc_editor_1_65_5_probes.py, because `probe keep`
 keeps every probe of the module it is given. The TJC Editor 1.60.2 and 1.64.1
@@ -26,9 +27,11 @@ add it to the project nxwright built (with_disup).
 from pathlib import Path
 import re
 
+from nxwright.tft.firmware_versions import TJC_SERIES_PROBED_SINCE
 from tools.tft.probing import (compile_probes, f_probes, frame_probes, k_probes, p_probes,
                                 statement_probes)
-from tools.tft.probing.probe_runner import Probe, change_built_pages
+from nxwright.project.screen_models import model_named
+from tools.tft.probing.probe_runner import TJC_SERIES_MODELS, Probe, change_built_pages
 
 # The lines of each series' probe of program.s, on T and K, on P and E, and
 # on F.
@@ -82,12 +85,14 @@ _TJC_REFUSED = {
 }
 
 
-def fixtures_of(version: tuple, tjc: bool = False) -> str:
+def fixtures_of(version: tuple, tjc: bool = False, tjc_series: str = None) -> str:
     """Returns the folder of the fixtures of the probes of the Nextion Editor
     `version`, such as editor-1-61-1, or, with `tjc`, of the TJC Editor
-    `version`, such as tjc-editor-1-67-1. The folder's name also starts each
-    probe's name."""
-    return ("tjc-editor-%d-%d-%d" if tjc else "editor-%d-%d-%d") % version
+    `version`, such as tjc-editor-1-67-1. With `tjc_series`, such as "X2",
+    the folder is that of the probes on that series' model, such as
+    tjc-editor-1-67-1-x2. The folder's name also starts each probe's name."""
+    folder = ("tjc-editor-%d-%d-%d" if tjc else "editor-%d-%d-%d") % version
+    return folder + "-" + tjc_series.lower() if tjc_series else folder
 
 
 def program_probes(version: tuple, tjc: bool = False) -> list:
@@ -116,6 +121,47 @@ def tjc_probes_like(version: tuple, probes: list, nextion_version: tuple) -> lis
     prefix = fixtures_of(nextion_version) + "-"
     return [_kept(version, probe.name[len(prefix):], probe.base, probe.change, tjc=True)
             for probe in probes]
+
+
+def tjc_series_probes(version: tuple, components: list = (), components_on: tuple = (),
+                      lacked_in_release: dict = None) -> dict:
+    """Returns {series: probes} of the TJC Editor `version`, for each of X2,
+    X3, and X7 that the release has (firmware_versions.TJC_SERIES_PROBED_SINCE).
+    Each series gets the probe of program.s of P. A series in `components_on`
+    also gets the probes of `components`, which are probes of P of the same
+    release, except those of a type that the series does not have:
+      - a type that the series' model lacks (ScreenModel.types_lacked),
+        because nxwright's build rejects it;
+      - a type that `lacked_in_release` ({series: types}) lists for the
+        series, because this release's compile rejects it.
+    Each probe keeps its fixtures in the series' own folder, and
+    `probe keep --tjc-series` keeps them on the series' model."""
+    found = {}
+    for series, since in TJC_SERIES_PROBED_SINCE.items():
+        if version < since:
+            continue
+        refused = _TJC_REFUSED[version]["P"]
+        program = statement_probes.program_lines([line for line in _P_LINES
+                                                  if _named(line) not in refused])
+        found[series] = [_kept(version, "p-program", "P", program, True, series)]
+        if series in components_on:
+            prefix = fixtures_of(version, tjc=True) + "-"
+            lacked = (model_named(TJC_SERIES_MODELS[series]).types_lacked
+                      + tuple((lacked_in_release or {}).get(series, ())))
+            found[series] += [_kept(version, probe.name[len(prefix):], "P", probe.change, True,
+                                    series)
+                              for probe in components if probe.base == "P"
+                              and not _of_a_type_in(probe.name, lacked)]
+    return found
+
+
+def _of_a_type_in(name: str, types: tuple) -> bool:
+    """Returns whether the probe named `name` is of one of `types`, such as
+    "video". A probe's name contains the type's own word, or "sound" for
+    an audio and "animation" for a gmov."""
+    words = {"video": ("video",), "audio": ("audio", "sound"), "gmov": ("gmov", "animation"),
+             "external-picture": ("external-picture",)}
+    return any(word in name for kind in types for word in words[kind])
 
 
 def tjc_pictures_and_fonts_probes(version: tuple) -> list:
@@ -147,13 +193,15 @@ def _page_with_disup(text: str) -> str:
     return head + start + body + end + tail
 
 
-def _kept(version: tuple, name: str, series: str, change, tjc: bool = False) -> Probe:
+def _kept(version: tuple, name: str, series: str, change, tjc: bool = False,
+          tjc_series: str = None) -> Probe:
     """Returns the probe named after `name` on `series`, which makes `change`
     to its base folder, kept as the Nextion Editor `version` writes it, or
-    with `tjc` the TJC Editor `version`."""
+    with `tjc` the TJC Editor `version`, on `tjc_series`'s model if given."""
     built_change = with_disup if version == (1, 60, 1) and series == "P" else None
-    return Probe("%s-%s" % (fixtures_of(version, tjc), name), series, change, None,
-                 frame_probes.editor_pieces, fixtures_of(version, tjc), built_change=built_change)
+    fixtures = fixtures_of(version, tjc, tjc_series)
+    return Probe("%s-%s" % (fixtures, name), series, change, None, frame_probes.editor_pieces,
+                 fixtures, built_change=built_change)
 
 
 def _named(line: str) -> str:

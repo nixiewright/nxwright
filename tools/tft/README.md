@@ -107,6 +107,8 @@ To keep fixtures from an older release of the TJC Editor, run `keep` on the rele
 python -m tools.tft.probe keep tjc_editor_1_65_5_probes --version 1.65.5
 ```
 
+The module also lists probes for each of X2, X3, and X7 that the release has. Add `--tjc-series` to keep those on the series' model, in a folder of their own such as `tests/tft/fixtures/tjc-editor-1-65-5-x2/`.
+
 The older releases come only as setup programs. To unpack one without installing it:
 
 1. Run the setup program with `/extract:<folder>`. This writes an MSI file next to the setup program.

@@ -51,8 +51,8 @@ from nxwright import NxwrightError
 from nxwright.project.media_files import screen_crc
 from nxwright.project.screen_models import BRANDS, NEXTION, Brand, series_of_code
 
-from nxwright.tft.firmware_versions import (TJC_RELEASES_PROBED, nextion_rules_of,
-                                            version_text, versions_of)
+from nxwright.tft.firmware_versions import (TJC_RELEASES_PROBED, TJC_SERIES_PROBED_SINCE,
+                                            nextion_rules_of, version_text)
 
 # Each Nextion series' letter, by its code. Header 1 stores the code at byte
 # 0x15, and the project file's manifest stores the same code
@@ -578,7 +578,8 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
         older than the releases probed (firmware_versions.nextion_rules_of);
       - the editor of a brand other than Nextion made the file for a series
         with a series code of its own, such as TJC's X2, in a release older
-        than the ones nxwright compiles with (firmware_versions.versions_of);
+        than the first one probed on that series
+        (firmware_versions.TJC_SERIES_PROBED_SINCE);
       - the file's section is not where header 1 gives it.
     With `check`, it also raises when any checksum, size, or place the file
     states does not hold, listing every one. Without `check`, those go in the
@@ -614,15 +615,14 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
         raise TftFileError("%s was made by %s %s, but nxwright reads only files made by %s %s "
                            "or later" % (where, brand.editor, version_text(_version_of(data)),
                                          brand.editor, oldest))
-    if (brand != NEXTION and SERIES.get(data[_SERIES_CODE]) is None
-            and _version_of(data) not in versions_of(brand)):
-        # No probe checked the files that older releases write for TJC's X2,
-        # X3, and X7, which have series codes of their own.
-        raise TftFileError("%s was made by %s %s, but nxwright reads files for the series %s "
-                           "only if %s %s made them"
-                           % (where, brand.editor, version_text(_version_of(data)),
-                              series_of_code(brand, data[_SERIES_CODE])[1], brand.editor,
-                              " or ".join(map(version_text, sorted(versions_of(brand))))))
+    if brand != NEXTION and SERIES.get(data[_SERIES_CODE]) is None:
+        name = series_of_code(brand, data[_SERIES_CODE])[1]
+        since = TJC_SERIES_PROBED_SINCE[name]
+        if _version_of(data) < since:
+            raise TftFileError("%s was made by %s %s, but nxwright reads files for the series %s "
+                               "only from %s %s on" % (where, brand.editor,
+                                                       version_text(_version_of(data)), name,
+                                                       brand.editor, version_text(since)))
     # The section starts at the section size, header 1's 0x34, and runs for
     # header 1's 0x40 bytes, up to the user code.
     section_place, section_length = _u32(data, 0x34), _u32(data, 0x40)

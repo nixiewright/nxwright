@@ -8,7 +8,11 @@ nxwright's folder:
   set NXWRIGHT_EDITOR_NAME=agent-a-tjc-1602
   <the tool's Python> -m tools.tft.probe keep tjc_editor_1_60_2_probes --version 1.60.2
 """
+from tools.tft.probing import tjc_editor_1_60_2_component_probes
 from tools.tft.probing import release_probes
 
 VERSION = (1, 60, 2)
 PROBES = release_probes.program_probes(VERSION, tjc=True)
+# The probes on TJC's X2, X3, and X7, which `probe keep --tjc-series` keeps.
+X_SERIES_PROBES = release_probes.tjc_series_probes(
+    VERSION, tjc_editor_1_60_2_component_probes.PROBES, ("X3",))

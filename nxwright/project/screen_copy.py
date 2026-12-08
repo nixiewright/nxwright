@@ -1,7 +1,7 @@
 """Screen copies (".i" blocks): the version of a picture compiled into the screen.
 
 Header (24 bytes), all values little-endian:
-  +0   u8[4]  R 64 01 F. F is the format: 0, 3, or 4. R is 0a plus the
+  +0   u8[4]  R 64 01 F. F is the format: 0, 1, 3, or 4. R is 0a plus the
               rotation divided by 90 (0a to 0d). R is always 0a in format 3,
               and for a raw 1-by-1 picture in a compressed project.
   +4   u32    0
@@ -14,6 +14,13 @@ Header (24 bytes), all values little-endian:
 
 Raw format (0, FORMAT_RAW): one RGB565 word per pixel. There is no alpha; the
 Editor blends each pixel against white.
+
+JPEG format (1, FORMAT_JPEG): a JPEG picture of the pixels in their stored
+order (below), then the optional alpha section. The header gives the
+picture's width and height, and at a 90 or 270 degree rotation the JPEG's
+width and height are the other way round. The JPEG's colours are not
+blended with the alpha. Some releases of the TJC Editor, such as 1.60.2,
+write this format for the X3 series. nxwright reads it, but never writes it.
 
 Raw format with a second header (3, FORMAT_RAW_WITH_HEADER): a second header
 of 20 bytes, then the pixels. When the second header's first u32 is 0, all
@@ -54,12 +61,33 @@ bits are the block's kind:
            8 RGB565 words follow; the run uses the first.
   15       literals: the control word shifted right by 4 is a count of RGB565
            words that follow, one per pixel.
+The TJC Editor writes a variant of this format for its series X2 and X7 in
+some releases, such as 1.65.5 and 1.66.1. nxwright reads it, but never
+writes it. Its second header is five u32: 2, width, height (swapped as
+above), 98419516, and the size of its colours in bytes. The first word gives
+the variant its name here, variant 2. The colours are a series of segments,
+each with its own list of colours:
+  segment start  a run of length 0 (two 0 bytes), the number of colours
+                 (u16), the number of index bits in each colour byte (u8),
+                 then the colours as RGB565 words, in the order they first
+                 appear in the picture.
+  colour bytes   the low bits are the index of a colour in the segment's
+                 list, counted from the bank, a place in the list that is 0
+                 at the start of each segment. The bits above them are the
+                 byte's kind:
+                   0        a run: the next byte is how many pixels have
+                            the colour.
+                   all 1s   a bank switch: the bank becomes the index
+                            times 1 << bits. No pixel is added.
+                   other    that many pixels of the colour.
+Some of the TJC Editor's files mark this variant 60 01 in place of 64 01.
+
 Alpha is stored in 7 bits (0 to 127). In the alpha section, a byte with its
 top bit set is one pixel's alpha in its low 7 bits. A byte with the top bit
 clear is an alpha value, and the next byte is how many pixels have it.
 
-Pixel order follows the project's screen rotation, in the raw and compressed
-formats:
+Pixel order follows the project's screen rotation, in the raw, JPEG, and
+compressed formats:
   0     rows top to bottom, each left to right
   90    columns left to right, each bottom to top
   180   rows bottom to top, each right to left
@@ -70,26 +98,38 @@ which, and how they were worked out.
 """
 from collections import deque
 from dataclasses import dataclass
+import io
 from itertools import groupby
 import struct
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from nxwright import NxwrightError
 
 FORMAT_RAW = 0
+FORMAT_JPEG = 1
 FORMAT_RAW_WITH_HEADER = 3
 FORMAT_COMPRESSED = 4
 ROTATIONS = (0, 90, 180, 270)
 OPAQUE = 127
 
+# The formats nxwright writes, and those it reads.
 _FORMATS = (FORMAT_RAW, FORMAT_RAW_WITH_HEADER, FORMAT_COMPRESSED)
+_READ_FORMATS = _FORMATS + (FORMAT_JPEG,)
 _MARK = b"\x64\x01"
+# Some of the TJC Editor's files mark variant 2 of FORMAT_COMPRESSED with
+# these bytes in place of _MARK (the module's docstring).
+_OTHER_COMPRESSED_MARK = b"\x60\x01"
+# The first word of the second header of FORMAT_COMPRESSED in its variant 2,
+# and the word that follows its width and height.
+_VARIANT_2, _VARIANT_2_MARK = 2, 98419516
+_VARIANT_2_SEGMENT = struct.Struct("<HHB")
 ROTATION_MARKER_0 = 0x0a
 _HEADER = struct.Struct("<4sIIHHII")
 _SECOND_HEADER_SIZE = 20
 _COMPRESSED_PREFIX = struct.Struct("<5I")
 _CONTROL = struct.Struct("<I")
+_BYTE = struct.Struct("<B")
 _EIGHT_WORDS = struct.Struct("<8H")
 # The compressed variant of format 3: the first word of its second header, its
 # colour blocks' size, and the lowest field that makes a block 8 single pixels.
@@ -130,7 +170,9 @@ def screen_copy_format(block: bytes) -> int:
 
     Raises NxwrightError when the block is not a screen copy in a known format.
     """
-    if (len(block) < _HEADER.size or block[1:3] != _MARK or block[3] not in _FORMATS
+    mark_known = block[1:3] == _MARK or (block[1:3] == _OTHER_COMPRESSED_MARK
+                                         and block[3:4] == bytes([FORMAT_COMPRESSED]))
+    if (len(block) < _HEADER.size or not mark_known or block[3] not in _READ_FORMATS
             or not ROTATION_MARKER_0 <= block[0] <= ROTATION_MARKER_0 + 3):
         raise NxwrightError("not a screen copy in a known format")
     return block[3]
@@ -163,6 +205,9 @@ def decode_screen_copy(block: bytes, rotation: int) -> ScreenPixels:
     elif kind == FORMAT_COMPRESSED:
         stored_colours, stored_alphas = _CompressedReader(block, width, height, alpha_at,
                                                           rotation).read()
+    elif kind == FORMAT_JPEG:
+        rgb, stored_alphas = _jpeg_stored(block, rotation)
+        stored_colours = [rgb565(*pixel) for pixel in rgb]
     else:
         start = _HEADER.size + (_SECOND_HEADER_SIZE if kind == FORMAT_RAW_WITH_HEADER else 0)
         if alpha_at or len(block) != start + 2 * count or any(block[_HEADER.size:start]):
@@ -173,6 +218,86 @@ def decode_screen_copy(block: bytes, rotation: int) -> ScreenPixels:
     for stored, pixel in enumerate(stored_order(width, height, rotation)):
         colours[pixel], alphas[pixel] = stored_colours[stored], stored_alphas[stored]
     return ScreenPixels(width, height, colours, alphas)
+
+
+def decode_jpeg_screen_copy(block: bytes, rotation: int) -> Image.Image:
+    """Returns the picture of `block` as an upright RGBA image. `block` is
+    a FORMAT_JPEG screen copy whose pixels are stored in the order of
+    `rotation`. The colours are the JPEG's own, not rounded to RGB565 the
+    way decode_screen_copy rounds them. Raises NxwrightError for a block that cannot be
+    decoded (_jpeg_stored)."""
+    rgb, alphas = _jpeg_stored(block, rotation)
+    _, _, _, width, height, _, _ = _HEADER.unpack_from(block, 0)
+    pixels = [b""] * (width * height)
+    for stored, pixel in enumerate(stored_order(width, height, rotation)):
+        pixels[pixel] = bytes(rgb[stored]) + bytes([alpha_byte(alphas[stored])])
+    return Image.frombytes("RGBA", (width, height), b"".join(pixels))
+
+
+def alpha_byte(alpha: int) -> int:
+    """Returns the smallest 8-bit alpha that a screen copy stores as the
+    7-bit `alpha` (stored_pixels), so that a picture file with it gives the
+    same screen copy again."""
+    return (alpha * 255 + OPAQUE - 1) // OPAQUE
+
+
+def _jpeg_stored(block: bytes, rotation: int) -> tuple:
+    """Returns the pixels of `block`, a FORMAT_JPEG screen copy of
+    `rotation`, as (the red, green, and blue bytes of each pixel, the
+    alphas), both in stored order. Raises NxwrightError for a header that
+    does not match its size, a JPEG picture that cannot be read or whose
+    size does not match the header, and an alpha section that does not
+    cover the picture."""
+    if screen_copy_format(block) != FORMAT_JPEG:
+        raise NxwrightError("not a JPEG screen copy")
+    _, _, header_size, width, height, size, alpha_at = _HEADER.unpack_from(block, 0)
+    if header_size != _HEADER.size or size != len(block) - _HEADER.size or alpha_at > size:
+        raise NxwrightError("screen copy header does not match its size")
+    sides = (height, width) if rotation in (90, 270) else (width, height)
+    # The picture's size is checked before its pixels are decoded, because a
+    # damaged file may give a size far larger than any screen.
+    try:
+        image = Image.open(io.BytesIO(block[_HEADER.size:_HEADER.size + (alpha_at or size)]))
+        if image.format != "JPEG" or image.size != sides:
+            raise NxwrightError("JPEG screen copy does not contain a %d by %d JPEG picture"
+                                % sides)
+        image.load()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
+        raise NxwrightError("JPEG screen copy cannot be read: %s" % error) from None
+    data = image.convert("RGB").tobytes()
+    rgb = [data[place:place + 3] for place in range(0, len(data), 3)]
+    count = width * height
+    alphas = (decode_alphas(block[_HEADER.size + alpha_at:], count) if alpha_at
+              else [OPAQUE] * count)
+    return rgb, alphas
+
+
+def is_variant_2_frame(frame: bytes) -> bool:
+    """Returns whether `frame`, an animation's frame starting at its
+    20-byte header, is in the TJC Editor's variant 2 of FORMAT_COMPRESSED.
+    Such a frame is the variant's second header (the module's docstring),
+    its colours, then its alpha section, if any. Some releases of the TJC
+    Editor store the frames of X2 and X7 animations this way, in place of a
+    JPEG picture."""
+    return (len(frame) >= _COMPRESSED_PREFIX.size
+            and _COMPRESSED_PREFIX.unpack_from(frame)[0::3] == (_VARIANT_2, _VARIANT_2_MARK))
+
+
+def decode_variant_2_frame(frame: bytes) -> ScreenPixels:
+    """Returns the pixels of `frame`, a frame of the TJC Editor's variant 2
+    (is_variant_2_frame), in the order it stores them. Raises NxwrightError
+    for a frame that is not of variant 2, that gives a side longer than 65535
+    pixels, or that decode_screen_copy cannot decode."""
+    if not is_variant_2_frame(frame):
+        raise NxwrightError("not a frame of the compressed format's variant 2")
+    _, width, height, _, size = _COMPRESSED_PREFIX.unpack_from(frame)
+    if max(width, height) > 0xFFFF:
+        raise NxwrightError("frame gives a side of %d pixels, longer than 65535"
+                            % max(width, height))
+    alpha_at = _SECOND_HEADER_SIZE + size if len(frame) > _SECOND_HEADER_SIZE + size else 0
+    header = _HEADER.pack(bytes([ROTATION_MARKER_0]) + _MARK + bytes([FORMAT_COMPRESSED]), 0,
+                          _HEADER.size, width, height, len(frame), alpha_at)
+    return decode_screen_copy(header + frame, 0)
 
 
 def _compressed_format_3_colours(block: bytes, count: int) -> list:
@@ -390,15 +515,21 @@ class _CompressedReader:
         if self._end > len(block):
             raise NxwrightError("screen copy alpha section starts past its end")
         sides = (height, width) if rotation in (90, 270) else (width, height)
-        if self._unpack(_COMPRESSED_PREFIX, _HEADER.size) != (1, *sides, 0, 0):
+        second = self._unpack(_COMPRESSED_PREFIX, _HEADER.size)
+        self._pos = _HEADER.size + _COMPRESSED_PREFIX.size
+        self._variant_2 = second[0] == _VARIANT_2
+        if self._variant_2:
+            fits = second[1:4] == (*sides, _VARIANT_2_MARK) and self._pos + second[4] == self._end
+        else:
+            fits = second == (1, *sides, 0, 0)
+        if not fits:
             raise NxwrightError("compressed screen copy has a second header that does not fit "
                                 "a %d degree rotation" % rotation)
-        self._pos = _HEADER.size + _COMPRESSED_PREFIX.size
         self._has_alpha = bool(alpha_at)
 
     def read(self) -> tuple:
         """Returns (colours, alphas), both in stored order."""
-        colours = self._read_colours()
+        colours = self._read_variant_2_colours() if self._variant_2 else self._read_colours()
         alphas = self._read_alphas() if self._has_alpha else [OPAQUE] * self._count
         return colours, alphas
 
@@ -427,6 +558,42 @@ class _CompressedReader:
                         colours += [word] * (control >> 4 * index & 15)
         if len(colours) != self._count or self._pos != self._end:
             raise NxwrightError("screen copy colour blocks do not cover the picture exactly")
+        return colours
+
+    def _read_variant_2_colours(self) -> list:
+        """Returns the colours of a variant 2 screen copy (the module's
+        docstring), in stored order."""
+        colours, palette, bits, bank = [], (), 0, 0
+        while self._pos < self._end:
+            byte, = self._unpack(_BYTE, self._pos)
+            kind, low = byte >> bits, byte & ((1 << bits) - 1)
+            if kind == 0:
+                count, = self._unpack(_BYTE, self._pos + 1)
+                if count == 0:
+                    _, size, bits = self._unpack(_VARIANT_2_SEGMENT, self._pos)
+                    if not 0 < bits < 8:
+                        raise NxwrightError("screen copy segment has %d bits of index" % bits)
+                    self._pos += _VARIANT_2_SEGMENT.size
+                    palette = self._unpack(struct.Struct("<%dH" % size), self._pos)
+                    self._pos += 2 * size
+                    bank = 0
+                    continue
+                self._pos += 2
+            elif kind == 0xFF >> bits:
+                bank, count = low << bits, 0
+                self._pos += 1
+            else:
+                count = kind
+                self._pos += 1
+            if count:
+                if not bank + low < len(palette):
+                    raise NxwrightError("screen copy refers to a colour its segment does not "
+                                        "have")
+                if len(colours) + count > self._count:
+                    raise NxwrightError("screen copy colour bytes run past the last pixel")
+                colours += [palette[bank + low]] * count
+        if len(colours) != self._count:
+            raise NxwrightError("screen copy colour bytes do not cover the picture exactly")
         return colours
 
     def _read_alphas(self) -> list:

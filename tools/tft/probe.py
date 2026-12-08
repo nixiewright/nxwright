@@ -52,21 +52,25 @@ write too. Such a run only compares files: it writes no fixtures, and keeps
 a record of its own. It leaves out the E-series probes, because TJC has no E
 series. It leaves out the rejection probes too, because they look for the
 Nextion Editor's errors in English, and the TJC Editor writes its errors in
-Chinese. research works only with the Nextion Editor.
+Chinese.
 
 With --tjc-series X2, X3, or X7, run checks only the P probes, on
 TJC8048X250, TJC8048X350, or TJC8048X750 in place of TJC8048X550. Each
 series has its own base folder, such as probes/tjc-x2/, its own record, and
-its own kept files. bases and drop accept the option too, to write the
-series' base folder or to delete one of its kept files.
+its own kept files. bases, drop, and keep accept the option too: bases
+then writes the series' base folder, drop deletes one of its kept files,
+and keep keeps the probes that the module lists for the series in its
+X_SERIES_PROBES, on the series' model.
 
-research has the Nextion Editor compile the lines of a file, one a line, in
-page0's Touch Release event on the base folder of a series, beside the
-text t0, the numbers n0 and n1, the timer tm0, and the waveform s0
-(tools/tft/probing/research.py). It prints each block the Nextion Editor
-writes for them, with its place, and records and keeps nothing. It needs
-what run needs, and exits with 2 when nxwright's build or the Nextion
-Editor refuses the lines, printing why.
+research compiles the lines of code in a file with the program that
+NXWRIGHT_EDITOR gives, the Nextion Editor or the TJC Editor
+(tools/tft/probing/research.py). The lines go in page0's Touch Release
+event, in the base folder of <series>, where the page also has the text t0,
+the numbers n0 and n1, the timer tm0, and the waveform s0. With
+--tjc-series, research compiles them on that series' model. It prints each
+block that the program writes for the lines, with its place, and does not
+record or keep anything. It needs what run needs. If nxwright's build or
+the program rejects the lines, it prints why, and exits with 2.
 
 cut writes each probe's pieces.json, where each piece of its fixtures lies,
 such as one object's memory, and where each of its components lies, for
@@ -103,7 +107,7 @@ import pkgutil
 import sys
 
 from tools.tft import probing
-from tools.tft.probing.probe_runner import (BASE_MODELS, NEXTION_TARGET, TJC_SERIES_MODELS,
+from tools.tft.probing.probe_runner import (BASE_MODELS, TJC_SERIES_MODELS,
                                         EditorTool, ProbeError, ProbeMismatch, cut_probes,
                                         drop, kept_from_the_editor, make_base_folders,
                                         probes_for, run_probes, target_driven)
@@ -151,7 +155,7 @@ def main(arguments: list) -> int:
     making = actions.add_parser("bases", help="write the base folders in probes/")
     making.add_argument("series", nargs="*", choices=sorted(BASE_MODELS),
                         help="the series' letters (default: all)")
-    for action in (running, dropping, making):
+    for action in (running, dropping, making, keeping, studying):
         action.add_argument("--tjc-series", choices=sorted(TJC_SERIES_MODELS),
                             help="use this TJC series' model for the P probes, in place of "
                             "TJC8048X550")
@@ -182,13 +186,13 @@ def main(arguments: list) -> int:
             print("Wrote the base folders of %s for %s" % (", ".join(series), target.name))
             return 0
         if options.action == "research":
-            _research(options.series, options.lines)
+            _research(options.series, options.lines, options.tjc_series)
             return 0
         if options.action == "cut":
             return _cut(options.modules)
         if options.action == "keep":
-            probes = _probes_of(options.module)
-            with EditorTool() as tool:
+            probes = _probes_of(options.module, options.tjc_series)
+            with EditorTool(options.tjc_series) as tool:
                 kept_from_the_editor(probes, tool, options.version)
             print("%d kept" % len(probes))
             return 0
@@ -289,10 +293,13 @@ def _version(text: str) -> tuple:
     return tuple(int(part) for part in parts)
 
 
-def _research(series: str, file: Path):
-    """Prints each block the Nextion Editor writes for the lines of `file`,
-    with its place (research.event_blocks). Raises ProbeError when the file
-    cannot be read or holds no line, before the Editor is started."""
+def _research(series: str, file: Path, tjc_series: str = None):
+    """Prints each block the driven editor writes for the lines of `file`,
+    with its place (research.event_blocks). The lines are compiled on the
+    editor's base folder of `series`, or, with `tjc_series`, on that series'
+    model. Raises ProbeError when the file cannot be read or has no lines,
+    before the editor is started, and when the editor does not have
+    `series`."""
     try:
         # utf-8-sig, as Windows' tools may start a file with a byte-order mark.
         text = file.read_text(encoding="utf-8-sig")
@@ -301,8 +308,9 @@ def _research(series: str, file: Path):
     lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
         raise ProbeError("the file of lines %s holds no line" % file)
-    with EditorTool() as tool:
-        _refuse_other_than_nextion(tool, "research")
+    with EditorTool(tjc_series) as tool:
+        if series not in tool.target.base_models:
+            raise ProbeError("%s has no series %s" % (tool.target.name, series))
         for place, block in event_blocks(series, lines, tool):
             print("%5d %s" % (place, block.hex(" ")))
 
@@ -321,14 +329,6 @@ def _taken(probes: list, target) -> list:
     return taken
 
 
-def _refuse_other_than_nextion(tool, action: str):
-    """Raises ProbeError when `tool` drives another editor than the Nextion
-    Editor: `action` works only with the Nextion Editor."""
-    if tool.target is not NEXTION_TARGET:
-        raise ProbeError("%s works only with the Nextion Editor, but NXWRIGHT_EDITOR points to "
-                         "%s" % (action, tool.target.name))
-
-
 def _cut(modules: list) -> int:
     """Cuts the probes of each module of `modules` (cut_probes), and returns
     the exit code: 1 when a probe's checks failed."""
@@ -339,9 +339,10 @@ def _cut(modules: list) -> int:
     return 1 if result.failed else 0
 
 
-def _probes_of(module: str) -> list:
-    """Returns the PROBES of the module tools.tft.probing.`module`. Raises
-    ProbeError when there is no such module, or it has none."""
+def _probes_of(module: str, tjc_series: str = None) -> list:
+    """Returns the PROBES of the module tools.tft.probing.`module`, or with
+    `tjc_series` its probes on that TJC series, from its X_SERIES_PROBES.
+    Raises ProbeError when there is no such module, or it has none."""
     name = "tools.tft.probing." + module
     try:
         found = importlib.import_module(name)
@@ -352,6 +353,11 @@ def _probes_of(module: str) -> list:
         if error.name != name and not name.startswith("%s." % error.name):
             raise
         raise ProbeError("there is no module %s" % name) from None
+    if tjc_series is not None:
+        probes = getattr(found, "X_SERIES_PROBES", {}).get(tjc_series)
+        if not probes:
+            raise ProbeError("%s lists no probes on %s in X_SERIES_PROBES" % (name, tjc_series))
+        return probes
     if not hasattr(found, "PROBES"):
         raise ProbeError("%s lists no PROBES" % name)
     return found.PROBES

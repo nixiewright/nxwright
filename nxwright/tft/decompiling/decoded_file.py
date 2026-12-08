@@ -221,7 +221,11 @@ class DecodedFile:
       such as (1, 68, 2), read from header 1. The version decides how the
       file's code is numbered (numbers.py). For a file for a TJC screen,
       `version` is the Nextion Editor version whose files are decoded the
-      same way (read_decoded)."""
+      same way (read_decoded);
+    - `model_lacked_operands`, the system variables of the file's series
+      that its model does not have, each as its (table, number) on 1.68.2.
+      Only files for TJC's X3 made before 1.68.1 lack any
+      (numbers.model_lacked_operands)."""
     series: str
     model: str
     rotation: int
@@ -236,6 +240,7 @@ class DecodedFile:
     one_time_update: bool = False
     memory_file_storage_size: int = 0
     version: tuple = min(MATCHED_VERSIONS)
+    model_lacked_operands: frozenset = frozenset()
 
     def entry_owner(self, number: int) -> tuple:
         """Returns (the DecodedPage, the DecodedObject) of the object whose
@@ -395,6 +400,7 @@ def read_decoded(tft: TftFile) -> DecodedFile:
                           % "; ".join(tft.problems))
     decoded = decoded_user_code(tft.user_code, tft.series, model.name,
                                 tft.data[ROTATION_PLACE] * 90, encoding, version)
+    decoded.model_lacked_operands = numbers.model_lacked_operands(model, tft.version)
     decoded.one_time_update = bool(tft.data[ONE_TIME_UPDATE_PLACE])
     if tft.series in MEMORY_FILE_SERIES:
         decoded.memory_file_storage_size = struct.unpack_from(

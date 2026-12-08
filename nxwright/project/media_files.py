@@ -70,8 +70,9 @@ from PIL import Image
 
 from nxwright import NxwrightError
 from nxwright.project.pictures import read_picture, write_png
-from nxwright.project.screen_copy import (OPAQUE, ROTATION_MARKER_0, ROTATIONS, decode_alphas,
-                                          encode_alphas)
+from nxwright.project.screen_copy import (OPAQUE, ROTATION_MARKER_0, ROTATIONS, alpha_byte,
+                                          decode_alphas, decode_variant_2_frame, encode_alphas,
+                                          is_variant_2_frame)
 
 # A video's or a sound's `from` naming a file on an SD card, by its `path`,
 # rather than one of the project's, by its `vid`.
@@ -162,17 +163,26 @@ class Frames:
 def animation_frames(screen_form: bytes) -> Frames:
     """Returns the frames of an animation's screen form.
 
-    Raises NxwrightError for a file that is not one, a rotation's marker
-    there is not, or a frame that lies outside the file or holds no JPEG
-    picture."""
+    Some releases of the TJC Editor store a frame in variant 2 of the
+    compressed format (screen_copy.is_variant_2_frame) in place of a JPEG
+    picture, and such a frame is returned as a PNG picture of its pixels.
+
+    Raises NxwrightError if `screen_form` is not an animation's screen form,
+    if its rotation marker is not valid, or if a frame lies outside the
+    file, does not contain a JPEG picture, or is a variant 2 frame that
+    cannot be decoded."""
     if screen_form[:4] != _ANIMATION_LETTERS or screen_form[5:8] != _SCREEN_FORM:
         raise NxwrightError("not the screen's form of an animation")
     rotation = _rotation(screen_form[4], "the animation's")
     width, height, entries = _entries(screen_form)
     pictures, starts, time = [], [], 0
     for number, (place, size, duration) in enumerate(entries):
-        pictures.append(_picture(screen_form, number, place + _FRAME_HEADER_SIZE,
-                                 size - _FRAME_HEADER_SIZE))
+        frame = screen_form[place:place + size]
+        if is_variant_2_frame(frame):
+            pictures.append(_variant_2_png(frame, number))
+        else:
+            pictures.append(_picture(screen_form, number, place + _FRAME_HEADER_SIZE,
+                                     size - _FRAME_HEADER_SIZE))
         starts.append(time)
         time += duration
     return Frames(width, height, tuple(pictures), tuple(starts), time, time, rotation)
@@ -735,6 +745,22 @@ def _entries(data: bytes) -> tuple:
         duration, = struct.unpack_from("<I", data, entry + 24)
         entries.append((header_size + place, size, duration))
     return width, height, entries
+
+
+def _variant_2_png(frame: bytes, number: int) -> bytes:
+    """Returns a PNG picture of `frame`, the animation's frame `number`, in
+    the TJC Editor's variant 2 (screen_copy.decode_variant_2_frame). The PNG
+    has the pixels in the order the frame stores them, the same order as a
+    JPEG frame."""
+    try:
+        pixels = decode_variant_2_frame(frame)
+    except NxwrightError as error:
+        raise NxwrightError("frame %d: %s" % (number, error)) from None
+    rgba = bytearray()
+    for colour, alpha in zip(pixels.colours, pixels.alphas):
+        rgba += bytes(((colour >> 11 & 0x1F) * 255 // 0x1F, (colour >> 5 & 0x3F) * 255 // 0x3F,
+                       (colour & 0x1F) * 255 // 0x1F, alpha_byte(alpha)))
+    return write_png(pixels.width, pixels.height, bytes(rgba))
 
 
 def _picture(data: bytes, number: int, start: int, size: int) -> bytes:
