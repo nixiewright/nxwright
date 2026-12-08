@@ -78,8 +78,7 @@ The tool tells the two editors apart by the program's file name: `Nextion Editor
 
 The tool was tried with the TJC Editor 1.68.3. All commands work the same in both editors, with these differences:
 
-- `attributes`, `catalog`, and the memory probe work only with the Nextion Editor. The first two read the names of the component types, which the TJC Editor gives in Chinese.
-- `new` and `change-model` work only with the TJC Editor, because the tool knows only the TJC Editor's device settings.
+- The memory probe (see [The memory each page takes](#the-memory-each-page-takes)) works only with the Nextion Editor, because the table it writes contains the Nextion Editor's costs. The tool still reads what the TJC Editor's compile reports about memory, including its errors.
 - The TJC Editor saves the project each time it compiles it, whether the compile succeeds or fails.
 - Some errors stop the TJC Editor's compile before it writes its last line, the one that says whether the compile succeeded. The tool does not recognize those errors yet, so `compile` and `tft` may wait their full 120 seconds on one, then stop and quote the Output panel.
 - The TJC Editor keeps its settings, SD cards, and EEPROM in `%APPDATA%\USART HMI\`, separate from the Nextion Editor's.
@@ -99,6 +98,7 @@ python tools/editor/editor.py catalog tools/editor/build/catalog.json
 python tools/editor/editor.py models tools/editor/build/models.json
 python tools/editor/editor.py compile
 python tools/editor/editor.py tft tools/editor/build/tft
+python tools/editor/editor.py add-component page0 Text
 python tools/editor/editor.py add-page
 python tools/editor/editor.py save tools/editor/build/saved.HMI
 python tools/editor/editor.py new tools/editor/build/x5.HMI --series X5 --tile 2 --rotation 90
@@ -129,9 +129,9 @@ If another command has the lock, a command waits for it, then gives up and print
 
 ### `attributes <page> <component>`
 
-`attributes` prints, as JSON, what the Nextion Editor's Attribute panel lists for one component of the project shown: `{"page", "component", "type", "attributes": [{"name", "value", "hint", "code_can_change"}]}`.
+`attributes` prints what the dedicated Editor's Attribute panel lists for one component of the project shown, as JSON: `{"page", "component", "type", "attributes": [{"name", "value", "hint", "code_can_change"}]}`.
 
-- `type` is the name of the component's type, such as `"Text"`.
+- `type` is the name of the component's type, such as `"Text"`, or `"文本"` in the TJC Editor.
 - `code_can_change` is true when the attribute's name is green, meaning code can change the attribute, and false when the name is black.
 - To get a page's own attributes, give the page's name as the component.
 - Reading takes about a second per attribute.
@@ -165,11 +165,11 @@ For example, `"press 200,150; picture held.png; release; wait 500"` takes a pict
 
 ### `catalog <file.json> [--variant <name>] [--known <file.json>]`
 
-`catalog` reads the attributes of every component on every page of the project shown, and of the pages themselves, the same way `attributes` does. The result is written as JSON: `{"variant", "project", "editor_version", "objects": [{"page", "component", "type", "attributes"}]}`. `editor_version` is the version that the Nextion Editor's program file gives, such as `1.68.2.3035`, and `type` is the number the project stores for the component's type.
+`catalog` reads the attributes of every component on every page of the project shown, and of the pages themselves, the same way `attributes` does, and writes them to the file as JSON: `{"variant", "project", "editor_version", "objects": [{"page", "component", "type", "attributes"}]}`. `editor_version` is the version that the dedicated Editor's program file gives, such as `1.68.2.3035`, and `type` is the number the project stores for the component's type.
 
 - `--variant` names the catalog, so that merged catalogs can be told apart.
 - `--known` takes an earlier catalog. If that catalog already has the hint for an attribute of the same component type, the tool does not click the attribute's row, and the new catalog leaves out the hint.
-- Keep catalogs under `tools/editor/build/`, which git ignores, because they contain the Nextion Editor's hints, and those are not nxwright's to publish.
+- Keep catalogs under `tools/editor/build/`, which git ignores, because the hints they contain are not nxwright's to publish.
 - Cataloguing a project of 32 objects takes about 12 minutes, and nearly as long with `--known`, which saves only the clicks for hints.
 
 ### `models <file.json>`
@@ -198,6 +198,15 @@ For example, `"press 200,150; picture held.png; release; wait 500"` takes a pict
 - The command closes the Explorer window that the Nextion Editor opens on the folder.
 - Your own Nextion Editor shares the dedicated Editor's settings, so it will suggest the same folder the next time you write a TFT file.
 
+### `add-component <page> <type>`
+
+`add-component` adds a component from the toolbox to a page of the project shown, and prints the new component's entry in the component list, as in `Added t0(Text) to page0`. Give the type by its name in the toolbox, such as `Text`, or `文本` in the TJC Editor. The project shown must be a copy that `open` made, and the change is kept only if you then run `save`.
+
+- The page must not be locked. `nxwright build` locks every page unless you pass `--no-lock`.
+- The command knows the toolbox of the Nextion Editor 1.68.2 and the TJC Editor 1.68.3, which list the same 30 types in the same order.
+- If the project's model does not have the type, such as a Switch on the T series, the command stops with an error.
+- Some types also add pictures to the project, such as a Gmov in the Nextion Editor, or a file stream or a file browser in the TJC Editor.
+
 ### `add-page`
 
 `add-page` adds a page to the project shown with the Add button of the Page panel, and prints how many pages the project then has. The project shown must be a copy that `open` made.
@@ -215,18 +224,19 @@ For example, `"press 200,150; picture held.png; release; wait 500"` takes a pict
 
 ### `new <file.HMI> --series <series> --tile <n> --rotation <degrees>`
 
-`new` makes a new project in the dedicated TJC Editor, closes it, and copies it to the file given. `--series` and `--tile` pick the project's model in the device settings: the series, such as `X5`, and the model's tile in that series, counted from 1. `--rotation` is 0, 90, 180, or 270.
+`new` makes a new project in the dedicated Editor, closes it, and copies it to the file given. `--series` picks the series in the device settings, such as `P`, or `X5` in the TJC Editor, and `--tile` picks the model's tile in that series, counting from 1. `--rotation` is 0, 90, 180, or 270.
 
 - The tiles do not give the models' names, so the command reads the model from the new project's file, and prints it with the tile's text: `Made tools\editor\build\x5.HMI for TJC4827X543 at 90 degrees, from the tile inch:4.3(480X272) Flash:128M RAM:524288B Frequency:200M`.
 - If the project's model is not one of the series' models, or its rotation is not the one given, the command stops and leaves the project in the work folder.
-- The command refuses a file that already exists, before it touches the TJC Editor.
+- The command refuses a file that already exists, before it touches the dedicated Editor.
+- The tool knows the tiles of the Nextion Editor 1.68.2 and the TJC Editor 1.68.3. If a release has other series or other tiles, such as a TJC Editor older than 1.66.1, the command stops.
 
 ### `change-model --series <series> --tile <n>`
 
-`change-model` changes the screen model of the project shown in the dedicated TJC Editor. `--series` and `--tile` pick the new model, the same way as for `new`. The project must be a copy that `open` made, and the change is kept only if you then run `save`.
+`change-model` changes the screen model of the project shown in the dedicated Editor. `--series` and `--tile` pick the new model, the same way as for `new`. The project must be a copy that `open` made, and the change is kept only if you then run `save`.
 
 - The command cannot tell which model it set, because the tiles do not give the models' names. To check the model, read it from the saved project.
-- The command also sets the project's encoding to the one the device settings show, gb2312 by default, even if the project had another.
+- The command also sets the project's encoding to the one the device settings show, even if the project had another. In the TJC Editor, that is gb2312 by default.
 
 ### `quit`
 
@@ -282,6 +292,14 @@ The command stops, leaving the Nextion Editor open, if the project shown is not 
 - Everything is written to `tools/editor/build/catalog/`, or to the folder given.
 - If another command opened another project in the dedicated Editor between two of the script's steps, the script stops.
 - The script reuses any project or catalog that a stopped run left in the folder. Delete a project or catalog to have the script make a fresh one.
+
+## The TJC Editor's toolbox
+
+`tools/editor/tjc_toolbox.py` checks nxwright's component types and defaults against the TJC Editor. For each TJC series, it adds one component of each toolbox type to a project, then catalogs and compiles that project. Run it with the tool's Python, from nxwright's folder, with `NXWRIGHT_EDITOR` set to the TJC Editor's program. A run takes a little over an hour, about ten minutes a series.
+
+- The script builds each series' project with `--no-lock` from that series' TJC base folder in `tools/tft/probes/`, with one picture added for the types that show a picture.
+- `report.md` starts with a table of the type number of each toolbox entry on each series, with "not added" for the types a series does not have. A section for each series then compares its catalog with nxwright's component defaults.
+- Everything is written to `tools/editor/build/tjc-toolbox/`, or to the folder given. The script reuses the result of any series that a stopped run left there. Delete that series' `result.json` to have the script redo the series.
 
 ## The memory each page takes
 

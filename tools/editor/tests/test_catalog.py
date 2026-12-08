@@ -42,8 +42,17 @@ class ChoicesTest(unittest.TestCase):
         self.assertEqual(choices_of("Variable scope(local-visible in current page, global-visible "
                                     " in all pages):0-local;1-global"), {0: "local", 1: "global"})
 
+    def test_a_single_choice(self):
+        # As the TJC Editor 1.68.3 gave a data record's scope, which is
+        # always global.
+        self.assertEqual(choices_of("内存占用(私有占用只能在当前页面被访问,全局占用可以在所有页面被访问):"
+                                    "1-全局"), {1: "全局"})
+
     def test_no_choices(self):
         self.assertEqual(choices_of("Opaqueness(0-127)"), {})
+        # A range in brackets after a colon, as the TJC Editor 1.68.3 gave
+        # a QR code's txt_maxl.
+        self.assertEqual(choices_of("字符最大长度(即分配内存空间:0-192)"), {})
         self.assertEqual(choices_of("Component type:Scrolling text"), {})
         self.assertEqual(choices_of(None), {})
 
@@ -97,6 +106,13 @@ class CompareTest(unittest.TestCase):
         found = compare(merge([catalog]), catalog, defaults).different_defaults
         # Each is the stored value shown the panel's way, but a period of 150 is no "(null)".
         self.assertEqual(found, {"scrolling-text": [("tim", "(null)", 150)]})
+
+    def test_the_tjc_editors_way_of_showing_no_keyboard(self):
+        catalog = {"variant": "defaults", "objects": [
+            {"page": "page0", "component": "t0", "type": TEXT, "attributes": [
+                _row("key", "无", "键盘", False)]}]}
+        defaults = {"text": {"attributes": {"key": 255}}}
+        self.assertEqual(compare(merge([catalog]), catalog, defaults).different_defaults, {})
 
     def test_the_report_names_each_finding(self):
         report = report_markdown(self.merged, self.comparison)

@@ -130,6 +130,8 @@ _OUTPUT_PANEL = ("dockSite4", "bar3", "panelDockContainer7", "textbianyi")
 # The Attribute panel, and the Page panel.
 _ATTRIBUTE_PANEL = ("dockSite2", "bar4", "panelDockContainer6", "objatt2")
 _PAGE_PANEL = ("dockSite2", "bar8", "panelDockContainer2", "pageadmin1")
+# The toolbox, the list of the component types to add.
+_TOOLBOX = ("dockSite1", "bargongju", "panelDockContainer1", "colListBox1")
 # The toolbar that has the Device button, which opens the device settings.
 _DEVICE_TOOLBAR = ("dockSite7", "gongju3")
 # The automation IDs of the device settings' window, of its panel of series
@@ -276,24 +278,32 @@ def main(arguments=None) -> int:
                                  "the saved file to a file that does not exist yet")
     saving.add_argument("output", type=Path)
     making = commands.add_parser("new", parents=[holding],
-                                 help="make a new project in the dedicated TJC Editor, for a "
+                                 help="make a new project in the dedicated Editor, for a "
                                  "model and a rotation picked in the device settings, and copy "
                                  "it to a file that does not exist yet")
     making.add_argument("output", type=Path)
     making.add_argument("--series", required=True,
-                        help="the series to pick in the device settings, such as X5")
+                        help="the series to pick in the device settings, such as P, or X5 "
+                        "in the TJC Editor")
     making.add_argument("--tile", type=int, required=True,
                         help="the number of the model's tile in the series, counting from 1")
     making.add_argument("--rotation", type=int, required=True, choices=(0, 90, 180, 270),
                         help="the display's rotation, in degrees")
     changing = commands.add_parser("change-model", parents=[holding],
                                    help="change the model of the project shown, a copy this "
-                                   "tool opened, to a model picked in the dedicated TJC "
+                                   "tool opened, to a model picked in the dedicated "
                                    "Editor's device settings, without saving the project")
     changing.add_argument("--series", required=True,
-                          help="the series to pick in the device settings, such as X2")
+                          help="the series to pick in the device settings, such as P, or "
+                          "X2 in the TJC Editor")
     changing.add_argument("--tile", type=int, required=True,
                           help="the number of the model's tile in the series, counting from 1")
+    adding = commands.add_parser("add-component", parents=[holding],
+                                 help="add a component from the toolbox to a page of the "
+                                 "project shown")
+    adding.add_argument("page")
+    adding.add_argument("type", help="the type, by its name in the toolbox, such as Text, or "
+                        "文本 in the TJC Editor")
     commands.add_parser("add-page", parents=[holding],
                         help="add a page to the project shown, a copy this tool opened, with "
                         "the Page panel's Add button")
@@ -455,6 +465,9 @@ def _run_command(options, editor: "DedicatedEditor", folder: Path):
         sys.stdout.reconfigure(encoding="utf-8")
         print("Changed the model to the one shown on the tile %s. Run save to keep the change."
               % change_model(editor, folder, options.series, options.tile))
+    elif options.command == "add-component":
+        print("Added %s to %s" % (add_component(editor, folder, options.page, options.type),
+                                  options.page))
     elif options.command == "add-page":
         print("Added a page: the project now has %d pages" % add_page(editor, folder))
     elif options.command == "attributes":
@@ -1204,6 +1217,166 @@ def add_page(editor: DedicatedEditor, folder: Path) -> int:
     return after
 
 
+def add_component(editor: DedicatedEditor, folder: Path, page: str, type_name: str) -> str:
+    """Adds a component of the type `type_name` from the toolbox to the page
+    `page` of the project shown, which must be one of the tool's own copies.
+    Returns the component list's item for the new component, such as
+    "t0(Text)". `type_name` is the type's name in the toolbox
+    (editor_brands.EditorBrand.toolbox), and `folder` contains the records
+    of the dedicated Editor.
+
+    UI Automation does not see the toolbox's rows, so the tool scrolls the
+    row into sight with the mouse wheel and posts a click on it
+    (_toolbox_place). The click adds the component to the page shown, and
+    the new item in the component list confirms the component's type.
+
+    Raises EditorError when the editor's toolbox is not known, when the
+    toolbox has no such type, when the project shown is not one of the
+    tool's copies, when the page is locked, when the model does not have
+    the type (_stop_on_unsupported_type), and when no component of the type
+    was added in time."""
+    toolbox = editor.brand.toolbox
+    if toolbox is None:
+        raise EditorError("add-component works only with an editor whose toolbox the tool "
+                          "knows, but the dedicated Editor is %s" % editor.brand.name)
+    if type_name not in toolbox:
+        raise EditorError("the toolbox has no type %r. Valid types: %s"
+                          % (type_name, ", ".join(toolbox)))
+    editor.stop_on_crash()
+    main = editor.main_window()
+    _stop_on_dialog(main, "before adding a component")
+    _shown_work_copy(editor, main, folder / "work")
+    show_page(editor, page)
+    listed = editor.control(_TOOLBOX)
+    handle = listed.element_info.handle
+    scale = ctypes.windll.user32.GetDpiForWindow(handle) / 96
+    rectangle = listed.element_info.rectangle
+    notches, y = _toolbox_place(toolbox.index(type_name), len(toolbox),
+                                rectangle.height() / scale)
+    centre = _packed(rectangle.mid_point().x, rectangle.mid_point().y)
+    # Messages posted to one window are handled in turn: the scroll to the
+    # top, the scroll down to the row, then the click.
+    for delta in [_WHEEL_NOTCH] * len(toolbox) + [-_WHEEL_NOTCH] * notches:
+        win32gui.PostMessage(handle, win32con.WM_MOUSEWHEEL, (delta & 0xFFFF) << 16, centre)
+    components = editor.component_list().element_info.handle
+    before = _component_names(components)
+    _post_click(handle, round(_TOOLBOX_X * scale), round(y * scale))
+    added = _wait_for(lambda: _added_item(before, _component_names(components)), DIALOG_WAIT,
+                      "a component of type %r to be added" % type_name,
+                      stop=lambda: _answer_or_stop(editor, type_name))
+    if not added.endswith("(%s)" % type_name):
+        raise EditorError("the toolbox's row for %r added %s" % (type_name, added))
+    _answer_late_notice(editor)
+    return added
+
+
+# The automation ID of the OK button in either editor's messages.
+_MESSAGE_OK = "pp2"
+# How long, in seconds, the notice that pictures were added may take to
+# show after the new component is listed (_answer_late_notice).
+_LATE_NOTICE_WAIT = 2
+
+
+def _answer_late_notice(editor: DedicatedEditor):
+    """Answers the notice that pictures were added (_answer_adding_notice), if
+    it shows within _LATE_NOTICE_WAIT. The notice can show after the
+    component is listed: the TJC Editor 1.68.3 listed a file browser before
+    it showed the file browser's notice. A notice left open would stop the
+    next command."""
+    deadline = time.monotonic() + _LATE_NOTICE_WAIT
+    while not _answer_adding_notice(editor):
+        if time.monotonic() >= deadline:
+            return
+        time.sleep(_LOOK_PAUSE)
+
+
+def _answer_or_stop(editor: DedicatedEditor, type_name: str):
+    """Answers or reports a window that blocks the main window while a
+    component of the type `type_name` is being added:
+    - the notice that pictures were added is answered with OK
+      (_answer_adding_notice);
+    - the message that the model does not have the type raises EditorError
+      (_stop_on_unsupported_type);
+    - any other window raises EditorError (DedicatedEditor.stop_if_blocked).
+
+    The function checks whether the main window is blocked before it looks
+    for the two messages. A message that is open at the time of the check
+    is then also found by the look, so it is answered, and does not stop
+    the command."""
+    try:
+        editor.stop_if_blocked("while adding a component")
+        blocked = None
+    except EditorError as error:
+        blocked = error
+    if _answer_adding_notice(editor):
+        return
+    _stop_on_unsupported_type(editor, type_name)
+    if blocked is not None:
+        raise blocked
+
+
+def _answer_adding_notice(editor: DedicatedEditor) -> bool:
+    """Presses OK on the notice that pictures were added
+    (editor_brands.EditorBrand.adding_notice), if it is open, and waits for
+    it to close. Returns whether it pressed OK. The editor adds the
+    component only once OK is pressed: closing the notice with its close
+    box left the component out. Other messages are left open."""
+    notice = editor.brand.adding_notice
+    if notice is None:
+        return False
+    for form in _message_forms(editor.main_window()):
+        if notice not in _words_of(form):
+            continue
+        ok = next((control for control in form.descendants()
+                   if control.element_info.automation_id == _MESSAGE_OK), None)
+        if ok is None:
+            raise EditorError("the message %r has no OK button" % _words_of(form))
+        failed = _press_in_background(ok)
+        _wait_for(lambda: not _shown(form.handle), DIALOG_WAIT, "the message to close")
+        if failed:
+            raise EditorError("pressing OK on the message %r failed: %s"
+                              % (_words_of(form), failed[0]))
+        return True
+    return False
+
+
+def _stop_on_unsupported_type(editor: DedicatedEditor, type_name: str):
+    """Raises EditorError if the editor shows its message that the project's
+    model does not have the type `type_name`
+    (editor_brands.EditorBrand.unsupported_notice). It closes that message
+    first, because the message only says that nothing was added. Other
+    messages are left open."""
+    for form in _message_forms(editor.main_window()):
+        if editor.brand.unsupported_notice in _words_of(form):
+            _close_window(form.handle)
+            _wait_for(lambda: not _shown(form.handle), DIALOG_WAIT, "the message to close")
+            raise EditorError("the model of the project shown does not have the type %r"
+                              % type_name)
+
+
+def _toolbox_place(row: int, rows: int, height: float) -> tuple:
+    """Returns (how many notches to scroll the toolbox down from its top, how
+    far below the toolbox's top the centre of row `row` is once scrolled),
+    for a toolbox of `rows` rows that is `height` pixels high, all at 96 DPI.
+    A row already in sight is not scrolled to. A row further down is
+    scrolled up until it is the bottom row in sight. The list cannot scroll
+    past its end, though, so a row near the end stops higher up, and is
+    clicked there."""
+    in_sight = int(height // _TOOLBOX_ROW)
+    notches = max(0, row - in_sight + 1)
+    scrolled = min(notches * _TOOLBOX_ROW, max(0, rows * _TOOLBOX_ROW - height))
+    return notches, _TOOLBOX_FIRST + row * _TOOLBOX_ROW - scrolled
+
+
+def _added_item(before: list, after: list):
+    """Returns the item of the component list `after` that the list `before`
+    did not have, or None when there is none yet. An item is taken only once
+    it ends with its type, as in "b0(Button)": the Nextion Editor 1.68.2
+    listed a new item as "b" for a moment."""
+    return next((item for item in after
+                 if item not in before and re.fullmatch(r".+\(.+\)", item)), None)
+
+
 def _refuse_existing_output(output: Path):
     """Raises EditorError when `output`, where `save` copies the saved
     project, exists already. The command checks it before it starts or
@@ -1456,6 +1629,13 @@ def _picture(handle: int):
 _PAGE_ROW = 20
 _PAGE_FIRST = 10
 _PAGE_X = 40
+# The toolbox's rows at 96 DPI: their height, how far below the list's top
+# the first row's centre is, and how far from the list's left a click goes
+# (seen on the Nextion Editor 1.68.2 and the TJC Editor 1.68.3). One notch
+# of the mouse wheel scrolls the list by one row.
+_TOOLBOX_ROW = 24
+_TOOLBOX_FIRST = 12
+_TOOLBOX_X = 60
 # How long a posted click may take to show its page, or its hint, in seconds.
 _SHOW_WAIT = 1.0
 # A mouse wheel's notch, as Windows counts it.
@@ -1472,9 +1652,7 @@ def attributes(editor: DedicatedEditor, page: str, component: str) -> dict:
     """Returns the attributes of `component` of `page` in the project the
     dedicated Editor shows, as its Attribute panel shows them: {"page",
     "component", "type", "attributes": [{"name", "value", "hint"}]}. The
-    page's own attributes come with `component` the page's name. It reads
-    only the Nextion Editor (_refuse_other_than_nextion)."""
-    _refuse_other_than_nextion(editor, "attributes")
+    page's own attributes come with `component` the page's name."""
     editor.stop_on_crash()
     main = editor.main_window()
     _stop_on_dialog(main, "before reading attributes")
@@ -1485,17 +1663,6 @@ def attributes(editor: DedicatedEditor, page: str, component: str) -> dict:
     kind = pick_component(editor, component)
     return {"page": page, "component": component, "type": kind,
             "attributes": _grid_rows(editor)}
-
-
-def _refuse_other_than_nextion(editor: DedicatedEditor, command: str):
-    """Raises EditorError when the dedicated Editor is not the Nextion
-    Editor. The component list and the attribute grid that `command` reads
-    give each type's name in the editor's language, such as "页面" for a
-    page in the TJC Editor, and the tool knows only the Nextion Editor's."""
-    if editor.brand is not NEXTION_EDITOR:
-        raise EditorError("%s works only with the Nextion Editor, but the dedicated Editor is "
-                          "%s"
-                          % (command, editor.brand.name))
 
 
 def show_page(editor: DedicatedEditor, page: str):
@@ -1513,7 +1680,7 @@ def show_page(editor: DedicatedEditor, page: str):
         if place is None:
             raise EditorError("page %r is past the Page panel's rows in sight; "
                               "scrolling the list is not done yet" % page)
-        if _click_page(editor, place) == "%s(Page)" % page:
+        if _click_page(editor, place) == "%s(%s)" % (page, editor.brand.page_item):
             return
         _refuse_if_locked(editor, page)
     raise EditorError("the project has no page %r among its %d" % (page, len(places)))
@@ -1522,7 +1689,9 @@ def show_page(editor: DedicatedEditor, page: str):
 def _refuse_if_locked(editor: DedicatedEditor, page: str):
     """Raises EditorError when the component list lists `page` locked."""
     items = _component_names(editor.component_list().element_info.handle)
-    if listed_page(items) == page and is_locked_listing(items, _component_value(editor)):
+    page_item = editor.brand.page_item
+    if (listed_page(items, page_item) == page
+            and is_locked_listing(items, _component_value(editor), page_item)):
         raise EditorError("page %r is locked in the Editor, which shows a padlock in its place "
                           "and picks none of its components until it is unlocked" % page)
 
@@ -1573,7 +1742,8 @@ def _click_page(editor: DedicatedEditor, place) -> str:
 
 def _page_shown(editor: DedicatedEditor) -> str:
     """The page shown: the one page among the component list's items."""
-    return listed_page(_component_names(editor.component_list().element_info.handle))
+    return listed_page(_component_names(editor.component_list().element_info.handle),
+                       editor.brand.page_item)
 
 
 def pick_component(editor: DedicatedEditor, component: str) -> str:
@@ -1675,9 +1845,7 @@ def catalog(editor: DedicatedEditor, variant: str, known: set) -> dict:
     `variant` (catalog.py), which also names the project's file, from the
     main window's title, and the Editor program's version
     (program_version). `known` holds (type name, attribute) pairs whose
-    hint is read already: their rows are not clicked. It reads only the
-    Nextion Editor (_refuse_other_than_nextion)."""
-    _refuse_other_than_nextion(editor, "catalog")
+    hint is read already: their rows are not clicked."""
     editor.stop_on_crash()
     main = editor.main_window()
     _stop_on_dialog(main, "before reading the catalog")
@@ -1909,17 +2077,19 @@ def change_model(editor: DedicatedEditor, folder: Path, series: str, tile: int) 
     `folder`. The change is kept only if `save` runs afterwards.
 
     The toolbar's Device button opens the settings, and a click posted on OK
-    closes them. OK also sets the project's encoding to the one the
-    settings' Display tab shows, gb2312 by default, even if the project had
-    another. (Worked out from the TJC Editor 1.68.3, which asked nothing
-    when the model changed from X5 to X2.)
+    closes them. Neither editor asked a question in between: the TJC Editor
+    1.68.3 asked nothing when the model changed from X5 to X2, and the
+    Nextion Editor 1.68.2 nothing when it changed from F to P. OK also sets
+    the project's encoding to the one the settings' Display tab shows, even
+    if the project had another. In the TJC Editor, that is gb2312 by
+    default (seen in the TJC Editor 1.68.3).
 
     The tiles do not give the models' names, so a caller that needs the
     model reads it from the saved project. Raises EditorError when the
-    editor is not the TJC Editor, for a series or a tile the device
-    settings do not have, when the project shown is not one of the tool's
-    copies, and for any question the Editor asks, which is left
-    unanswered."""
+    tool does not know the editor's device settings (EditorBrand.new_project
+    in editor_brands.py), for a series or a tile the device settings do not have,
+    when the project shown is not one of the tool's copies, and for any
+    question the dedicated Editor asks, which is left unanswered."""
     _check_tile_choice(editor, "change-model", series, tile)
     editor.stop_on_crash()
     main = editor.main_window()
@@ -2014,15 +2184,16 @@ def new_project(editor: DedicatedEditor, folder: Path, output: Path, series: str
     degrees, and copies it to `output`. Returns (the model's name, the
     tile's text).
 
-    The toolbar's New button first shows the Save As dialog. The tool gives
-    the dialog a free name in the work folder of the dedicated Editor whose
-    records are in `folder`, and the device settings then show. The tool
+    The toolbar's New button first shows the Save As dialog. Once the tool
+    gives the dialog a free name in the work folder of the dedicated Editor
+    whose records are in `folder`, the device settings show. The tool
     presses the series' button, the tile, and the rotation's tile through UI
-    Automation. The Display tab does not respond to UI Automation, so the
-    tool posts a click on the tab, and another on OK. The Editor then shows
-    the new project, and keeps it locked against reading, so the tool closes
-    it with File > Close project before reading it. (Worked out from the TJC
-    Editor 1.68.3.)
+    Automation. The Display tab does not respond to UI Automation, though,
+    so a click is posted on the tab, and another on OK. The dedicated Editor
+    then shows the new project and keeps its file locked against reading,
+    so the tool closes the project with File > Close project before reading
+    it. (Worked out from the TJC Editor 1.68.3, and seen in the Nextion
+    Editor 1.68.2.)
 
     The tiles do not give the models' names, so the tool reads the model
     from the project's manifest, which must give a model of the series and
@@ -2030,7 +2201,7 @@ def new_project(editor: DedicatedEditor, folder: Path, output: Path, series: str
     copied to `output`, and deleted from the work folder.
 
     Raises EditorError when the tool does not know the editor's device
-    settings (editor_brands.py, new_project), for a series or a tile the
+    settings (EditorBrand.new_project in editor_brands.py), for a series or a tile the
     device settings do not have, when the project shown has unsaved changes
     and is not one of the tool's copies, when `output` exists, and when the
     project made does not give a model of the series at the rotation."""
@@ -2074,8 +2245,8 @@ def _check_tile_choice(editor: DedicatedEditor, command: str, series: str, tile:
     for a series the editor does not have, and for a tile below 1."""
     names = editor.brand.new_project
     if names is None:
-        raise EditorError("%s works only with the TJC Editor, but the dedicated Editor is %s"
-                          % (command, editor.brand.name))
+        raise EditorError("%s works only with an editor whose device settings the tool knows, "
+                          "but the dedicated Editor is %s" % (command, editor.brand.name))
     if series not in names.models:
         raise EditorError("invalid series for %s: %s. Valid values: %s"
                           % (editor.brand.name, series, ", ".join(editor.brand.series)))

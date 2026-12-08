@@ -53,15 +53,28 @@ class ReadCompileTest(unittest.TestCase):
         self.assertTrue(compiled.succeeded)
         self.assertIsNone(compiled.refusal)
 
-    def test_a_tjc_refusal_is_one_the_probe_does_not_know(self):
-        # The TJC Editor's wording of the refusals that the probe measures
-        # with is not known yet. So the probe reads such a refusal as an
-        # unknown one, and stops.
-        line = "错误:当前配置的硬件系列不支持此变量:audio0(双击此处定位代码)"
-        compiled = read_compile("总可用内存:3584\r\n全局内存占用:16\r\n%s\r\n"
-                                "错误:编译失败! 1个错误, 0个警告" % line, TJC_EDITOR)
-        self.assertEqual(compiled.refusal, ("other", line))
-        self.assertFalse(compiled.succeeded)
+    def test_the_tjc_editors_refusals(self):
+        # As the TJC Editor 1.68.3 wrote them, on a TJC4832T035, and for a
+        # video on a TJC8048X250.
+        for line, refusal in [
+                ("错误:发现当前硬件系列不支持的控件：p001.c0", ("unsupported", "p001", "c0")),
+                ("错误:p001.c0.txt_maxl值超出范围", ("out of range", "p001", "c0", "txt_maxl")),
+                ("错误:页面:p001 失败! 内存溢出:16+4032=4048", ("overflow", "p001")),
+                ("错误:页面:p001 当前页面剩余内存不够提供给二维码控件临时使用(-1881),"
+                 "可以尝试减少二维码的最大字符长度来降低临时内存消耗。",
+                 ("temporary", "p001", "二维码", 1881)),
+                # A refusal the probe does not measure with stays unknown.
+                ("错误:当前配置的硬件系列不支持此变量:audio0(双击此处定位代码)",
+                 ("other", "错误:当前配置的硬件系列不支持此变量:audio0(双击此处定位代码)"))]:
+            with self.subTest(refusal=refusal):
+                compiled = read_compile("总可用内存:3584\r\n全局内存占用:16\r\n%s\r\n"
+                                        "错误:编译失败! 1个错误, 0个警告" % line, TJC_EDITOR)
+                self.assertEqual(compiled.refusal, refusal)
+                self.assertFalse(compiled.succeeded)
+        # The page the compile stopped on is counted too, as in the Nextion Editor.
+        self.assertEqual(read_compile("总可用内存:3584\r\n页面:page0 占用内存:16+20=36\r\n"
+                                      "错误:页面:p001 失败! 内存溢出:16+4032=4048",
+                                      TJC_EDITOR).pages, {"page0": 20, "p001": 4032})
         # The Nextion Editor's words are not the TJC Editor's.
         self.assertEqual(read_compile("Available Memory:3584\r\nError:p09.c0.staOut of range",
                                       TJC_EDITOR).memory, None)

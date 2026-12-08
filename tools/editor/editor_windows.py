@@ -66,10 +66,6 @@ _user32.GetDlgCtrlID.argtypes = [wintypes.HWND]
 _GW_OWNER = 4
 # Windows' class of dialogs, the file dialog's among them.
 DIALOG_CLASS = "#32770"
-# How the Nextion Editor's component list shows the page among its items:
-# "home(Page)". The TJC Editor's list shows "home(页面)", but the commands
-# that read the list work only with the Nextion Editor.
-_PAGE_ITEM = "(Page)"
 # The title of the window a compile shows while it runs.
 PROGRESS_FORM = "progform"
 # What the class names hold of a tooltip, a Windows Forms one's too, and of
@@ -397,17 +393,20 @@ def is_save_question(names: set, buttons: set, brand) -> bool:
     return brand.question_title in names and buttons == {brand.yes, brand.no, brand.cancel}
 
 
-def listed_page(items: list):
+def listed_page(items: list, page_item: str):
     """Returns the page the component list lists, from its `items`, or None
-    when it lists none, as before a project is opened."""
-    return next((item[:-len(_PAGE_ITEM)] for item in items if item.endswith(_PAGE_ITEM)),
-                None)
+    when it lists none, as before a project is opened. The list gives the
+    page with the word `page_item`, as in "home(Page)"
+    (editor_brands.EditorBrand)."""
+    suffix = "(%s)" % page_item
+    return next((item[:-len(suffix)] for item in items if item.endswith(suffix)), None)
 
 
-def is_locked_listing(items: list, value: str) -> bool:
+def is_locked_listing(items: list, value: str, page_item: str) -> bool:
     """Whether the component list, of `items` and showing `value`, lists a
-    locked page: a page's items, with none of them picked, `value` empty."""
-    return listed_page(items) is not None and value == ""
+    locked page: a page's items, with none of them picked, `value` empty.
+    `page_item` is as for listed_page."""
+    return listed_page(items, page_item) is not None and value == ""
 
 
 def inner_window(window, window_class: str, control_id: int):

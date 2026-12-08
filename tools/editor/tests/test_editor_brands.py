@@ -3,7 +3,7 @@
 pywinauto."""
 import unittest
 
-from nxwright.project.screen_models import MODELS
+from nxwright.project.screen_models import MODELS, NEXTION, model_named
 from tools.editor.editor_brands import (EDITOR_PROGRAM, NEXTION_EDITOR, TJC_EDITOR, brand_driven,
                                         brand_of_program, device_id, model_with_device_id)
 
@@ -62,13 +62,18 @@ class TableTest(unittest.TestCase):
         # No two models share a device ID, so a device ID tells the model.
         self.assertEqual(len({device_id(name) for name in names}), 80)
 
-    def test_the_nextion_editor_has_no_new_project_names(self):
-        self.assertIsNone(NEXTION_EDITOR.new_project)
+    def test_the_nextion_editors_models_by_series(self):
+        # Every model of every series, each listed once, in its own series.
+        listed = NEXTION_EDITOR.new_project.models
+        self.assertEqual(tuple(listed), NEXTION_EDITOR.series)
+        for series, names in listed.items():
+            for name in names:
+                with self.subTest(name=name):
+                    self.assertEqual(model_named(name).series, series)
+        self.assertEqual(sorted(name for names in listed.values() for name in names),
+                         sorted(model.name for model in MODELS if model.brand is NEXTION))
 
-    def test_the_refusals_whose_tjc_form_is_not_known(self):
-        self.assertEqual((TJC_EDITOR.overflow_line, TJC_EDITOR.unsupported_line,
-                          TJC_EDITOR.out_of_range_line, TJC_EDITOR.temporary_line),
-                         (None, None, None, None))
+    def test_the_tjc_editors_compile_stops_are_not_known(self):
         self.assertEqual(TJC_EDITOR.stop_errors, ())
 
 

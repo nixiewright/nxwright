@@ -94,7 +94,18 @@ class EditorBrand:
       tool does not know this editor's device settings.
     - update_window: the Update window, which offers a newer release when
       the editor starts, or None when the editor was never seen to show one.
-      The tool closes this window whenever it shows."""
+      The tool closes this window whenever it shows.
+    - page_item: the word that the Attribute panel's component list puts
+      after the page's name, as in "home(Page)".
+    - toolbox: the names of the toolbox's rows, from the top.
+      `add-component` finds a type's row by its place in this list. None
+      when the tool does not drive this editor's toolbox.
+    - adding_notice: the start of the message the editor shows when a
+      component's type also adds pictures to the project, or None when no
+      such message was seen. The editor adds the component only once OK is
+      pressed on the message.
+    - unsupported_notice: the message the editor shows when the tool clicks
+      a toolbox row whose type the project's model does not have."""
     name: str
     programs: tuple
     installed_name: str
@@ -131,6 +142,10 @@ class EditorBrand:
     temporary_line: str
     new_project: NewProjectNames
     update_window: UpdateWindow | None
+    page_item: str
+    toolbox: tuple | None
+    adding_notice: str | None
+    unsupported_notice: str
 
 
 NEXTION_EDITOR = EditorBrand(
@@ -177,10 +192,32 @@ NEXTION_EDITOR = EditorBrand(
     out_of_range_line=r"Error:(\w+)\.(\w+)\.(\w+)Out of range$",
     temporary_line=r"Error:Page:(\S+) The remaining memory is not enough to run the "
                    r"temporary use of (.+?)\((-?\d+)\)",
-    # The Nextion Editor was not at hand to check its device settings for a
-    # new project.
-    new_project=None,
-    update_window=None)
+    new_project=NewProjectNames(
+        display_tab="Display",
+        close_project_item="Close Project",
+        # As the device settings of the Nextion Editor 1.68.2 list them.
+        models={
+            "T": ("NX3224T024", "NX3224T028", "NX4024T032", "NX4832T035", "NX4827T043",
+                  "NX8048T050", "NX8048T070"),
+            "F": ("NX3224F024", "NX3224F028", "NX4832F035"),
+            "K": ("NX3224K024", "NX3224K028", "NX4024K032", "NX4832K035", "NX4827K043",
+                  "NX8048K050", "NX8048K070"),
+            "P": ("NX4827P043", "NX8048P043", "NX8048P050", "NX8048P070", "NX1060P070",
+                  "NX1060P101"),
+            "E": ("NX4848E021", "NX4848E028", "NX4848E040", "NX4880E043"),
+        }),
+    update_window=None,
+    page_item="Page",
+    # As the Nextion Editor 1.68.2 lists them. The TJC Editor 1.68.3 lists the
+    # same types in the same order.
+    toolbox=("Text", "Scrolling text", "Number", "Xfloat", "Button", "Progress bar", "Picture",
+             "Crop", "Hotspot", "TouchCap", "Gauge", "Waveform", "Slider", "Timer", "Variable",
+             "Dual-state button", "Checkbox", "Radio", "QRcode", "Switch", "ComboBox",
+             "TextSelect", "SLText", "DataRecord", "FileBrowser", "FileStream", "Gmov", "Video",
+             "Audio", "ExPicture"),
+    # The message shown when a Gmov is added.
+    adding_notice="Below pictures are added to the project:",
+    unsupported_notice="This device does not support this component")
 
 TJC_EDITOR = EditorBrand(
     name="the TJC Editor",
@@ -206,7 +243,12 @@ TJC_EDITOR = EditorBrand(
     available_memory_line=r"总可用内存:(\d+)$",
     global_memory_line=r"全局内存占用:(\d+)$",
     page_memory_line=r"页面:(\S+) 占用内存:\d+\+(\d+)=\d+$",
-    overflow_line=None, unsupported_line=None, out_of_range_line=None, temporary_line=None,
+    # As the TJC Editor 1.68.3 wrote them. The temporary line calls a QR code
+    # "二维码控件" (QR code component), and the pattern keeps only "二维码".
+    overflow_line=r"错误:页面:(\S+) 失败! 内存溢出:\d+\+(\d+)=\d+$",
+    unsupported_line=r"错误:发现当前硬件系列不支持的控件：(\w+)\.(\w+)$",
+    out_of_range_line=r"错误:(\w+)\.(\w+)\.(\w+)值超出范围$",
+    temporary_line=r"错误:页面:(\S+) 当前页面剩余内存不够提供给(.+?)控件临时使用\((-?\d+)\)",
     new_project=NewProjectNames(
         display_tab="显示",
         close_project_item="关闭工程",
@@ -236,7 +278,20 @@ TJC_EDITOR = EditorBrand(
     # offer 1.68.3. Its check box reads "当前版本不再提醒" (do not remind
     # for this release), and the button that closes it reads "下次再提醒"
     # (remind next time).
-    update_window=UpdateWindow(form="download", tick="checkBox1", close_button="button3"))
+    update_window=UpdateWindow(form="download", tick="checkBox1", close_button="button3"),
+    page_item="页面",
+    # As the TJC Editor 1.68.3 lists them, the same on every series. A
+    # series greys out the types it does not have, such as 视频 (video) on
+    # X2, X3, and X7.
+    toolbox=("文本", "滚动文本", "数字", "虚拟浮点数", "按钮", "进度条", "图片", "切图",
+             "触摸热区", "触摸捕捉", "指针", "曲线/波形", "滑块", "定时器", "变量", "双态按钮",
+             "复选框", "单选框", "二维码", "状态开关", "下拉框", "选择文本", "滑动文本",
+             "数据记录", "文件浏览器", "文件流", "动画", "视频", "音频", "外部图片"),
+    # "Added these pictures to the project:", shown when a file stream or a
+    # file browser is added, for example.
+    adding_notice="已向工程中添加如下图片",
+    # "The hardware series selected does not support this component."
+    unsupported_notice="当前所选硬件系列不支持此控件")
 
 BRANDS = (NEXTION_EDITOR, TJC_EDITOR)
 

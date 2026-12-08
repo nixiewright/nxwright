@@ -26,8 +26,11 @@ from nxwright.project.object_types import TYPE_NAMES
 # The Attribute panel's rows that are not attributes of the project file.
 STRUCTURAL_ROWS = ("type", "id", "objname")
 # A hint's list of choices: numbered labels after its last colon, such as
-# "0-crop image;1-solid color". At least two make a list.
+# "0-crop image;1-solid color". A hint can also list a single choice, as in
+# ":1-全局". That choice's label must not be a number or contain a closing
+# bracket, so that a range such as "(...:0-192)" is not read as a choice.
 _CHOICES = re.compile(r":\s*(\d+-[^;]*(?:;\s*\d+-[^;]*)+)\s*$")
+_SINGLE_CHOICE = re.compile(r":\s*(\d+-[^;\d)][^;)]*)\s*$")
 _CHOICE = re.compile(r"\s*(\d+)-(.*)")
 # An attribute line of a dump's object, as `  sta = 1`, or `  sta:u8 = 1`.
 _DUMP_ATTRIBUTE = re.compile(r"(\s+)([A-Za-z0-9_]+)((?::u\d+)? = )(.*)")
@@ -62,8 +65,10 @@ class Comparison:
 def choices_of(hint: str) -> dict:
     """Returns the numbered choices a hint lists, {number: label}, or {} when
     it lists none. "Background fill:0-crop image;1-solid color" gives
-    {0: "crop image", 1: "solid color"}; "Opaqueness(0-127)" gives {}."""
-    found = _CHOICES.search(hint or "")
+    {0: "crop image", 1: "solid color"}; "Opaqueness(0-127)" gives {}. A hint
+    may list a single choice, such as the TJC Editor's hint for a data
+    record's scope, which ends in ":1-全局"."""
+    found = _CHOICES.search(hint or "") or _SINGLE_CHOICE.search(hint or "")
     if not found:
         return {}
     choices = {}
@@ -143,17 +148,21 @@ def compare(merged: dict, defaults_catalog: dict, defaults: dict) -> Comparison:
 
 
 def _same(shown: str, stored, choices: dict) -> bool:
-    """Whether the Attribute panel's `shown` value is the project's `stored`
-    one, as the panel shows values: a choice by its label; no picture
-    (65535), and an empty text, as "(null)"; no keyboard (255) as "None"; a
-    32-bit number with its top bit set as a negative one; and a choice the
-    project stores as a one-byte string, by that byte's number."""
+    """Whether `shown`, a value the Attribute panel shows, is the project's
+    `stored` value. The panel shows some values differently from the
+    project:
+    - a choice by its label;
+    - no picture (65535), and an empty text, as "(null)";
+    - no keyboard (255) as "None", or "无" in the TJC Editor;
+    - a 32-bit number with its top bit set as a negative number;
+    - a choice the project stores as a one-byte string, by that byte's
+      number."""
     shown = _as_stored(shown, choices)
     if isinstance(stored, str) and len(stored) == 1:
         stored = ord(stored)
     if shown == "(null)":
         return stored in (65535, "")
-    if shown == "None":
+    if shown in ("None", "无"):
         return stored == 255
     if re.fullmatch(r"-?\d+", shown) and isinstance(stored, int):
         return int(shown) % 2 ** 32 == stored % 2 ** 32

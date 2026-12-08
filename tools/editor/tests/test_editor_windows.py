@@ -591,19 +591,21 @@ class SaveQuestionTest(unittest.TestCase):
         self.assertFalse(is_save_question({"Confirm", "X"}, {"Yes", "No", "Cancel"}, TJC_EDITOR))
 
     def test_the_page_the_component_list_lists(self):
-        self.assertEqual(listed_page(["home(Page)", "t0(Text)", ""]), "home")
+        self.assertEqual(listed_page(["home(Page)", "t0(Text)", ""], "Page"), "home")
+        self.assertEqual(listed_page(["page0(页面)", "t0(文本)", ""], "页面"), "page0")
+        self.assertIsNone(listed_page(["page0(页面)", ""], "Page"))
         # No project open: the list lists nothing.
-        self.assertIsNone(listed_page([]))
+        self.assertIsNone(listed_page([], "Page"))
 
     def test_a_locked_page_is_listed_with_nothing_picked(self):
         # As the Editor listed a locked page's row clicked: its page and
         # components, none picked, while it showed a padlock in its place.
         items = ["second(Page)", "m0(Hotspot)", ""]
-        self.assertTrue(is_locked_listing(items, ""))
+        self.assertTrue(is_locked_listing(items, "", "Page"))
         for picked in ("second(Page)", "m0(Hotspot)"):
             with self.subTest(picked=picked):
-                self.assertFalse(is_locked_listing(items, picked))
-        self.assertFalse(is_locked_listing([], ""))
+                self.assertFalse(is_locked_listing(items, picked, "Page"))
+        self.assertFalse(is_locked_listing([], "", "Page"))
 
 
 class InnerWindowTest(WindowsTestCase):

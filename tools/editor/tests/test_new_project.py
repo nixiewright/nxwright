@@ -37,10 +37,15 @@ class RefusedFirstTest(unittest.TestCase):
                                    tile, 0)
         return str(raised.exception)
 
-    def test_the_nextion_editor(self):
-        self.assertEqual(self.refused(NEXTION_EDITOR, "T", 1),
-                         "new works only with the TJC Editor, but the dedicated Editor is the "
-                         "Nextion Editor")
+    def test_an_editor_whose_device_settings_are_not_known(self):
+        unknown = SimpleNamespace(new_project=None, name="an editor")
+        self.assertEqual(self.refused(unknown, "T", 1),
+                         "new works only with an editor whose device settings the tool knows, "
+                         "but the dedicated Editor is an editor")
+
+    def test_a_series_the_nextion_editor_does_not_have(self):
+        self.assertEqual(self.refused(NEXTION_EDITOR, "X5", 1),
+                         "invalid series for the Nextion Editor: X5. Valid values: T, F, K, P, E")
 
     def test_a_series_the_editor_does_not_have(self):
         self.assertEqual(self.refused(TJC_EDITOR, "P", 1),
@@ -74,10 +79,11 @@ class ChangeModelRefusedFirstTest(unittest.TestCase):
             editor.change_model(dedicated, Path("records"), series, tile)
         return str(raised.exception)
 
-    def test_the_nextion_editor(self):
-        self.assertEqual(self.refused(NEXTION_EDITOR, "T", 1),
-                         "change-model works only with the TJC Editor, but the dedicated "
-                         "Editor is the Nextion Editor")
+    def test_an_editor_whose_device_settings_are_not_known(self):
+        unknown = SimpleNamespace(new_project=None, name="an editor")
+        self.assertEqual(self.refused(unknown, "T", 1),
+                         "change-model works only with an editor whose device settings the "
+                         "tool knows, but the dedicated Editor is an editor")
 
     def test_a_series_or_a_tile_the_editor_does_not_have(self):
         self.assertEqual(self.refused(TJC_EDITOR, "E", 1),
@@ -136,16 +142,6 @@ class WorkFolderTest(unittest.TestCase):
             editor._delete_from_work(work, outside)
             editor._delete_from_work(work, inside)
             self.assertEqual((inside.exists(), outside.exists()), (False, True))
-
-
-class NextionOnlyTest(unittest.TestCase):
-
-    def test_attributes_and_catalog_read_only_the_nextion_editor(self):
-        editor._refuse_other_than_nextion(SimpleNamespace(brand=NEXTION_EDITOR), "attributes")
-        with self.assertRaisesRegex(editor.EditorError, "catalog works only with the Nextion "
-                                                        "Editor, but the dedicated Editor is "
-                                                        "the TJC Editor"):
-            editor._refuse_other_than_nextion(SimpleNamespace(brand=TJC_EDITOR), "catalog")
 
 
 if __name__ == "__main__":
