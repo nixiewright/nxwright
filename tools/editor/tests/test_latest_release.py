@@ -57,7 +57,19 @@ def _without_tjc_version(text: str) -> str:
     return text.replace("TJC Editor %s" % latest_release.tested_tjc_version(), "TJC Editor")
 
 
+def _versions_in(text: str) -> set:
+    """Returns the versions in `text`, such as "1.68.2". A version has exactly
+    three numbers, so an IP address such as 127.0.0.1 has no version in it.
+    A version that ends a sentence still counts, even with the period after
+    it."""
+    return set(re.findall(r"(?<!\d)(?<!\d\.)\d+\.\d+\.\d+(?!\.?\d)", text))
+
+
 class TestedVersionTest(unittest.TestCase):
+
+    def test_finds_versions_but_not_ip_addresses(self):
+        self.assertEqual(_versions_in("Open 127.0.0.1:8080 with version 1.68.2. Or 1.60.1, "
+                                      "or 10.0.0.255."), {"1.68.2", "1.60.1"})
 
     def test_the_recorded_versions_have_three_numbers(self):
         self.assertRegex(latest_release.tested_version(), r"^\d+\.\d+\.\d+$")
@@ -88,8 +100,7 @@ class TestedVersionTest(unittest.TestCase):
         for name in ("screens.md", "commands.md"):
             with self.subTest(document=name):
                 text = (_NXWRIGHT / "docs" / name).read_text(encoding="utf-8")
-                self.assertEqual(set(re.findall(r"\b\d+\.\d+\.\d+\b", _without_tjc_version(text))),
-                                 {"1.60.1", version})
+                self.assertEqual(_versions_in(_without_tjc_version(text)), {"1.60.1", version})
 
     def test_the_tjc_version_is_allowed_only_after_tjc_editor(self):
         tjc = latest_release.tested_tjc_version()
