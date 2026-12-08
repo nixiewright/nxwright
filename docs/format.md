@@ -107,7 +107,9 @@ Colours are stored as **RGB565**: 5 bits of red, 6 of green, 5 of blue.
 
 ### The device settings
 
-The header of the manifest contains the project's device settings: the screen model (by a device ID), its series, the rotation, the character encoding, and the other options of the Nextion Editor's device settings page. `nxwright/project/device_settings.py` lists each one's bytes, and `nxwright/project/screen_models.py` lists the 27 models with their device IDs.
+The header of the manifest contains the project's device settings: the screen model (by a device ID), its series, the rotation, the character encoding, and the other options of the Nextion Editor's device settings page. `nxwright/project/device_settings.py` lists each one's bytes, and `nxwright/project/screen_models.py` lists the 27 models.
+
+A model's device ID is the CRC of its full name, such as `NX3224T024_011`, stored little-endian. The CRC is the one the two stamps use (see Checksums), fed the name one byte at a time.
 
 The header also gives the manifest's stamp (bytes 0 to 3), its own size (bytes 4 to 7), and where the list of entries starts and how many entries it has (bytes 24 to 31). In every project seen, its remaining bytes have these values:
 

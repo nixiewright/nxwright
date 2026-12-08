@@ -1,21 +1,35 @@
-"""The Editor's screen models, and what a project file stores for each.
+"""The screen models nxwright knows, and what a project file stores for each.
 
-A project specifies its screen model by a device ID, manifest bytes 16 to 19, and
-its series by manifest byte 11. Part of the manifest's stamp comes from values
-the Editor keeps per model, which are not known; their combined effect is one
-number per model, the same at every rotation (stamp.py). The screen size is
-the one the Editor lists for the model, which sizes a new project's pages;
-some models are listed taller than wide, though their names read the other way
-(NX3224T024 is 240 by 320).
+Each model has a brand, which is the maker of the screen. A brand has its
+own editor, which writes the files for its models. Every model in the table
+below is a Nextion model.
 
-All of it was read off projects the Editor saved, one per model, and the
-Editor's list of models, which also gives each model's diagonal, flash,
-RAM, and processor frequency.
+A project specifies its screen model by a device ID, in bytes 16 to 19 of
+its manifest, and the model's series in byte 11. The device ID is the CRC
+of the model's full name, such as "NX3224T024_011", stored little-endian.
+The CRC is the one the stamps use (stamp.py), calculated with each byte of
+the name as one word.
+
+The manifest's stamp also depends on the model, because part of it comes
+from values the Nextion Editor keeps for each model. Those values are not
+known, but their combined effect is one number per model, its
+`stamp_number`, which is the same at every rotation (stamp.py).
+
+The screen size is the one the Nextion Editor lists for the model, and sets
+the size of a new project's pages. Some models are listed taller than wide,
+although their names suggest the opposite (NX3224T024 is 240 by 320).
+
+The series codes, stamp numbers, and screen sizes were read from projects
+the Nextion Editor saved, one per model, and from the Nextion Editor's list
+of models, which also gives each model's diagonal, flash, RAM, and
+processor frequency.
 """
 from dataclasses import dataclass
+from typing import Optional
 
 from nxwright import NxwrightError
 from nxwright.project.screen_copy import FORMAT_COMPRESSED, FORMAT_RAW, FORMAT_RAW_WITH_HEADER
+from nxwright.project.stamp import CRC_START, word_crc
 
 # Manifest byte 11, by series: Basic (T), Enhanced (K), Intelligent (P),
 # Edge (E), and Discovery (F).
@@ -26,12 +40,29 @@ _PICTURE_FORMATS = {"T": FORMAT_RAW, "K": FORMAT_RAW, "F": FORMAT_RAW_WITH_HEADE
 
 
 @dataclass(frozen=True)
+class Brand:
+    """A brand of screens. Each brand has its own editor, which writes the
+    files for the brand's models. `name` is the name nxwright uses for the
+    brand, such as "Nextion"."""
+    name: str
+
+
+NEXTION = Brand("Nextion")
+
+
+@dataclass(frozen=True)
 class ScreenModel:
-    """One of the Editor's screen models. `device_id` is manifest bytes 16 to
-    19 as stored; `stamp_number` is the model's part of the manifest stamp.
-    `inches` is the screen's diagonal in inches. `flash_mb` is the size of
-    its flash memory in MB, and `ram_bytes` the size of its RAM in bytes.
-    `frequency_mhz` is the speed of its processor in MHz."""
+    """One of the screen models. `device_id` is manifest bytes 16 to 19 as
+    stored, and `stamp_number` is the model's part of the manifest stamp.
+    `inches` is the screen's diagonal.
+
+    `series` is the letter of the Nextion series the model behaves like: T,
+    K, P, E, or F. For a Nextion model it can be left out, and is then the
+    seventh letter of the model's name. `series_code` is the value manifest
+    byte 11 stores for the series. It can be left out, and is then the value
+    Nextion models of that series have. `brand_series` is the name the brand's
+    editor gives the series if that name is not the letter, such as "X5",
+    and None otherwise."""
     name: str
     device_id: bytes
     stamp_number: int
@@ -41,25 +72,33 @@ class ScreenModel:
     flash_mb: int
     ram_bytes: int
     frequency_mhz: int
+    brand: Brand = NEXTION
+    series: Optional[str] = None
+    series_code: Optional[int] = None
+    brand_series: Optional[str] = None
+
+    def __post_init__(self):
+        # The class is frozen, so plain assignment fails even in
+        # __post_init__. Python's dataclasses documentation gives
+        # object.__setattr__ as the way to set a field.
+        if self.series is None:
+            if self.brand != NEXTION:
+                raise ValueError("missing series for the %s model %s"
+                                 % (self.brand.name, self.name))
+            object.__setattr__(self, "series", self.name[6])
+        if self.series_code is None:
+            object.__setattr__(self, "series_code", _SERIES[self.series])
 
     @property
     def specs(self) -> str:
-        """The model's specs, as nxwright shows them beside the model's name
+        """The model's specs, in the form nxwright shows beside the model's name
         in a list of models, such as "5.0 inch, 800 x 480, flash 128 MB, RAM
-        512 KB, 200 MHz"."""
-        return "%.1f inch, %d x %d, flash %d MB, RAM %g KB, %d MHz" % (
+        512 KB, 200 MHz". If the model has a `brand_series`, the specs start
+        with it, as in "X5, 5.0 inch, ..."."""
+        specs = "%.1f inch, %d x %d, flash %d MB, RAM %g KB, %d MHz" % (
             self.inches, self.width, self.height, self.flash_mb, self.ram_bytes / 1024,
             self.frequency_mhz)
-
-    @property
-    def series(self) -> str:
-        """The series letter in the model's name: T, K, P, E, or F."""
-        return self.name[6]
-
-    @property
-    def series_code(self) -> int:
-        """The series as manifest byte 11 stores it."""
-        return _SERIES[self.series]
+        return "%s, %s" % (self.brand_series, specs) if self.brand_series else specs
 
     @property
     def picture_format(self) -> int:
@@ -67,43 +106,60 @@ class ScreenModel:
         return _PICTURE_FORMATS[self.series]
 
 
-def _model(name: str, device_id: str, stamp_number: int, width: int, height: int,
-           inches: float, flash_mb: int, ram_bytes: int, frequency_mhz: int) -> ScreenModel:
-    return ScreenModel(name, bytes.fromhex(device_id), stamp_number, width, height, inches,
-                       flash_mb, ram_bytes, frequency_mhz)
+def device_id_of(full_name: str) -> bytes:
+    """Returns the device ID of the model whose full name is `full_name`,
+    such as "NX3224T024_011", as manifest bytes 16 to 19 store it."""
+    return word_crc(CRC_START, full_name.encode("ascii")).to_bytes(4, "little")
+
+
+# Every model's full name ends in "_011" in the Nextion Editor's list of
+# models, as in "NX3224T024_011". The table below leaves that ending out of
+# each name.
+_FULL_NAME_END = "_011"
+
+
+def _model(name: str, stamp_number: int, width: int, height: int, inches: float, flash_mb: int,
+           ram_bytes: int, frequency_mhz: int) -> ScreenModel:
+    return ScreenModel(name, device_id_of(name + _FULL_NAME_END), stamp_number, width, height,
+                       inches, flash_mb, ram_bytes, frequency_mhz)
 
 
 MODELS = (
-    _model("NX3224T024", "a77796f5", 0x42ea5540, 240, 320, 2.4, 4, 3584, 48),
-    _model("NX3224T028", "3b384314", 0x5c947e7b, 240, 320, 2.8, 4, 3584, 48),
-    _model("NX4024T032", "a94d496d", 0xcfba3f9a, 240, 400, 3.2, 4, 3584, 48),
-    _model("NX4832T035", "18c03bb2", 0x60a078b9, 320, 480, 3.5, 16, 3584, 48),
-    _model("NX4827T043", "b16e29ca", 0x99808f3f, 480, 272, 4.3, 16, 3584, 48),
-    _model("NX8048T050", "e33aad87", 0x2057cc05, 800, 480, 5.0, 16, 3584, 48),
-    _model("NX8048T070", "ccbd1f08", 0x3962c43b, 800, 480, 7.0, 16, 3584, 48),
-    _model("NX3224F024", "bcc1495b", 0x097c92bd, 240, 320, 2.4, 4, 3584, 64),
-    _model("NX3224F028", "208e9cba", 0x1702b986, 240, 320, 2.8, 4, 3584, 64),
-    _model("NX4832F035", "0376e41c", 0x2b36bf44, 320, 480, 3.5, 16, 3584, 64),
-    _model("NX3224K024", "01937e5c", 0x82067632, 240, 320, 2.4, 16, 3584, 48),
-    _model("NX3224K028", "9ddcabbd", 0x9c785d09, 240, 320, 2.8, 16, 3584, 48),
-    _model("NX4024K032", "0fa9a1c4", 0x0f561ce8, 240, 400, 3.2, 16, 3584, 48),
-    _model("NX4832K035", "be24d31b", 0xa04c5bcb, 320, 480, 3.5, 32, 8192, 108),
-    _model("NX4827K043", "178ac163", 0x596cac4d, 480, 272, 4.3, 32, 8192, 108),
-    _model("NX8048K050", "45de452e", 0xe0bbef77, 800, 480, 5.0, 32, 8192, 108),
-    _model("NX8048K070", "6a59f7a1", 0xf98ee749, 800, 480, 7.0, 32, 8192, 108),
-    _model("NX4827P043", "da691118", 0x57d45f43, 480, 272, 4.3, 128, 524288, 200),
-    _model("NX8048P043", "23a359a8", 0x7e395d71, 800, 480, 4.3, 128, 524288, 200),
-    _model("NX8048P050", "883d9555", 0xee031c79, 800, 480, 5.0, 128, 524288, 200),
-    _model("NX8048P070", "a7ba27da", 0xf7361447, 800, 480, 7.0, 128, 524288, 200),
-    _model("NX1060P070", "c27334c4", 0x56a8cda1, 1024, 600, 7.0, 128, 524288, 200),
-    _model("NX1060P101", "a04fc44f", 0x1570cbcb, 1024, 600, 10.1, 128, 524288, 200),
-    _model("NX4848E021", "fe0a77a2", 0x528557eb, 480, 480, 2.1, 128, 524288, 200),
-    _model("NX4848E028", "4bb13d0b", 0xbf81fb57, 480, 480, 2.8, 128, 524288, 200),
-    _model("NX4848E040", "65afb221", 0xd25c2cb3, 480, 480, 4.0, 128, 524288, 200),
-    _model("NX4880E043", "7c0da0b7", 0x7e7b6d4d, 480, 800, 4.3, 128, 524288, 200),
+    _model("NX3224T024", 0x42ea5540, 240, 320, 2.4, 4, 3584, 48),
+    _model("NX3224T028", 0x5c947e7b, 240, 320, 2.8, 4, 3584, 48),
+    _model("NX4024T032", 0xcfba3f9a, 240, 400, 3.2, 4, 3584, 48),
+    _model("NX4832T035", 0x60a078b9, 320, 480, 3.5, 16, 3584, 48),
+    _model("NX4827T043", 0x99808f3f, 480, 272, 4.3, 16, 3584, 48),
+    _model("NX8048T050", 0x2057cc05, 800, 480, 5.0, 16, 3584, 48),
+    _model("NX8048T070", 0x3962c43b, 800, 480, 7.0, 16, 3584, 48),
+    _model("NX3224F024", 0x097c92bd, 240, 320, 2.4, 4, 3584, 64),
+    _model("NX3224F028", 0x1702b986, 240, 320, 2.8, 4, 3584, 64),
+    _model("NX4832F035", 0x2b36bf44, 320, 480, 3.5, 16, 3584, 64),
+    _model("NX3224K024", 0x82067632, 240, 320, 2.4, 16, 3584, 48),
+    _model("NX3224K028", 0x9c785d09, 240, 320, 2.8, 16, 3584, 48),
+    _model("NX4024K032", 0x0f561ce8, 240, 400, 3.2, 16, 3584, 48),
+    _model("NX4832K035", 0xa04c5bcb, 320, 480, 3.5, 32, 8192, 108),
+    _model("NX4827K043", 0x596cac4d, 480, 272, 4.3, 32, 8192, 108),
+    _model("NX8048K050", 0xe0bbef77, 800, 480, 5.0, 32, 8192, 108),
+    _model("NX8048K070", 0xf98ee749, 800, 480, 7.0, 32, 8192, 108),
+    _model("NX4827P043", 0x57d45f43, 480, 272, 4.3, 128, 524288, 200),
+    _model("NX8048P043", 0x7e395d71, 800, 480, 4.3, 128, 524288, 200),
+    _model("NX8048P050", 0xee031c79, 800, 480, 5.0, 128, 524288, 200),
+    _model("NX8048P070", 0xf7361447, 800, 480, 7.0, 128, 524288, 200),
+    _model("NX1060P070", 0x56a8cda1, 1024, 600, 7.0, 128, 524288, 200),
+    _model("NX1060P101", 0x1570cbcb, 1024, 600, 10.1, 128, 524288, 200),
+    _model("NX4848E021", 0x528557eb, 480, 480, 2.1, 128, 524288, 200),
+    _model("NX4848E028", 0xbf81fb57, 480, 480, 2.8, 128, 524288, 200),
+    _model("NX4848E040", 0xd25c2cb3, 480, 480, 4.0, 128, 524288, 200),
+    _model("NX4880E043", 0x7e7b6d4d, 480, 800, 4.3, 128, 524288, 200),
 )
 _BY_NAME = {model.name: model for model in MODELS}
 _BY_ID = {model.device_id: model for model in MODELS}
+
+
+def models_of(brand: Brand) -> tuple:
+    """Returns the models of `brand`, in the table's order."""
+    return tuple(model for model in MODELS if model.brand == brand)
 
 
 def model_named(name: str) -> ScreenModel:
