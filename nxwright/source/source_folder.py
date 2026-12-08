@@ -1624,10 +1624,10 @@ def program_ints(program_s: bytes, encoding: str) -> int:
 
 
 def memory_refusal(page: str, why: str) -> NxwrightError:
-    """Returns the error for the page `page`, whose memory the Nextion
-    Editor's compile does not accept. The error has `why` as its message
-    (page_memory.ProjectMemory.refusals), and the page's .page.toml file as
-    its place."""
+    """Returns the error for the page `page`, which takes too much memory
+    for the Nextion Editor or the TJC Editor to compile. The error has `why`
+    as its message (page_memory.ProjectMemory.refusals), and the page's
+    .page.toml file as its place."""
     return NxwrightError(why, file=page_toml_path(page))
 
 

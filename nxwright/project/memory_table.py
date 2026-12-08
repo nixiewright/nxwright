@@ -1,26 +1,33 @@
-"""The table of what the Nextion Editor's compile counts in memory, and of
-what each series' compile refuses: memory_costs.toml, which
-tools/editor/memory_probe.py measured from the Editor's own compile
-(docs/format.md, The Nextion Editor's memory). page_memory.py counts a page's
-memory from it, and source/series_components.py refuses what a series
-refuses (check_series_components).
+"""The table of memory costs, memory_costs.toml, which
+tools/editor/memory_probe.py measured from the Nextion Editor's compile
+(docs/format.md, The Nextion Editor's memory). For each Nextion series, it
+gives what the compile counts in a page's memory, and what the compile
+refuses. page_memory.py counts each page's memory from the table, and
+source/series_components.py rejects what the compile refuses on each series
+(check_series_components).
 
-Per series of screens (screen_models.ScreenModel.series), the table holds
-what page_memory.py's docstring says it counts: a page's bytes and a part
-for its count of objects; global memory's bytes and each `int`'s; what a
-component of global scope keeps on its page; and each type's cost, with a
-part for each attribute that changes it.
+The table contains only Nextion models. For a TJC model, page_memory.py
+uses the RAM that the model lists, with the costs of the Nextion series
+that the model behaves like.
 
-A part is a rule over an attribute's value v: floor(bytes * v / units) +
-add, rounded up to a multiple of `round`, times the value of the attribute
-`times` names, where it names one. A waveform's width, times its channels,
-is one. A part may name a `fallback`, an attribute whose value it reads
-while its own is 0: a sliding text's `path_m`, the room for its lines,
-reads its `txt_maxl` so (Part.cost_in).
+For each series of screens (screen_models.ScreenModel.series), the table
+contains the numbers that page_memory.py's docstring describes:
+- a page's bytes, and a part for how many objects it has;
+- the bytes of global memory, and those of each `int`;
+- what a component of global scope keeps on its page;
+- each type's cost, with a part for each attribute that changes it.
 
-A type that needs temporary memory besides, as a QR code, has it in steps
-of an attribute's value (Steps). A need with no steps is one the probe
-found but could not measure.
+A part is a rule that turns an attribute's value v into bytes:
+floor(bytes * v / units) + add, rounded up to a multiple of `round`. If the
+part gives an attribute in `times`, the result is multiplied by that
+attribute's value. For example, a waveform's width is multiplied by its
+number of channels. A part may also give a `fallback`, an attribute whose
+value it reads when its own attribute is 0. A sliding text's `path_m` keeps
+room for its lines, and reads `txt_maxl` when `path_m` is 0 (Part.cost_in).
+
+Some types, such as a QR code, also need temporary memory, which rises in
+steps with an attribute's value (Steps). A need without steps is one that
+the probe found, but could not measure.
 """
 from dataclasses import dataclass, field
 from functools import cache

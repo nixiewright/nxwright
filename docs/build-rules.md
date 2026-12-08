@@ -109,9 +109,9 @@ The full lists are in `nxwright/project/memory_costs.toml` (`refused` and `refus
 
 ### Memory
 
-The build counts each page's memory the same way as the Nextion Editor's compile ([format.md, The Nextion Editor's memory](format.md#the-nextion-editors-memory)).
+The build counts each page's memory the same way as the compile of the Nextion Editor or the TJC Editor ([format.md, The Nextion Editor's memory](format.md#the-nextion-editors-memory)). For a TJC screen, the screen's memory is the RAM that the TJC Editor's device settings list for its model.
 
-- A page's total is the project's global memory plus the page's own. The build refuses a page whose total is more than the screen's memory, and gives the Nextion Editor's numbers:
+- A page's total is the project's global memory plus the page's own. The build refuses a page whose total is more than the screen's memory, and gives the numbers the screen's editor would give:
 
   ```
   app/pages/page0.page.toml: its memory, 16 + 4072 = 4088 bytes, passes the NX4832T035's 3584, and the Nextion Editor's compile refuses it ("Memory overflow")
@@ -128,7 +128,7 @@ nxwright has not measured the memory of every component, such as a sliding text 
 nxwright build: warning: memory counted without page0.st0, as the memory of a sliding-text whose path is not '' was not measured
 ```
 
-If the build refuses a page even with this low count, the Nextion Editor's compile refuses it too, and the message gives its numbers as `at least`.
+If the build refuses a page even with this low count, the compile of the screen's editor refuses it too, and the message gives its numbers as `at least`.
 
 ## Code
 

@@ -26,21 +26,26 @@ with the compile, raise it. A value longer than the attribute bounding it,
 where the build allows one (editor_limits.check_page_limits), costs what
 its bound costs, as the compile counted it.
 
-project_memory then does what the compile does with the pages' memory: it
-refuses each page whose total passes the screen's memory, and each whose
-total leaves less of it than its components' temporary need. It counts the
-pages as measure_page gives them, a component whose memory is unknown as
-nothing but its place among its page's objects. No component takes less, so
-global memory and each page's total are then lower bounds, and a page they
-refuse, the compile refuses too. A screen model the table lacks leaves
-nothing counted.
+project_memory then does with the pages' memory what the compile does. It
+refuses each page whose total is more than the screen's memory, and each
+page whose total leaves less memory free than its components need
+temporarily. It counts the pages as measure_page returns them. A component
+whose memory is unknown counts only as one of its page's objects. No
+component takes less than that, so global memory and each page's total are
+then lower bounds, and the compile also refuses every page that
+project_memory refuses.
+
+Nothing is counted for a Nextion model that is not in the table. On a
+model of another brand, such as a TJC model, pages are counted with the RAM
+that the model lists, and the costs of the Nextion series that the model
+behaves like (_screen_memory).
 """
 from dataclasses import dataclass, field
 
 from nxwright.project.memory_table import SeriesCosts, Steps, memory_table
 from nxwright.project.object_types import TYPE_NAMES
 from nxwright.project.page_block import PageBlock, PageObject
-from nxwright.project.screen_models import ScreenModel
+from nxwright.project.screen_models import NEXTION, ScreenModel
 
 # The scope attribute: 1 for a component of global scope.
 _SCOPE = "vscope"
@@ -220,48 +225,66 @@ def project_memory(model: ScreenModel, pages: dict, ints: int) -> ProjectMemory:
         costs = _series_costs(model)
     except Unmeasured as unmeasured:
         return ProjectMemory(model.name, unmeasured=(None, unmeasured))
-    memory = memory_table().memory[model.name]
+    memory = _screen_memory(model)
     left_out = next(((name, page.unmeasured[0]) for name, page in pages.items()
                      if page.unmeasured), None)
     global_bytes = _global_bytes(costs, pages.values(), ints)
     totals, refusals = {}, []
     for name, page in pages.items():
         totals[name] = global_bytes + page.own
-        why = _refusal(model.name, memory, global_bytes, page, left_out is not None)
+        why = _refusal(model, memory, global_bytes, page, left_out is not None)
         if why is not None:
             refusals.append((name, why))
     return ProjectMemory(model.name, memory, global_bytes, totals, tuple(refusals), left_out)
 
 
-def _refusal(model: str, memory: int, global_bytes: int, page: PageMemory, bounds: bool):
-    """Why the Editor's compile refuses a page of PageMemory `page`, on a
-    screen of the model `model` and its `memory`, with `global_bytes` of
-    global memory; None when it takes it. With `bounds`, the counts are
-    lower bounds, and the numbers are said as such."""
+def _refusal(model: ScreenModel, memory: int, global_bytes: int, page: PageMemory,
+             bounds: bool):
+    """Returns why the compile refuses `page`, a PageMemory, on a screen of
+    `model`, or None if the compile accepts the page. `memory` is the
+    screen's memory in bytes, and `global_bytes` is the project's global
+    memory. The compile is the Nextion Editor's or the TJC Editor's,
+    depending on the brand of `model`. If `bounds` is true, the counts are
+    lower bounds, and the reason gives its numbers as "at least" or "at
+    most"."""
     at_least, at_most = ("at least ", "at most ") if bounds else ("", "")
+    editor = model.brand.editor
     total = global_bytes + page.own
     if total > memory:
-        return ("its memory, %s%d + %d = %d bytes, passes the %s's %d, and the Nextion Editor's "
-                "compile refuses it (\"Memory overflow\")"
-                % (at_least, global_bytes, page.own, total, model, memory))
+        return ("its memory, %s%d + %d = %d bytes, passes the %s's %d, and %s's compile refuses "
+                "it (\"Memory overflow\")"
+                % (at_least, global_bytes, page.own, total, model.name, memory, editor))
     if page.temporary > memory - total:
         return ("%s %s %s%d bytes of temporary memory, where the page leaves %s%d of the %s's %d: "
-                "%s%d missing, and the Nextion Editor's compile refuses it (\"The remaining "
-                "memory is not enough\")" % (" and ".join(page.needing),
-                                             "needs" if len(page.needing) == 1 else "need",
-                                             at_least, page.temporary, at_most, memory - total,
-                                             model, memory, at_least,
-                                             page.temporary - (memory - total)))
+                "%s%d missing, and %s's compile refuses it (\"The remaining memory is not "
+                "enough\")" % (" and ".join(page.needing),
+                               "needs" if len(page.needing) == 1 else "need",
+                               at_least, page.temporary, at_most, memory - total, model.name,
+                               memory, at_least, page.temporary - (memory - total), editor))
     return None
 
 
 def _series_costs(model: ScreenModel) -> SeriesCosts:
-    """The costs of the series of `model`. Raises Unmeasured for a model
-    the table does not hold."""
+    """Returns the costs of the series of `model`. The TJC Editor counts a
+    page's memory the same way as the Nextion Editor, so a TJC model takes
+    the costs of the Nextion series it behaves like. Raises Unmeasured if the
+    table has no costs for the series, or if the model's memory is not known
+    (_screen_memory)."""
     costs = memory_table().series.get(model.series)
-    if costs is None or model.name not in memory_table().memory:
+    if costs is None or _screen_memory(model) is None:
         raise Unmeasured("the memory of an %s was not measured" % model.name)
     return costs
+
+
+def _screen_memory(model: ScreenModel):
+    """Returns the memory of a screen of `model` in bytes, or None if it is
+    not known. A Nextion model's memory comes from the table. A model of
+    another brand, such as a TJC model, has the RAM the model lists
+    (ScreenModel.ram_bytes), because the measured memory of each Nextion
+    model equals the RAM it lists."""
+    if model.brand != NEXTION:
+        return model.ram_bytes
+    return memory_table().memory.get(model.name)
 
 
 def _measured(costs: SeriesCosts, page: PageBlock, page_object: PageObject) -> tuple:

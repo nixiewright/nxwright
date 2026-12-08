@@ -270,7 +270,7 @@ app/pages/home.nx:12: error: unknown name `speed`
 - The check also finds:
   - a picture file, or a picture's source file, that nxwright cannot read, reported as `pictures/logo.png: not a picture nxwright reads: no kind of picture Pillow knows`. The check does not decode the pixels, so only the build finds a picture whose pixels are damaged;
   - an SVG picture that cannot be drawn, such as `pictures/home/pressed.svg: pictures/home/normal.svg does not exist`;
-  - a page that takes more memory than the Nextion Editor's compile allows ([Memory](build-rules.md#memory));
+  - a page that takes too much memory for the Nextion Editor or the TJC Editor to compile ([Memory](build-rules.md#memory));
   - a sound that the Nextion Editor's compile rejects ([source-folder.md](source-folder.md#animations-videos-and-sounds)).
 
 The [VS Code extension](../editors/vscode/README.md) runs the same checks as you type. It offers a quick fix for an error that has one sure fix, such as a command written in capitals.

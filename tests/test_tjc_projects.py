@@ -282,6 +282,23 @@ class TjcProjectTest(unittest.TestCase):
                             "TJC8048X250" in refusal for refusal in change.refusals),
                         change.refusals)
 
+    def test_the_build_checks_a_tjc_page_s_memory(self):
+        self.make("TJC4832T035")
+        for number in range(4):
+            self.add('name = "t%d"\ntype = "text"\nx = 0\ny = 0\nw = 10\nh = 10\n'
+                     'txt_maxl = 1000\n' % number)
+        with self.assertRaisesRegex(NxwrightError, "passes the TJC4832T035's 3584, and the TJC "
+                                    "Editor's compile refuses it"):
+            self.built()
+
+    def test_a_tjc_folder_within_its_memory_gets_no_memory_warning(self):
+        self.make("TJC4832T035")
+        self.add('name = "t0"\ntype = "text"\nx = 0\ny = 0\nw = 10\nh = 10\n')
+        # build returns the project's memory, with a `warning` when it could
+        # not count the memory.
+        memory = build(self.source, self.folder / "app.HMI")
+        self.assertEqual((memory.memory, memory.warning), (3584, None))
+
     def test_the_rescue_file_of_each_tjc_series(self):
         tjc = write_editor_folder(self.folder / "tjc", tjc=True)
         for model, code in (("TJC3224T024", 0), ("TJC3224K024", 1), ("TJC3224T124", 100),

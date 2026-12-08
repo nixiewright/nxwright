@@ -467,7 +467,7 @@ The compile counts these, with numbers that differ between series of screens:
   - If the page leaves too little memory for it, the compile refuses the page. The error gives how many bytes are missing, such as 443 here: `Error:Page:p013 The remaining memory is not enough to run the temporary use of QR code(-443)`.
   - The Intelligent and Edge screens have far more memory, and accept a QR code on a page filled to the last byte.
 
-`nxwright/project/memory_costs.toml` contains the measured numbers for each screen model and series, including the types and values each series' compile refuses. `nxwright/project/memory_table.py`'s docstring explains the table.
+`nxwright/project/memory_costs.toml` contains the measured numbers for each Nextion screen model and series, including the types and values that the compile refuses on each series. The memory measured for each model equals the RAM that the Nextion Editor's device settings list for it. `nxwright/project/memory_table.py`'s docstring explains the table.
 
 ## The Nextion Editor's quirks
 

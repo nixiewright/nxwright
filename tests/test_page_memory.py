@@ -307,6 +307,29 @@ class ProjectMemoryTest(unittest.TestCase):
                                 for text in ("abcdefgh", "abcdefghijk"))
                 self.assertEqual((within.unmeasured, past), ((), within))
 
+    def test_a_tjc_model_counts_with_its_ram_and_names_its_editor(self):
+        # The TJC4832T035 matches the NX4832T035: 3584 bytes of memory, and the
+        # costs of the T series.
+        texts = [built("text", "t%d" % n, txt_maxl=1000) for n in range(4)]
+        memory = self.memory(model_named("TJC4832T035"), [built("text", "t0")], texts)
+        self.assertEqual((memory.memory, memory.totals["p0"], memory.unmeasured),
+                         (3584, 16 + 40, None))
+        self.assertEqual(memory.refusals, (("p1", "its memory, 16 + 4072 = 4088 bytes, passes the "
+                                                  "TJC4832T035's 3584, and the TJC Editor's "
+                                                  "compile refuses it (\"Memory overflow\")"),))
+        qr = self.memory(model_named("TJC4832T035"), [built("qr-code", "q0", txt_maxl=192)])
+        self.assertIn("the TJC Editor's compile refuses it (\"The remaining memory is not "
+                      "enough\")", qr.refusals[0][1])
+
+    def test_a_model_of_each_tjc_series_is_counted(self):
+        for model in ("TJC3224T024", "TJC3224K024", "TJC8048K050", "TJC3224T124", "TJC8048X243",
+                      "TJC8048X343", "TJC8048X543", "TJC8048X743"):
+            with self.subTest(model=model):
+                screen = model_named(model)
+                memory = self.memory(screen, [built("text", "t0")])
+                self.assertEqual((memory.memory, memory.unmeasured, memory.warning),
+                                 (screen.ram_bytes, None, None))
+
     def test_a_model_the_table_lacks(self):
         # Said of no page: of the folder's screen. Nothing is counted.
         model = replace(self.BASIC, name="NX0000T000")
