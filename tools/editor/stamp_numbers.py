@@ -37,7 +37,7 @@ from nxwright.project.container import HmiContainer  # noqa: E402
 from nxwright.project.stamp import stamp_number  # noqa: E402
 from tools.editor.editor_brands import TJC_EDITOR, model_with_device_id  # noqa: E402
 from tools.editor.model_list import listed_model  # noqa: E402
-from tools.editor.tjc_runs import Stopped, run_tool, tjc_environment  # noqa: E402
+from tools.editor.tjc_runs import Stopped, close_editor, run_tool, tjc_environment  # noqa: E402
 
 EDITOR_NAME = "stamp-numbers"
 HOLDER = "stamp-numbers-%d" % os.getpid()
@@ -74,7 +74,7 @@ def make_projects(output: Path) -> tuple:
     ROTATIONS. Returns a list of (series, the tile's text, the project's
     path), and {rotation: the project's path} for TURNED, 0 degrees
     included. A project that an earlier run made is kept, with the text of
-    its tile."""
+    its tile. Closes the TJC Editor at the end."""
     environment = tjc_environment(EDITOR_NAME)
     output.mkdir(parents=True, exist_ok=True)
     made, turned = [], {}
@@ -91,7 +91,7 @@ def make_projects(output: Path) -> tuple:
             _made(environment, path, *TURNED, rotation)
             turned[rotation] = path
     finally:
-        run_tool(environment, "release", HOLDER, check=False)
+        close_editor(environment, HOLDER)
     return made, turned
 
 

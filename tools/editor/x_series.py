@@ -38,7 +38,7 @@ from nxwright import NxwrightError  # noqa: E402
 from nxwright.project.container import HmiContainer  # noqa: E402
 from nxwright.project.page_block import parse_page  # noqa: E402
 from tools.editor.editor_brands import TJC_EDITOR, model_with_device_id  # noqa: E402
-from tools.editor.tjc_runs import Stopped, run_tool, tjc_environment  # noqa: E402
+from tools.editor.tjc_runs import Stopped, close_editor, run_tool, tjc_environment  # noqa: E402
 
 EDITOR_NAME = "x-series"
 HOLDER = "x-series-%d" % os.getpid()
@@ -76,7 +76,7 @@ def save_projects(project: Path, output: Path) -> dict:
     each model of MOVED_TO, and returns {series: the saved project's path}.
     A project already saved in `output` is kept. The device settings do not
     show the models' names, so each saved project's model is checked from
-    its device ID."""
+    its device ID. Closes the TJC Editor at the end."""
     environment = tjc_environment(EDITOR_NAME)
     output.mkdir(parents=True, exist_ok=True)
     saved = {}
@@ -95,7 +95,7 @@ def save_projects(project: Path, output: Path) -> dict:
                 raise Stopped("%s is not a project of %s" % (path, model))
             saved[series] = path
     finally:
-        run_tool(environment, "release", HOLDER, check=False)
+        close_editor(environment, HOLDER)
     return saved
 
 

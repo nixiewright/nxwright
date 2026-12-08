@@ -1,10 +1,16 @@
-"""Tests the comparison of the X series' project files with X5's
-(tools/editor/x_series.py), and the table of the TJC Editor's stamp numbers
-(tools/editor/stamp_numbers.py). The tests make their own blocks and rows,
-so they need neither the TJC Editor nor pywinauto."""
+"""Tests tools/editor/x_series.py, which compares the X series' project
+files with X5's, and tools/editor/stamp_numbers.py, which makes the table
+of the TJC Editor's stamp numbers. The tests make their own blocks and
+rows, and stand in for the Editor tool, so they need neither the TJC Editor
+nor pywinauto."""
+import contextlib
+import io
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from tools.editor import stamp_numbers, x_series
+from tools.editor import stamp_numbers, tjc_runs, x_series
 
 
 class DifferingRunsTest(unittest.TestCase):
@@ -54,6 +60,57 @@ class TableTextTest(unittest.TestCase):
                       "| 3584B | 48M |", text)
         self.assertIn("at each rotation: 0x32F2D7AC at 0 degrees, 0x32F2D7AC at 90 degrees.",
                       text)
+
+
+class CloseEditorTest(unittest.TestCase):
+    """Tests that stamp_numbers.py and x_series.py close their TJC Editor at
+    the end, even when a step fails, and that a failed `quit` only prints a
+    warning."""
+
+    def commands_of(self, script, make):
+        """Calls `make`, a function of `script`, with an output folder, and
+        returns the commands it runs. A stand-in for run_tool records each
+        command, and fails the first one that creates or opens a project."""
+        commands = []
+
+        def run_tool(environment, *command, check=True):
+            commands.append(command[0])
+            if command[0] in ("new", "open"):
+                raise tjc_runs.Stopped("stopped by the test")
+            return ""
+
+        with (tempfile.TemporaryDirectory() as folder,
+              mock.patch.object(script, "tjc_environment", return_value={}),
+              mock.patch.object(script, "run_tool", run_tool),
+              mock.patch.object(tjc_runs, "run_tool", run_tool)):
+            with self.assertRaisesRegex(tjc_runs.Stopped, "stopped by the test"):
+                make(Path(folder) / "output")
+        return commands
+
+    def test_stamp_numbers(self):
+        self.assertEqual(self.commands_of(stamp_numbers, stamp_numbers.make_projects),
+                         ["hold", "new", "close-message", "quit", "release"])
+
+    def test_x_series(self):
+        self.assertEqual(self.commands_of(x_series, lambda output: x_series.save_projects(
+                             Path("x5.HMI"), output)),
+                         ["hold", "open", "close-message", "quit", "release"])
+
+    def test_a_failed_quit_is_a_warning(self):
+        commands = []
+
+        def run_tool(environment, *command, check=True):
+            commands.append(command[0])
+            if command[0] == "quit":
+                raise tjc_runs.Stopped("editor.py quit: a dialog is open")
+            return ""
+
+        errors = io.StringIO()
+        with mock.patch.object(tjc_runs, "run_tool", run_tool), contextlib.redirect_stderr(errors):
+            tjc_runs.close_editor({}, "holder")
+        self.assertEqual(commands, ["close-message", "quit", "release"])
+        self.assertIn("the TJC Editor is still running. editor.py quit: a dialog is open",
+                      errors.getvalue())
 
 
 if __name__ == "__main__":
