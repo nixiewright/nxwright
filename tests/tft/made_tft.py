@@ -7,6 +7,7 @@ test can change one thing and see the reader name it.
 """
 import struct
 
+from nxwright.project.screen_models import NEXTION, Brand
 from nxwright.tft.packaging import Firmware
 from nxwright.tft.tft_file import (HEADER_1_SIZE, HEADER_2_END, PAGE_INDEX_ENTRY_SIZE, SERIES,
                             TABLE_ROWS, TABLE_SIZE, UserCode, byte_form_crc, encode_blocks,
@@ -55,10 +56,12 @@ def made_user_code(pages: int = 1, variables: int = 3, first_blocks: list = None
 
 def made_tft(series: str = "T", user_code: UserCode = None, pictures: bytes = b"",
              fonts: bytes = b"a font", version: tuple = (1, 68, 2), macros_unset: bool = False,
-             first_blocks: int = 1, second_firmware: bool = True) -> bytes:
+             first_blocks: int = 1, second_firmware: bool = True,
+             brand: Brand = NEXTION) -> bytes:
     """Returns a TFT file of `series` holding `user_code`, `pictures`, and
-    `fonts`, and made-up firmware files, written by the Nextion Editor whose
-    version header 1 gives as `version`. Each of these writes the file as an
+    `fonts`, and made-up firmware files. The file looks written by the editor
+    of `brand` at `version`: header 1 gives that version and the brand's
+    letter, and the file's checksum uses the letter too. Each of these writes the file as an
     older Nextion Editor does (ResearchNotes/tft/older-editors.md):
 
     - `macros_unset`: with no macros, header 1 gives the macros' table's
@@ -97,7 +100,7 @@ def made_tft(series: str = "T", user_code: UserCode = None, pictures: bytes = b"
 
     header_1 = bytearray(b"\xff" * HEADER_1_SIZE)
     header_1[:0x4C] = bytes(0x4C)
-    header_1[0x01:0x04] = bytes(version[:2]) + b"N"
+    header_1[0x01:0x04] = bytes([*version[:2], brand.tft_letter])
     header_1[0x14:0x18] = bytes([0, _SERIES_CODES[series], 0, version[2]])
     header_1[0x2E:0x32] = device_id
     main_place, second = section_size + rows[1][0], rows[2]
@@ -145,7 +148,7 @@ def made_tft(series: str = "T", user_code: UserCode = None, pictures: bytes = b"
         header_2 += b"\xff" * 4 * (49 - len(words))
     header_2 += struct.pack("<I", byte_form_crc(header_2))
     body = bytes(header_1) + header_2 + b"\xff" * (section_size - HEADER_2_END) + section + code
-    return body + struct.pack("<I", file_checksum(body, device_id, series))
+    return body + struct.pack("<I", file_checksum(body, device_id, series, brand))
 
 
 def zeros_of_the_table(table: bytes, series: str) -> Firmware:

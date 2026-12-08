@@ -76,7 +76,7 @@ from pathlib import Path
 import sys
 
 from nxwright import NxwrightError
-from nxwright.project.screen_models import model_with_id
+from nxwright.project.screen_models import NEXTION, model_with_id
 
 from nxwright.tft import upload
 from nxwright.tft.commands.compile import at_terminal
@@ -144,6 +144,13 @@ def main(arguments: list, open_port=None, pause_of=upload.pause, settle: float =
                 options.port, options.baud or "any rate it takes"))
         rate_warning = _rate_warning(screen, options.upload_baud)
         warnings = [rate_warning] if rate_warning else []
+        # Each warning goes before the question, which `--yes` answers. The
+        # text has no capital or full stop, because the line that prints it and
+        # VS Code's confirmation both add them.
+        if file_model is not None and file_model.brand != NEXTION:
+            warnings.append("uploading to %s screens is experimental: nxwright has not been "
+                            "tested with a real %s screen yet"
+                            % (file_model.brand.name, file_model.brand.name))
         if options.json:
             _print_json({"event": "found", "file": str(options.file), "size": len(data),
                          "file_model": file_model.name if file_model else None,

@@ -148,8 +148,9 @@ nxwright compile app thermostat.tft
 nxwright compile thermostat.HMI thermostat.tft
 ```
 
-`compile` turns a source folder, or a project file, into a TFT file, the file a Nextion screen runs.
+`compile` turns a source folder, or a project file, into a TFT file, the file a Nextion or TJC screen runs.
 
+- Compiling for a TJC screen is experimental: so far, nxwright's TFT files have only been compared with the TJC Editor's for a few blank projects. The TJC series X2, X3, and X7 are not supported yet.
 - If the project has something nxwright cannot compile, such as a number too large for its attribute, the compile lists every problem, and does not write any file.
 - A sound at 22050 samples a second must be 16-bit, mono or stereo, or the compile fails. A sound at any other rate needs ffmpeg to convert it: either the ffmpeg on your PATH, or the program you give with `--ffmpeg`. Without ffmpeg, the compile fails.
 - `--project-file <file.HMI>` also saves the project file that the compile builds from a source folder, so that you have one that always matches the TFT file. The pages of that project file are locked ([build](#build)), unless you give `--no-lock`. The locks do not change the TFT file.
@@ -172,6 +173,8 @@ Every TFT file contains the screen's firmware. Nextion makes the firmware, so nx
 
 The compile takes only the firmware of the Nextion Editor 1.68.2, the version nxwright is tested with. Firmware of another version may run the compiled code differently.
 
+A TJC screen needs the firmware of the TJC Editor 1.68.3 instead. The compile looks for it in the same places, with the TJC Editor in place of the Nextion Editor, but never downloads it. You can get the TJC Editor from http://wiki.tjc1688.com/download/usart_hmi.html.
+
 ## upload
 
 ```
@@ -187,6 +190,7 @@ nxwright upload thermostat.tft --port COM5
   - nxwright cannot tell the model of the file or of the screen;
   - the file's checksums do not match;
   - nxwright cannot read the file, such as one made by a Nextion Editor older than 1.60.1.
+- Uploading to a TJC screen is experimental, because nxwright has not been tested with a real TJC screen yet.
 - `--find` stops once the screen is found and the file is checked against it, without sending the file.
 - `--upload-baud` sets the rate of the upload. The default is 115200, which sends a megabyte in a little over a minute and a half. You can give any rate the screen supports, up to 921600, but some serial adapters lose bytes at the highest rates.
 - The screen skips the parts of the file it already has, such as the firmware when only your app changed. `--full` sends the whole file.
@@ -209,7 +213,7 @@ nxwright rescue rescue.tft --screen NX4832T035
 
 `rescue` writes a TFT file that sets a screen's settings back to their defaults. Use it for a screen that stays black or no longer answers because of one of the settings listed below. To put the file on the screen, follow [If the screen stays black or stops responding](screens.md#if-the-screen-stays-black-or-stops-responding).
 
-- `--screen` gives the screen model. The file is only for that model.
+- The file is only for the screen model you give with `--screen`. The command does not write rescue files for TJC screens yet.
 - The firmware comes from the same places as for [compile](#the-firmware), with the same options: `--firmware`, `--editor`, and `--download`.
 - If the output file already exists, the command fails unless you give `--overwrite`. Even then, it only replaces a TFT file. If that file changed since nxwright wrote it, it is kept as a backup ([build](#build)), unless you give `--no-backup`.
 
@@ -230,7 +234,7 @@ nxwright decompile thermostat.tft app
 `decompile` turns a TFT file back into a source folder. Use it to recover a project when you still have its TFT file but have lost the project.
 
 - The folder to write must be new or empty.
-- The command reads a file made by versions 1.60.1 to 1.68.2 of the Nextion Editor, and fails on any other.
+- The command reads a file made by versions 1.60.1 to 1.68.2 of the Nextion Editor, and fails on any other, such as a TFT file for a TJC screen.
 - For a file made by 1.68.2, the command first checks its work, by compiling the new folder with the file's own firmware and comparing the result with your file. A file made by an older version is decompiled without this check.
   - If the result differs from your file, or the folder cannot be compiled again, the command prompts you before writing anything. In a script, with no terminal to answer the prompt, the command exits with 3 and does not write anything. `--continue-unconfirmed` writes the folder without the prompt.
 - A TFT file does not keep the names of pages, components, int variables, and macros, only a checksum of each. The command works out the names it can from those checksums, and replaces any other with a readable one, such as `text3` for the text component of ID 3.
@@ -243,7 +247,7 @@ nxwright tft-listing thermostat.tft
 nxwright tft-compare old.tft new.tft
 ```
 
-These three commands show what is inside a TFT file, whether nxwright or the Nextion Editor made it.
+`tft-read`, `tft-listing`, and `tft-compare` show what is inside a TFT file, whether nxwright or the Nextion Editor made it. `tft-read` and `tft-compare` also read a TFT file for a TJC screen, made by nxwright or by the TJC Editor 1.68.3, but `tft-listing` does not yet.
 
 - `tft-read` prints the file's series of screens, the Nextion Editor version it records, its table of sections, and the parts and pages of its app. It then checks the file's checksums, sizes, and places, prints each one that is wrong, and exits with 1 if it found one.
 - `tft-listing` prints what the app in the file contains: its settings, its int variables, `program.s`, its macros, each page with its components and their code, and the pictures and fonts.

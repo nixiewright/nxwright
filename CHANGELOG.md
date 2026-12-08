@@ -4,6 +4,12 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.6] - 2026-12-07
+
+- `nxwright compile` now compiles for TJC screens of the series T0, K0, T1, and X5, as an experiment, with the TJC Editor's firmware.
+- `nxwright tft-read` and `tft-compare` now read the TFT files of the TJC Editor 1.68.3.
+- `nxwright upload` now warns that uploading to a TJC screen is experimental.
+
 ### [0.6.5] - 2026-12-07
 
 - nxwright now extracts and builds projects for six TJC screens, such as the TJC3224T024.
@@ -334,6 +340,10 @@ nxwright now takes your app all the way to the screen, on Windows, Linux, and ma
 First public release.
 
 ## VS Code extension
+
+### [0.3.21] - 2026-12-06
+
+- For a TJC screen, Compile TFT now prompts for a TJC Editor folder or a TFT file when it finds no firmware, and does not offer a download.
 
 ### [0.3.20] - 2026-12-06
 

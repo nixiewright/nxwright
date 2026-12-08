@@ -152,7 +152,7 @@ def _version_lines(header: bytes, blocks: dict, manifest) -> list:
     brand of the project's model, or the Nextion Editor when nxwright does
     not know the model."""
     brand = brand_of_header(header)
-    editor = brand.editor[0].upper() + brand.editor[1:]
+    editor = "The " + brand.editor_name
     if brand.oldest_version == brand.current_version:
         since = "%s, %s" % (version_text(*brand.current_version), brand.editor)
     else:

@@ -57,6 +57,7 @@ text-component.md, give each value, and how it was found. The terms it uses:
     a part cover all of it.
 """
 from dataclasses import dataclass, replace
+import math
 import re
 import struct
 
@@ -484,9 +485,11 @@ def laid_out(project: Project, encode_code=encode_statements) -> tuple:
     # On P, the first block ends with a table of the project's attribute
     # names, and each record gives a slot for each of them.
     names = _attribute_names(project) if series in SERIES_WRITTEN_AS_P else None
+    # The TJC Editor ends the first block with a table of sines.
+    sine_table = project.settings.model.brand.sine_table
     global_memory = _GlobalMemory(context, variables)
     blocks = [_first_block(global_memory.int_area, [page.objects[0] for page in project.pages],
-                           names)]
+                           names, sine_table=sine_table)]
     program = _code_blocks(context, project.program, CodePlace(), encode_code)
     program_place = len(encode_blocks(blocks))
     ending = [APPENDED_PAGE_0[series], b""]
@@ -498,7 +501,8 @@ def laid_out(project: Project, encode_code=encode_statements) -> tuple:
                                      program_place, macro_places)
     blocks += ending
     regions = _first_block_regions(global_memory.int_area,
-                                   [page.objects[0] for page in project.pages], names)
+                                   [page.objects[0] for page in project.pages], names,
+                                   sine_table=sine_table)
     pieces = _first_block_pieces(global_memory, regions) + [
         Piece("program-s", _BLOCKS, program_place, len(encode_blocks(blocks)))]
     # A macro's piece is named by its place in the macro tab, as its own name
@@ -533,7 +537,8 @@ def laid_out(project: Project, encode_code=encode_statements) -> tuple:
                 for key, memory in layout.global_memories.items()}
     int_area = global_memory.with_p_memories(memories)
     if memories:
-        blocks[0] = _first_block(int_area, [page.objects[0] for page in project.pages], names)
+        blocks[0] = _first_block(int_area, [page.objects[0] for page in project.pages], names,
+                                 sine_table=sine_table)
     # Only P's global objects have a record's head in the int area.
     _through_the_scratch_image(blocks, layouts, first_blocks, int_area,
                                global_memory.p_heads() if names is not None else [])
@@ -633,17 +638,33 @@ def _code_blocks(context: CompileContext, code: bytes, place: CodePlace, encode_
     return encode_code(code_lines(context.project, code), place, context)
 
 
-def _first_block_regions(int_area: bytes, pages: list, names: list = None) -> list:
+# The table of sines that the TJC Editor writes as the first block's last
+# region: sin(d) times 0x4000, rounded down, for d from 0 to 90 degrees, 2
+# bytes each. The table has the same bytes as the TJC Editor's file static.bin.
+# To get them, the sines are computed in double precision, with math.sin: at 30
+# degrees that gives 8191, where exact arithmetic would give 8192.
+SINE_TABLE = b"".join(struct.pack("<H", math.floor(math.sin(math.radians(degrees)) * 0x4000))
+                      for degrees in range(91))
+
+
+def _first_block_regions(int_area: bytes, pages: list, names: list = None, *,
+                         sine_table: bool = False) -> list:
     """Returns the regions of the first block after its 0 word: `int_area`
     (_GlobalMemory), then the page list, which gives each page as its name's
     CRC and its ID, in the order of their CRCs. On P, `names` gives a third:
     the table of the project's attribute names (_attribute_names), each
-    name's CRC."""
+    name's CRC. If `sine_table` is set, the last region is SINE_TABLE, the way
+    the TJC Editor writes the block. On a series other than P, an empty third
+    region comes before it."""
     page_list = b"".join(struct.pack("<IH", crc, number) for crc, number in sorted(
         (page_name_crc(page.attribute("objname")), number) for number, page in enumerate(pages)))
     regions = [int_area, page_list]
     if names is not None:
         regions.append(b"".join(struct.pack("<I", _name_crc(name)) for name in names))
+    if sine_table:
+        if names is None:
+            regions.append(b"")
+        regions.append(SINE_TABLE)
     return regions
 
 
@@ -654,12 +675,13 @@ def _first_block_head_size(regions: list) -> int:
     return 4 + 8 * (len(regions) + 1) + 4
 
 
-def _first_block(int_area: bytes, pages: list, names: list = None) -> bytes:
+def _first_block(int_area: bytes, pages: list, names: list = None, *,
+                 sine_table: bool = False) -> bytes:
     """Returns the first block: the number of its regions, then each
     region's place and size, then the regions. The first region is a 0
     word, then the others (_first_block_regions): 3 regions on T and K, and
-    4 on P."""
-    regions = _first_block_regions(int_area, pages, names)
+    4 on P, and 5 on every series with `sine_table`."""
+    regions = _first_block_regions(int_area, pages, names, sine_table=sine_table)
     head_size = _first_block_head_size(regions)
     places, at = [(head_size - 4, 4)], head_size
     for region in regions:
@@ -675,14 +697,16 @@ def _first_block_pieces(global_memory: "_GlobalMemory", regions: list) -> list:
     writes it from `regions` (_first_block_regions), a list of Piece in the
     blocks, which start with it: its head, its size word and the head
     _first_block_head_size gives; the pieces of its int area
-    (_GlobalMemory.pieces); its page list; and on P, its table of attribute
-    names."""
+    (_GlobalMemory.pieces); its page list; on P, its table of attribute
+    names; and its table of sines, when it has one. A region that is empty
+    gives no piece."""
     # The blocks give each block's size word before it.
     at = 4 + _first_block_head_size(regions)
     pieces = [Piece("first-block-head", _BLOCKS, 0, at)] + global_memory.pieces(at)
     at += len(regions[0])
-    for name, region in zip(("page-list", "attribute-names"), regions[1:]):
-        pieces.append(Piece(name, _BLOCKS, at, at + len(region)))
+    for name, region in zip(("page-list", "attribute-names", "sine-table"), regions[1:]):
+        if region:
+            pieces.append(Piece(name, _BLOCKS, at, at + len(region)))
         at += len(region)
     return pieces
 

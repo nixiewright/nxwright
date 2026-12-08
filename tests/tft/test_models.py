@@ -11,7 +11,8 @@ The probe that keeps fixtures is compared whole in tests/tft/test_whole_files.py
 import struct
 import unittest
 
-from nxwright.project.screen_models import NEXTION, models_of
+from nxwright.project.screen_models import (MODELS, TJC, ScreenModel, device_id_of, model_named,
+                                            models_of)
 from nxwright.tft import frame, packaging
 from tools.tft.probing import model_probes
 from nxwright.tft.component_types import place_fits_its_record
@@ -50,19 +51,25 @@ class HeaderTest(unittest.TestCase):
 
 
 class RulesTest(unittest.TestCase):
-    """The rules take each Nextion model of T, K, P, E, and F, and the page's
-    size and a component's place as the model's screen is, at the project's
-    rotation."""
+    """The rules take each model of T, K, P, E, and F, of both brands, and
+    the page's size and a component's place as the model's screen is, at
+    the project's rotation."""
 
     def test_each_model_of_t_k_p_e_and_f(self):
-        covered = [Need("model", model.name, series=model.series) for model in models_of(NEXTION)
+        covered = [Need("model", model.name, series=model.series) for model in MODELS
                    if model.series in ("T", "K", "P", "E", "F")]
-        self.assertEqual(len(covered), 27)
+        self.assertEqual((len(covered), len(models_of(TJC))), (33, 6))
         self.assertEqual(unmatched(covered, packaging.MATCHED), [])
-        # A model nxwright does not know is refused, and so is a TJC model,
-        # as the compile does not write TJC files yet.
-        left = [Need("model", "NX0000F000", series="F"), Need("model", "TJC3224T024", series="T")]
+        # A model nxwright does not know is refused.
+        left = [Need("model", "NX0000F000", series="F")]
         self.assertEqual(unmatched(left, packaging.MATCHED), left)
+
+    def test_a_series_with_a_code_of_its_own_is_not_compiled_for(self):
+        # TJC's X2 behaves like P, but its series code is 4, not P's 3.
+        x2 = ScreenModel("TJC8048X243", device_id_of("TJC8048X243_011"), 0x2318e6fc, 800, 480,
+                         4.3, 16, 524288, 200, TJC, "P", 4, "X2")
+        self.assertFalse(packaging.compiled_for(x2))
+        self.assertTrue(packaging.compiled_for(model_named("TJC8048X543")))
 
     def test_the_page_s_size(self):
         def page(name: str, value: int, model: str, degrees: int = 0) -> Need:

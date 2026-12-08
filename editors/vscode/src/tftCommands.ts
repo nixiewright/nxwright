@@ -22,7 +22,7 @@ import {
   ScreenChoice, chosenScreen, projectFileLinked, projectFileMayBeReplaced,
   rememberProjectFile, saveScreen, setProjectFileLinked, settingsArguments, tftFileKey,
 } from "./tftFiles";
-import { decompiledReport, JsonEvent, JsonRun, runJson } from "./tftRun";
+import { decompiledReport, firmwareQuestion, JsonEvent, JsonRun, runJson } from "./tftRun";
 
 // What the commands need of the extension.
 export interface TftMeans {
@@ -41,7 +41,8 @@ export interface TftMeans {
 
 // What a caller, such as the extension's tests, may give Compile TFT in
 // place of the user's answer when the firmware is missing: download it,
-// take it from a TFT file or a Nextion Editor folder, or stop.
+// take it from a TFT file or from a Nextion Editor or TJC Editor folder, or
+// stop.
 export type FirmwareAnswer = "download" | "cancel" | { firmware: string } | { editor: string };
 
 // What a caller, such as the extension's tests, may give Upload a TFT File
@@ -464,7 +465,10 @@ class Compiler {
         void this.failed("the compile", ran.errors);
         return ran.code;
       }
-      const chosen = answer ?? await this.askFirmware(String(missing.version));
+      // A toolchain older than 0.6.6 gives no brand: its firmware is
+      // always Nextion's.
+      const chosen = answer ?? await this.askFirmware(String(missing.version),
+                                                      String(missing.brand ?? "Nextion"));
       if (chosen === "cancel") {
         return ran.code;
       }
@@ -494,14 +498,15 @@ class Compiler {
     }
   }
 
-  // Asks where to take the firmware of `version`, as "1.68.2", from.
-  private async askFirmware(version: string): Promise<FirmwareAnswer> {
+  // Asks the user where to take the firmware from, with firmwareQuestion's
+  // question. `version` and `brand` identify the editor the firmware belongs
+  // to, such as "1.68.2" and "Nextion".
+  private async askFirmware(version: string, brand: string): Promise<FirmwareAnswer> {
+    const question = firmwareQuestion(version, brand);
+    const editor = `${brand} Editor`;
+    const folderChoice = `Choose a ${editor} Folder`;
     const answer = await vscode.window.showWarningMessage(
-      `The compile needs the firmware of the Nextion Editor ${version}.`,
-      { modal: true, detail: "Nothing on this computer has it. nxwright can download it from " +
-        `Nextion's site, about 50 MB, or take it from a TFT file the Nextion Editor ${version} ` +
-        "wrote, or from a folder of that Nextion Editor." },
-      "Download", "Choose a TFT File", "Choose a Nextion Editor Folder");
+      question.message, { modal: true, detail: question.detail }, ...question.choices);
     if (answer === "Download") {
       return "download";
     }
@@ -512,9 +517,9 @@ class Compiler {
       });
       return file ? { firmware: file[0].fsPath } : "cancel";
     }
-    if (answer === "Choose a Nextion Editor Folder") {
+    if (answer === folderChoice) {
       const folder = await vscode.window.showOpenDialog({
-        title: "nxwright: a Nextion Editor folder to take the firmware from",
+        title: `nxwright: a ${editor} folder to take the firmware from`,
         openLabel: "Take Firmware", canSelectFiles: false, canSelectFolders: true,
       });
       return folder ? { editor: folder[0].fsPath } : "cancel";

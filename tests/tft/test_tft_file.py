@@ -4,6 +4,7 @@ import os
 import struct
 import unittest
 
+from nxwright.project.screen_models import TJC
 from nxwright.project.stamp import CRC_START, word_crc
 
 from nxwright.tft.tft_file import (IndexEntry, TftFileError, UserCode, byte_form_crc,
@@ -50,6 +51,30 @@ class ReadTest(unittest.TestCase):
             with self.subTest(series):
                 tft = read_tft(made_tft(series), series)
                 self.assertEqual((tft.series, tft.version, tft.problems), (series, (1, 68, 2), []))
+
+    def test_a_tjc_file_reads_with_its_brand(self):
+        for series in "TKPF":
+            with self.subTest(series):
+                tft = read_tft(made_tft(series, version=(1, 68, 3), brand=TJC), series)
+                self.assertEqual((tft.brand, tft.version, tft.problems), (TJC, (1, 68, 3), []))
+
+    def test_a_tjc_file_of_another_version_is_refused(self):
+        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.68.2, but nxwright "
+                                    "reads only the files of the TJC Editor 1.68.3"):
+            read_tft(made_tft("T", brand=TJC), "old.tft")
+
+    def test_a_letter_of_no_brand_is_refused(self):
+        data = bytearray(made_tft("T"))
+        data[3] = ord("X")
+        with self.assertRaisesRegex(TftFileError, "unknown brand letter 0x58 in header 1"):
+            read_tft(bytes(data), "x.tft")
+
+    def test_a_tjc_series_of_its_own_is_refused(self):
+        data = bytearray(made_tft("P", version=(1, 68, 3), brand=TJC))
+        data[0x15] = 4
+        with self.assertRaisesRegex(TftFileError, "header 1 gives the TJC series code 4, which "
+                                    "nxwright cannot read yet"):
+            read_tft(bytes(data), "x2.tft")
 
     def test_the_user_code_s_parts(self):
         code = made_user_code(pages=2, variables=4)

@@ -59,7 +59,7 @@ You can change the screen model, rotation, and character encoding from the Proje
 - **Compile TFT** writes the TFT file that the screen runs. Use the link button beside the project file to choose whether Compile TFT also writes the project file, so that the two stay in step.
 - **Upload TFT** compiles, then sends the TFT file to the screen over a serial port. You'll need to specify the port and upload rate if you haven't done so before. Later uploads reuse those choices, and you can change them with the pencil button in the Project section. If the project's screen model does not match the screen, the upload is aborted before sending the TFT.
 
-A compile needs the firmware of the Nextion Editor version that nxwright supports ([The firmware](https://github.com/nixiewright/nxwright/blob/main/docs/screens.md#the-firmware)). If you don't have that version installed, nxwright can download the firmware from Nextion's site, or you can point it at a TFT file or a Nextion Editor folder of that version.
+A compile needs the firmware of the Nextion Editor, or of the TJC Editor for a TJC screen, in the version that nxwright supports ([The firmware](https://github.com/nixiewright/nxwright/blob/main/docs/screens.md#the-firmware)). If you don't have that version installed, you can point nxwright at a folder of that version, or at a TFT file that version wrote. For a Nextion screen only, nxwright can also download the firmware from Nextion's site.
 
 If a project file was changed outside nxwright, such as in the Nextion Editor, Build HMI and Compile TFT prompt before they replace it, and keep the old file as a backup ([Settings](#settings)).
 

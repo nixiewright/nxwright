@@ -157,10 +157,15 @@ class Rule:
                 and self.applies_on(need.series) and self.covers(need))
 
 
-def firmware_needs(version: tuple) -> list:
-    """Returns the need of firmware of the Nextion Editor's `version`, as a TFT
-    file's header 1 gives it, such as (1, 68, 2)."""
-    return [Need("firmware", "%d.%d.%d" % tuple(version), where="the firmware")]
+def firmware_needs(version: tuple, brand=None, model_brand=None) -> list:
+    """Returns the need of firmware from `brand`'s editor, for a project whose
+    model is of `model_brand`. `version` is the editor's version in the form a
+    TFT file's header 1 gives, such as (1, 68, 2). A brand that is left out
+    counts as Nextion (packaging._firmware_taken)."""
+    context = {name: value for name, value in (("brand", brand), ("model_brand", model_brand))
+               if value is not None}
+    return [Need("firmware", "%d.%d.%d" % tuple(version), where="the firmware",
+                 context=context)]
 
 
 def project_needs(project: Project) -> list:

@@ -49,8 +49,9 @@ from typing import Optional
 
 from nxwright import NxwrightError
 from nxwright.project.media_files import screen_crc
+from nxwright.project.screen_models import BRANDS, NEXTION, Brand
 
-from nxwright.tft.firmware_versions import version_text
+from nxwright.tft.firmware_versions import version_text, versions_of
 
 # A series as header 1's byte 0x15 stores it, as the project file's manifest
 # does (project/screen_models.py).
@@ -73,8 +74,11 @@ _F_SCHEDULE = (0xCE, 0x21, 0x5E, 0x20, 0xE4, 0xE4, 0xFA, 0xC5)
 _F_K_A, _F_K_B, _F_K_D = 0xC4, 0x20, 0x02
 _F_B0, _F_D0 = 0x124F6584, 0x7BAD3BBF
 _M32, _M31 = 0xFFFFFFFF, 0x7FFFFFFF
-_FILE_CHECKSUM_CONSTANT = 0x4E
 _DEVICE_ID = 0x2E
+# Header 1's place of the brand's letter (Brand.tft_letter), and the brand
+# of each letter.
+_BRAND_LETTER = 0x03
+_BRANDS_BY_LETTER = {brand.tft_letter: brand for brand in BRANDS}
 
 TABLE_ROWS = 12
 TABLE_SIZE = 0x90
@@ -100,8 +104,8 @@ _FIRMWARE_FILES = {
 # Header 1's fields, as (place, size, what it holds), for naming a place.
 HEADER_1_FIELDS = (
     (0x00, 1, "0"),
-    (0x01, 2, "the Nextion Editor's version, its first two numbers"),
-    (0x03, 1, "N"),
+    (0x01, 2, "the editor's version, its first two numbers"),
+    (0x03, 1, "the brand's letter: N for Nextion, T for TJC"),
     (0x04, 4, "the main firmware file's place, plus its value at offset 1"),
     (0x08, 4, "the main firmware file's value at offset 5"),
     (0x0C, 4, "the screen's width and height, the longer side first"),
@@ -109,7 +113,7 @@ HEADER_1_FIELDS = (
     (0x14, 1, "the rotation"),
     (0x15, 1, "the series code"),
     (0x16, 1, "the one-time update"),
-    (0x17, 1, "the Nextion Editor's version, its third number"),
+    (0x17, 1, "the editor's version, its third number"),
     (0x18, 4, "the second firmware file's place"),
     (0x1C, 2, "0"),
     (0x1E, 4, "the second firmware file's place again, on T, K, and F"),
@@ -305,19 +309,21 @@ def _add_byte(value: int, byte: int, place: int) -> int:
     return (value & ~(0xFF << place) & _M32) | (added << place)
 
 
-def file_checksum(body: bytes, device_id: bytes, series: str) -> int:
-    """Returns the checksum a TFT file ends with, given `body`, every byte
-    before it (file_checksum_from_crc)."""
-    return file_checksum_from_crc(series_crc(body, series), len(body) + 4, device_id)
+def file_checksum(body: bytes, device_id: bytes, series: str, brand: Brand = NEXTION) -> int:
+    """Returns the checksum a TFT file of `brand` ends with, given `body`,
+    every byte before it (file_checksum_from_crc)."""
+    return file_checksum_from_crc(series_crc(body, series), len(body) + 4, device_id, brand)
 
 
-def file_checksum_from_crc(crc: int, file_size: int, device_id: bytes) -> int:
-    """Returns the checksum a TFT file of `file_size` bytes ends with, given
-    `crc`, the series_crc of every byte before it. It is `crc`, its low byte
-    XORed with the low byte of the file's size, the device ID's first byte,
-    and 0x4E. This held for seven models over the five series, at 0 and 90
-    degrees."""
-    return crc ^ ((file_size ^ device_id[0] ^ _FILE_CHECKSUM_CONSTANT) & 0xFF)
+def file_checksum_from_crc(crc: int, file_size: int, device_id: bytes,
+                           brand: Brand = NEXTION) -> int:
+    """Returns the checksum a TFT file of `brand` and `file_size` bytes ends
+    with, given `crc`, the series_crc of every byte before it. The checksum
+    is `crc` with its low byte XORed with three bytes: the low byte of the
+    file's size, the device ID's first byte, and the brand's letter
+    (Brand.tft_letter), such as 0x4E, "N", for Nextion. This was true for seven Nextion models over the five series,
+    at 0 and 90 degrees, and for seven TJC models with TJC's letter, T."""
+    return crc ^ ((file_size ^ device_id[0] ^ brand.tft_letter) & 0xFF)
 
 
 def encode_blocks(blocks: list) -> bytes:
@@ -496,7 +502,7 @@ class TftFile:
 
     @property
     def version(self) -> tuple:
-        """The Nextion Editor's version that wrote the file, as header 1 gives
+        """The version of the editor that wrote the file, as header 1 gives
         it: (1, 68, 2) for the Nextion Editor 1.68.2."""
         return _version_of(self.data)
 
@@ -508,6 +514,12 @@ class TftFile:
     @property
     def device_id(self) -> bytes:
         return device_id_of(self.data)
+
+    @property
+    def brand(self) -> Brand:
+        """The brand whose editor wrote the file, by header 1's letter.
+        read_tft refuses a letter that no brand has."""
+        return _BRANDS_BY_LETTER[self.data[_BRAND_LETTER]]
 
     @property
     def user_code_bytes(self) -> bytes:
@@ -532,19 +544,29 @@ class TftFile:
 
 
 def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
-    """Returns the TFT file `data` holds, split into its parts. `where` names
-    it in messages, such as its file's name.
+    """Returns the TFT file `data` holds, split into its parts. Messages call
+    the file `where`, such as its path.
 
-    Raises TftFileError when the file is too short to hold its headers, its
-    series is not one of SERIES, it was made by a Nextion Editor older than
-    OLDEST_VERSION_READ, or its section is not where header 1 says. With
-    `check`, it also raises when any checksum, size, or place the file
+    Raises TftFileError when:
+      - the file is too short to hold its headers;
+      - its series is not one of SERIES;
+      - a Nextion Editor older than OLDEST_VERSION_READ made the file;
+      - no brand has the letter that header 1 gives;
+      - the editor of a brand other than Nextion made the file, in a version
+        nxwright does not read (firmware_versions.versions_of);
+      - the file's section is not where header 1 gives it.
+    With `check`, it also raises when any checksum, size, or place the file
     states does not hold, listing every one. Without `check`, those go in the
     file's `problems`, so that a file written wrong can still be read."""
     if len(data) < HEADER_2_END + 4:
         raise TftFileError("%s: %d bytes, too few for a TFT file's headers" % (where, len(data)))
     series = SERIES.get(data[0x15])
     if series is None:
+        letter_brand = _BRANDS_BY_LETTER.get(data[_BRAND_LETTER], NEXTION)
+        if letter_brand != NEXTION:
+            # TJC's X2, X3, and X7 have series codes of their own.
+            raise TftFileError("%s: header 1 gives the %s series code %d, which nxwright cannot "
+                               "read yet" % (where, letter_brand.name, data[0x15]))
         raise TftFileError("%s: header 1 gives series code %d, which is no series nxwright knows"
                            % (where, data[0x15]))
     # The message does not give the file's version. A newer file gives the
@@ -555,6 +577,17 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
         oldest = version_text(OLDEST_VERSION_READ)
         raise TftFileError("%s was made by a Nextion Editor older than %s. nxwright reads only "
                            "files made by the Nextion Editor %s or later" % (where, oldest, oldest))
+    brand = _BRANDS_BY_LETTER.get(data[_BRAND_LETTER])
+    if brand is None:
+        raise TftFileError("%s: unknown brand letter 0x%02x in header 1"
+                           % (where, data[_BRAND_LETTER]))
+    if brand != NEXTION and _version_of(data) not in versions_of(brand):
+        # nxwright has only seen files of these versions. Another version of
+        # this editor may not lay out its file the way the Nextion Editor of
+        # the same version does.
+        raise TftFileError("%s was made by %s %s, but nxwright reads only the files of %s %s"
+                           % (where, brand.editor, version_text(_version_of(data)), brand.editor,
+                              " or ".join(map(version_text, sorted(versions_of(brand))))))
     # The section starts at the section size, header 1's 0x34, and runs for
     # header 1's 0x40 bytes, up to the user code.
     section_place, section_length = _u32(data, 0x34), _u32(data, 0x40)
@@ -582,7 +615,7 @@ def firmware_names(series: str) -> tuple:
 
 
 def _version_of(data: bytes) -> tuple:
-    """Returns the Nextion Editor's version that wrote the TFT file `data`,
+    """Returns the version of the editor that wrote the TFT file `data`,
     as header 1 gives it."""
     return data[1], data[2], data[0x17]
 
@@ -660,7 +693,7 @@ def _check(tft: TftFile):
     expect("header 1's section checksum", _u32(data, 0x44),
            series_crc(tft.section(), tft.series))
     expect("the file's checksum", _u32(data, len(data) - 4),
-           file_checksum(data[:-4], tft.device_id, tft.series))
+           file_checksum(data[:-4], tft.device_id, tft.series, tft.brand))
     if set(data[HEADER_2_END:tft.section_place]) - {0xFF}:
         problems.append("the bytes between header 2 and the section are not all 0xFF")
     # The section's place is the section size, which its length is a multiple of.

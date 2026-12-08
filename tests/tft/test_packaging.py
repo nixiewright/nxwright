@@ -21,6 +21,7 @@ from nxwright.project.zi_font import turned_font
 from nxwright.tft import frame, packaging, reasons
 from tools.tft.probing import compile_probes, e_probes, f_probes, k_probes, p_probes, probe_runner
 from nxwright.tft.matching import firmware_needs, project_needs, refuse_unmatched
+from nxwright.project.screen_models import NEXTION, TJC
 from nxwright.tft.packaging import Firmware, _blocks, package
 from nxwright.tft.tft_file import (HEADER_1_SIZE, HEADER_2_END, TABLE_SIZE, firmware_names,
                             header_2_key, read_tft)
@@ -263,6 +264,15 @@ class MatchedTest(unittest.TestCase):
             with self.subTest(version):
                 with self.assertRaisesRegex(NxwrightError, "- firmware %d.%d.%d" % version):
                     refuse_unmatched(firmware_needs(version), packaging.MATCHED)
+
+    def test_firmware_of_the_models_brand_alone(self):
+        refuse_unmatched(firmware_needs((1, 68, 3), TJC, TJC), packaging.MATCHED)
+        for version, brand, model_brand in (((1, 68, 2), NEXTION, TJC), ((1, 68, 3), TJC, NEXTION),
+                                            ((1, 68, 2), TJC, TJC)):
+            with self.subTest(firmware=(version, brand.name), model=model_brand.name):
+                with self.assertRaisesRegex(NxwrightError, "- firmware %d.%d.%d" % version):
+                    refuse_unmatched(firmware_needs(version, brand, model_brand),
+                                     packaging.MATCHED)
 
 
 if __name__ == "__main__":

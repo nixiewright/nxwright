@@ -15,12 +15,15 @@ version (tft/matching.py). It refuses what nxwright cannot compile, such as a va
 outside the range that can be encoded. Each is listed with its reason
 (tft/reasons.py), and no file is written.
 
-The firmware comes from the first of these that has it (tft/firmware.py):
-  - the TFT file --firmware names, which must be of the same series, or the
-    Nextion Editor folder --editor names;
+The firmware must come from the editor of the screen model's brand: the
+Nextion Editor, or the TJC Editor for a TJC model. The compile takes it from
+the first of these that has it (tft/firmware.py):
+  - the TFT file given with --firmware, which must be of the same series, or
+    the editor's folder given with --editor;
   - the cache of firmware that an earlier compile found;
-  - the installed Nextion Editor;
-  - a download from Nextion's site, of about 50 MB. At a terminal, the
+  - the installed editor;
+  - for a Nextion model only, a download from Nextion's site, of about
+    50 MB. At a terminal, the
     compile asks first. Before it asks, it makes one small request to
     Nextion's site to find the download's size, so that the question can
     show it. Elsewhere, it downloads only with --download, and without
@@ -28,9 +31,9 @@ The firmware comes from the first of these that has it (tft/firmware.py):
     comes with Windows 10 version 1803 and later, macOS, and most Linux
     systems.
 The compile prints which one it took. It takes only the firmware of the
-Nextion Editor 1.68.2, the version nxwright was tested with. Firmware of
-another version may run the compiled code differently, or use other
-numbers for its commands.
+Nextion Editor 1.68.2, the version nxwright was tested with, or of the TJC
+Editor 1.68.3 for a TJC model. Firmware of another version may run the
+compiled code differently, or use other numbers for its commands.
 
 A sound of another form than 22050 samples a second of 16 bits each is
 resampled with ffmpeg, as the Nextion Editor does: the ffmpeg the PATH
@@ -48,8 +51,10 @@ standard error. It never prompts: a download needs --download. The
 objects are:
   - {"event": "download", "done": bytes, "size": bytes}, as a download
     goes on;
-  - {"event": "firmware-missing", "version": "1.68.2"}, when nothing on the
-    computer has the firmware, and --download was not given;
+  - {"event": "firmware-missing", "version": "1.68.2", "brand": "Nextion"},
+    when nothing on the computer has the firmware of the brand's editor and
+    the compile does not download it. Only Nextion's firmware is downloaded,
+    and only with --download;
   - {"event": "compiled", "tft": path, "project_file": path or null,
     "firmware_source": words, "warnings": [words]}, once written.
 
@@ -72,18 +77,18 @@ import webbrowser
 from nxwright import NxwrightError
 from nxwright.project.ffmpeg import find_ffmpeg
 from nxwright.project.replacing import held_by_the_nextion_editor, is_project_file, written_beside
-from nxwright.project.screen_models import NEXTION, ScreenModel, model_with_id
+from nxwright.project.screen_models import NEXTION, Brand, ScreenModel, model_with_id
 from nxwright.source.defines import DEFINE_OPTION, define_arguments, overriding_defines
 from nxwright.source.lint import build_warnings
 from nxwright.source.project_files import build
 from nxwright.source.source_folder import folder_reader, read_app
 
 from nxwright.tft import firmware_versions, frame
-from nxwright.tft.firmware import find_firmware
+from nxwright.tft.firmware import TJC_DOWNLOAD_PAGE, find_firmware
 from nxwright.tft.firmware_download import DownloadAsker, offer_of
-from nxwright.tft.firmware_versions import version_text
+from nxwright.tft.firmware_versions import matched_versions_text, version_text, versions_of
 from nxwright.tft.matching import firmware_needs, project_needs, refuse_unmatched
-from nxwright.tft.packaging import Firmware, package
+from nxwright.tft.packaging import Firmware, compiled_for, package
 from nxwright.tft.project import Project
 from nxwright.tft.tft_file import device_id_of
 
@@ -118,7 +123,7 @@ def main(arguments: list) -> int:
     sources.add_argument("--firmware", type=Path, metavar="FILE.tft",
                          help="a TFT file to take the firmware from")
     sources.add_argument("--editor", type=Path, metavar="FOLDER",
-                         help="a Nextion Editor folder to take the firmware from")
+                         help="a Nextion Editor or TJC Editor folder to take the firmware from")
     parser.add_argument("--download", action="store_true",
                         help="allow downloading the firmware from Nextion's site without "
                         "asking, when nothing on this computer has it")
@@ -153,7 +158,8 @@ def main(arguments: list) -> int:
                       compiled.project_file, options.overwrite, not options.no_backup)
     except FirmwareMissing as error:
         if options.json:
-            _print_json({"event": "firmware-missing", "version": error.version})
+            _print_json({"event": "firmware-missing", "version": error.version,
+                         "brand": error.brand.name})
         print("nxwright compile: %s" % error, file=sys.stderr)
         return 1
     except (NxwrightError, OSError) as error:
@@ -179,12 +185,15 @@ def main(arguments: list) -> int:
 
 
 class FirmwareMissing(NxwrightError):
-    """No source on the computer had the firmware of `version`, as "1.68.2",
-    and no download was allowed: a caller may offer one."""
+    """No source on the computer had the firmware of `brand`'s editor at
+    `version`, such as "1.68.2", and no download was allowed. A caller may
+    offer a download when `brand` is Nextion. For any other brand, a caller can
+    only ask for another source."""
 
-    def __init__(self, message: str, version: str):
+    def __init__(self, message: str, version: str, brand: Brand = NEXTION):
         super().__init__(message)
         self.version = version
+        self.brand = brand
 
 
 def compile_folder(source: Path, output: Path, firmware_file: Path = None,
@@ -199,9 +208,9 @@ def compile_folder(source: Path, output: Path, firmware_file: Path = None,
     value as text}, contains the new values that --define gives the
     folder's defines (source/defines.py). Like `project_file`, it needs a
     source folder. The firmware comes
-    from the TFT file `firmware_file` or the Nextion Editor folder
-    `editor_folder`, when one is given, or else
-    from the cache, the installed Nextion Editor, or a download that `asker`
+    from the TFT file `firmware_file` or the editor's folder
+    `editor_folder`, when one is given, or else from the cache, the installed
+    editor of the model's brand, or, for Nextion, a download that `asker`
     lets the user allow (firmware.find_firmware). Without `asker`, nothing is
     downloaded. The ffmpeg is `ffmpeg_file`, or else the PATH's, for a
     sound to resample. Raises NxwrightError when an output exists and
@@ -231,28 +240,44 @@ def compile_folder(source: Path, output: Path, firmware_file: Path = None,
         project, built = Project.from_file(source), None
     else:
         raise NxwrightError("%s is neither a source folder nor a project file" % source)
-    # Before the firmware is looked for, so that no firmware of another
-    # brand is offered for download.
-    _refuse_unsupported_brand(project.settings.model)
-    found = find_firmware(project.settings.model.series, firmware_file, editor_folder, asker)
+    model = project.settings.model
+    # This check comes before the search for firmware, so that the user is not
+    # offered a download for a model that nxwright cannot compile for anyway.
+    refuse_series_not_compiled(model)
+    found = find_firmware(model.series, firmware_file, editor_folder, asker, model.brand)
     if found.firmware is None:
-        message = _no_firmware_message(found.skipped)
-        # A download that was allowed and failed is not offered again.
-        if asker is not None and asker.can_ask():
+        message = _no_firmware_message(found.skipped, model.brand)
+        # A download that was allowed and failed is not offered again. The
+        # firmware of a brand other than Nextion is never downloaded, so the
+        # caller can only offer another source.
+        if asker is not None and asker.can_ask() and model.brand == NEXTION:
             raise NxwrightError(message)
-        raise FirmwareMissing(message, version_text(max(firmware_versions.MATCHED_VERSIONS)))
+        raise FirmwareMissing(message, version_text(max(versions_of(model.brand))), model.brand)
     return Compiled(compile_project(project, found.firmware, find_ffmpeg(ffmpeg_file)),
-                    found.source, tuple(warnings + compile_warnings(project)),
+                    found.source,
+                    tuple(warnings + compile_warnings(project) + _experimental(found.firmware)),
                     built if project_file is not None else None)
 
 
-def _refuse_unsupported_brand(model: ScreenModel):
-    """Raises NxwrightError for a model of a brand nxwright cannot compile
-    for yet: any brand but Nextion. This is a gap in nxwright, not a fault
-    of the project."""
-    if model.brand != NEXTION:
-        raise NxwrightError("cannot compile for the %s: nxwright does not support compiling for "
-                            "%s screens yet" % (model.name, model.brand.name))
+def refuse_series_not_compiled(model: ScreenModel):
+    """Raises NxwrightError for a model whose series nxwright does not compile
+    for yet: TJC's X2, X3, and X7, which have series codes that no Nextion
+    series uses (packaging.compiled_for). The message says that the series is
+    not supported yet, because the project itself is valid."""
+    if not compiled_for(model):
+        raise NxwrightError("cannot compile for the %s: the %s series is not supported yet"
+                            % (model.name, model.brand_series or model.series))
+
+
+def _experimental(firmware: Firmware) -> list:
+    """Returns a warning in a list when `firmware` is of a version that the
+    probes have not matched yet (firmware_versions.NOT_YET_PROBED), and an
+    empty list otherwise."""
+    if (firmware.brand, firmware.version) not in firmware_versions.NOT_YET_PROBED:
+        return []
+    return ["compiling for %s screens is experimental: nxwright's TFT files have only been "
+            "compared with those of %s %s for a few blank projects"
+            % (firmware.brand.name, firmware.brand.editor, version_text(firmware.version))]
 
 
 def _is_tft_file(path: Path) -> bool:
@@ -382,9 +407,15 @@ class TerminalAsker(DownloadAsker):
                   end="\n" if done >= size else "", flush=True)
 
 
-def _no_firmware_message(skipped: tuple) -> str:
-    """Returns the refusal of a compile that found no firmware, listing why
-    each source tried did not serve, and what the user can do."""
+def _no_firmware_message(skipped: tuple, brand: Brand = NEXTION) -> str:
+    """Returns the refusal of a compile that found no firmware of `brand`'s
+    editor, listing why each source tried did not serve, and what the user
+    can do."""
+    reasons = "\n".join("- %s" % reason for reason in skipped)
+    if brand != NEXTION:
+        return ("no firmware was found:\n%s\nInstall %s %s, which TJC offers at %s, or give a "
+                "TFT file it wrote with --firmware."
+                % (reasons, brand.editor, matched_versions_text(brand), TJC_DOWNLOAD_PAGE))
     newest = max(firmware_versions.MATCHED_VERSIONS)
     return ("no firmware was found:\n%s\nInstall the Nextion Editor %s from %s, or give a TFT "
             "file it wrote with --firmware."
@@ -423,6 +454,7 @@ def compile_project(project: Project, firmware: Firmware, ffmpeg: str = None, *,
     probe_firmware). Such a file is written as for the matched release."""
     needs = project_needs(project)
     if not any_release:
-        needs = firmware_needs(firmware.version) + needs
+        needs = firmware_needs(firmware.version, firmware.brand,
+                               project.settings.model.brand) + needs
     refuse_unmatched(needs)
     return package(project, frame.user_code(project), firmware, ffmpeg)

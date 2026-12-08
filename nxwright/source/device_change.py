@@ -50,7 +50,7 @@ from nxwright.project.screen_models import model_named
 from nxwright.project.zi_font import converted_font, font_facts
 from nxwright.source.device_keys import settings_from_keys
 from nxwright.source.folder_check import check_folder
-from nxwright.source.page_source import page_toml_path
+from nxwright.source.page_source import RAW_KEY, page_toml_path
 from nxwright.source.source_folder import (app_text_in, folder_byte_reader, folder_lister,
                                            folder_reader, kept_picture_paths, read_app,
                                            read_bytes, resource_paths, screen_copy_path)
@@ -59,8 +59,8 @@ from nxwright.source.resource_adding import encodings_taken
 # The line of a page file's [page] table that keeps bytes 21 and 22 of the
 # page's header, as extract writes it (page_source._header_keys): its start,
 # the first byte, then the rest.
-_HEADER_21_LINE = re.compile(r'^(\s*header_21\s*=\s*\{\s*bytes\s*=\s*")([0-9a-fA-F]{2})'
-                             r'([0-9a-fA-F]{2}"\s*\}\s*)$', re.MULTILINE)
+_HEADER_21_LINE = re.compile(r'^(\s*header_21\s*=\s*\{\s*%s\s*=\s*")([0-9a-fA-F]{2})'
+                             r'([0-9a-fA-F]{2}"\s*\}\s*)$' % re.escape(RAW_KEY), re.MULTILINE)
 # A note names at most this many runs of the characters a converted font
 # leaves out, and counts the rest. A one-byte font leaves out at most some
 # 50 runs, all named. A gb2312 font made one-byte leaves out thousands,

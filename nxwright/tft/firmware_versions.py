@@ -1,14 +1,20 @@
-"""The Nextion Editor versions whose firmware nxwright's probes were matched
-with, and the SHA-256 hash of each of their firmware files.
+"""The versions of each brand's editor whose firmware the compile takes, and
+the SHA-256 hash of each of their firmware files.
+
+The Nextion Editor's versions are the ones that nxwright's probes have
+matched. The probes compare nxwright's TFT files with the Nextion Editor's.
+The TJC Editor's version is listed although the probes have not matched it
+yet (NOT_YET_PROBED), and a compile with it warns that it is experimental.
 
 A compile checks firmware of one of these versions against its hashes
-(firmware.py), so that every file it packages is the one nxwright was matched
-with. A hash is a fact about a file, not the file itself, so it may be kept
-here: the vendor's files never are (AGENTS.md, The vendor's files).
+(firmware.py), so that every file it packages is one that nxwright was
+matched with. Only the hashes are kept here, because the vendor's files must
+never be in the repository (AGENTS.md, The vendor's files).
 
-This is the one list of matched versions. The match check's firmware rule
-is built from it (packaging.py).
+These are the only lists of versions. The match check's firmware rule is
+built from them (packaging.py).
 """
+from nxwright.project.screen_models import NEXTION, TJC, Brand
 
 # The hashes of 1.68.2 were read from its installed files, build 3035. A
 # file that several series share, such as qr0.bin, is one file in the
@@ -37,6 +43,43 @@ MATCHED_VERSIONS = {
 }
 
 
+# The TJC Editor's versions the compile takes. TJC's series T0, K0, T1, and X5
+# use firmware files with the same names as Nextion's T, K, F, and P, so the
+# names below are the Nextion Editor's. The hashes were read from the installed
+# files of the TJC Editor 1.68.3, build 3039. Many of these files are identical
+# to the Nextion Editor 1.68.2's.
+TJC_VERSIONS = {
+    (1, 68, 3): {
+        "3.cc": "4cd2394d5c387fbc41c36b94377615a60b43c32d2e4091054b91aea9eb84878c",
+        "asp0.dll": "17fad8f35e61f91cc16332512113b438fb7d2f0447c70120e361fb033fde2ec9",
+        "asp1.dll": "17dcd1a8121ee76a5e1f08aa1f6d88de12f9966493a0727d37f644ddd374e91b",
+        "asp100.dll": "815b9e9c43d4e6e39992da6b693abd180be0b10d034c808fccc6df97d0b9e067",
+        "cd0.dll": "38b4d19cf15b626ec92e164b006ec782adf518b545a7dad953b6423f7a5cc3f8",
+        "cd1.dll": "38b4d19cf15b626ec92e164b006ec782adf518b545a7dad953b6423f7a5cc3f8",
+        "cd100.dll": "1a18652669af65d851f2c4e3b82fc4201beed9049dc4e524c32b3584500a71d3",
+        "cdx.dll": "c25a5a12ad65229a9297257ab6f8d28957d63165d0c386fea92ca7d958f176d0",
+        "h0-0.dll": "287d9b321491a29074491200174a543b340ac863aed8a707d7a82466979dbd39",
+        "h0-1.dll": "287d9b321491a29074491200174a543b340ac863aed8a707d7a82466979dbd39",
+        "h0-100.dll": "066fb0298ed928b13c206368b7e4c3bb38c183a6bdd747232ba48dba74a22989",
+        "h1-0.dll": "f97b6206a6e3d784c2851f303fc29c5816309736b3fd4adc5f250cf8fa2196db",
+        "h1-1.dll": "f97b6206a6e3d784c2851f303fc29c5816309736b3fd4adc5f250cf8fa2196db",
+        "h1-100.dll": "4ccef69478ab19390cddf4591a5948d3059a2acf077b1de74cf5b55b04c6b498",
+        "input.bin": "34a2f19b8800c13ec13284e7db609012f46e70e68c08be00c2c20a395eb49304",
+        "qr0.bin": "6750f8762fab464d45af4ab4d42ce565dd549af3f8b74a03127d6a4411e8ee27",
+        "syscom.bin": "61e2b717e70d2955eb82a1508dabab5250b5f818979dbc73fe466a8393947022",
+    },
+}
+# The versions the compile takes that the probes have not matched yet. A
+# compile with one of them warns that it is experimental.
+NOT_YET_PROBED = {(TJC, (1, 68, 3))}
+
+
+def versions_of(brand: Brand) -> dict:
+    """Returns {version: {firmware file's name: its hash}} of the versions of
+    `brand`'s editor whose firmware the compile takes."""
+    return MATCHED_VERSIONS if brand == NEXTION else TJC_VERSIONS
+
+
 # The SHA-256 hash of each matched version's installer, as Nextion serves
 # it. A download runs an installer only when its hash is here, as Nextion
 # does not sign it (firmware_download.install_editor). 1.68.2's was read
@@ -52,7 +95,8 @@ def version_text(version: tuple) -> str:
     return ".".join(str(part) for part in version)
 
 
-def matched_versions_text() -> str:
-    """Returns the matched versions as text for messages, oldest first, such
-    as "1.68.2", or "1.68.2 or 1.70.0" if 1.70.0 were matched too."""
-    return " or ".join(version_text(version) for version in sorted(MATCHED_VERSIONS))
+def matched_versions_text(brand: Brand = NEXTION) -> str:
+    """Returns, as text for messages, the versions of `brand`'s editor that the
+    compile takes, oldest first: "1.68.2", or "1.68.2 or 1.70.0" if 1.70.0 were
+    taken too."""
+    return " or ".join(version_text(version) for version in sorted(versions_of(brand)))

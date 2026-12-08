@@ -21,7 +21,7 @@ nxwright does not copy code from the projects these documents belong to.
 
 nxwright does not ship any of the vendor's files or texts:
 
-- **Firmware and installed files.** The screen's firmware, any file from the Nextion Editor's installation, and TFT files, which contain the firmware.
+- **Firmware and installed files.** The screen's firmware, any file from the Nextion Editor's or the TJC Editor's installation, and TFT files, which contain the firmware.
 - **The Nextion Editor's texts.** nxwright describes attributes in its own words, and does not copy the Nextion Editor's hints.
 - **The vendor's projects, pictures, and fonts.** The keyboard pages nxwright adds are its own work, and the font it ships is Noto Sans, under the SIL Open Font License.
 
@@ -29,7 +29,7 @@ nxwright does not ship any of the vendor's files or texts:
 
 Some features need material from the vendor that nxwright does not ship, so they read it from your computer.
 
-Every TFT file contains the screen's firmware, which Nextion makes. To compile, nxwright takes the firmware from a TFT file or a Nextion Editor folder you choose, or from the Nextion Editor installed on your computer. If none of these has it, nxwright downloads it from Nextion's site with your permission. Wherever the firmware came from, nxwright keeps it in your cache folder for later compiles.
+Every TFT file contains the screen's firmware, which is made by Nextion or, for a TJC screen, by TJC. To compile, nxwright takes the firmware from the Nextion Editor or the TJC Editor installed on your computer, or from a TFT file or a folder of either program that you choose. If none of these has the Nextion Editor's firmware, nxwright downloads it from Nextion's site with your permission, but it never downloads the TJC Editor's firmware. Wherever the firmware came from, nxwright keeps it in your cache folder for later compiles.
 
 `nxwright decompile` turns your own TFT file back into a source folder. It reads only the app's part of the file, never the firmware's code. To check the result, the command compiles the folder again, and copies the firmware from your TFT file into the new one unchanged.
 

@@ -44,23 +44,37 @@ _PICTURE_FORMATS = {"T": FORMAT_RAW, "K": FORMAT_RAW, "F": FORMAT_RAW_WITH_HEADE
 class Brand:
     """A brand of screens. Each brand has its own editor, which writes the
     files for the brand's models. `name` is the name nxwright uses for the
-    brand, such as "Nextion", and `editor` the name of its editor in
-    messages, such as "the Nextion Editor".
+    brand, such as "Nextion", and `editor_name` the name of its editor, such
+    as "Nextion Editor".
 
     `project_letter` is the letter the brand's editor writes at manifest
     byte 14 and page header byte 21 of a project file. `oldest_version`
     and `current_version` are the second and third numbers of the oldest
     version of the editor whose projects nxwright was checked with, and of
-    the version whose form the build writes (editor_version.py)."""
+    the version whose form the build writes (editor_version.py).
+
+    `tft_letter` is the letter the brand's editor writes at byte 3 of a TFT
+    file's header 1. The checksum at the end of the file is computed with the
+    same letter (tft/tft_file.py). `sine_table` is True when the brand's editor
+    ends the user code's first block with a table of sines (tft/frame.py)."""
     name: str
-    editor: str
+    editor_name: str
     project_letter: int
     oldest_version: tuple
     current_version: tuple
+    tft_letter: int
+    sine_table: bool
+
+    @property
+    def editor(self) -> str:
+        """The editor's name with its article, for use in a sentence, such as
+        "the Nextion Editor"."""
+        return "the " + self.editor_name
 
 
-NEXTION = Brand("Nextion", "the Nextion Editor", ord("O"), (60, 1), (68, 2))
-TJC = Brand("TJC", "the TJC Editor", ord("U"), (68, 3), (68, 3))
+NEXTION = Brand("Nextion", "Nextion Editor", ord("O"), (60, 1), (68, 2), ord("N"), False)
+TJC = Brand("TJC", "TJC Editor", ord("U"), (68, 3), (68, 3), ord("T"), True)
+BRANDS = (NEXTION, TJC)
 # What the TJC Editor calls each series it shares with Nextion, and the
 # Nextion series its models behave like.
 _TJC_SERIES = {"T0": "T", "K0": "K", "T1": "F", "X5": "P"}

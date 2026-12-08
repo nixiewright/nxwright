@@ -35,7 +35,9 @@ import tempfile
 from nxwright import NxwrightError
 from nxwright.project.device_settings import DEFAULT_ENCODING, DeviceSettings
 from nxwright.project.editor_language import EDITOR_PROGRAM_DECLARATION
-from nxwright.project.screen_models import ScreenModel, model_named
+# NEXTION is the language of the rescue app's code, and SCREEN_NEXTION is the
+# brand of screens.
+from nxwright.project.screen_models import NEXTION as SCREEN_NEXTION, ScreenModel, model_named
 from nxwright.source.source_folder import NEXTION, new_source_folder
 
 from nxwright.tft.commands.compile import Compiled, TerminalAsker, compile_folder, write_outputs
@@ -93,8 +95,14 @@ def compile_rescue(model: ScreenModel, output: Path, firmware_file: Path = None,
                    editor_folder: Path = None, asker: DownloadAsker = None,
                    overwrite: bool = False) -> Compiled:
     """Returns the compile of the rescue app for `model`, to be written as
-    `output`. The firmware comes from where compile_folder takes it. Raises
-    NxwrightError as compile_folder does."""
+    `output`. It compiles with compile_folder, which finds the firmware and
+    raises NxwrightError. It also raises NxwrightError for a model of a brand
+    other than Nextion, before anything is written, because a rescue file goes
+    onto a real screen, and no screen of another brand has run nxwright's files
+    yet."""
+    if model.brand != SCREEN_NEXTION:
+        raise NxwrightError("cannot write the rescue file of the %s: rescue files for %s screens "
+                            "are not supported yet" % (model.name, model.brand.name))
     # A folder of Python's own, which it deletes after.
     with tempfile.TemporaryDirectory(prefix="nxwright-rescue-") as folder:
         source = Path(folder) / "rescue"

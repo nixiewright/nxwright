@@ -12,9 +12,11 @@ from unittest import mock
 
 from nxwright import NxwrightError
 
+from nxwright.project.screen_models import NEXTION, TJC
 from nxwright.tft import firmware as tft_firmware, firmware_versions
-from nxwright.tft.firmware import (find_firmware, firmware_from_editor_folder, firmware_from_tft,
-                            installed_editor_folder, installed_firmware, zero_firmware)
+from nxwright.tft.firmware import (brand_of_program, find_firmware, firmware_from_editor_folder,
+                            firmware_from_tft, installed_editor_folder, installed_firmware,
+                            zero_firmware)
 from nxwright.tft.tft_file import firmware_names
 from tests.tft.made_tft import made_tft
 from tests.tft.stand_in_firmware import stand_in_firmware, write_editor_folder
@@ -234,6 +236,64 @@ class FindTest(unittest.TestCase):
             with self.assertRaisesRegex(NxwrightError, r"Nextion Editor\.exe has no version that "
                                                        r"could be read"):
                 firmware_from_editor_folder(editor, "T", "it")
+
+
+class TjcFindTest(unittest.TestCase):
+    """find_firmware for a TJC model: the TJC Editor's firmware, from a named
+    TJC Editor folder or TJC TFT file, the cache's own folder of it, or the
+    installed TJC Editor, never the Nextion Editor's, and never a download."""
+
+    def setUp(self):
+        self._folder = tempfile.TemporaryDirectory()
+        self.folder = Path(self._folder.name)
+        self.cache = self.folder / "cache"
+
+    def tearDown(self):
+        self._folder.cleanup()
+
+    def test_the_brand_of_a_program_is_that_of_its_name(self):
+        for name, brand in (("USART HMI.exe", TJC), ("usart hmi.EXE", TJC),
+                            ("Nextion Editor.exe", NEXTION), ("NextionEditor.exe", NEXTION)):
+            with self.subTest(name=name):
+                self.assertEqual(brand_of_program(Path("C:/editor") / name), brand)
+
+    def test_a_named_tjc_folder_serves_and_is_cached_apart(self):
+        editor = write_editor_folder(self.folder / "tjc", tjc=True)
+        with stand_in_firmware(self.cache):
+            found = find_firmware("T", named_folder=editor, brand=TJC)
+            self.assertEqual(found.source, "the TJC Editor folder %s" % editor)
+            self.assertEqual((found.firmware.brand, found.firmware.version), (TJC, (1, 68, 3)))
+            self.assertTrue((self.cache / "firmware" / "TJC-1.68.3" / "asp0.dll").exists())
+            self.assertFalse((self.cache / "firmware" / "1.68.2").exists())
+            again = find_firmware("T", brand=TJC)
+            self.assertTrue(again.source.startswith("the cache, "))
+            self.assertEqual(again.firmware, found.firmware)
+            # The TJC Editor's firmware never serves a Nextion model.
+            self.assertIsNone(find_firmware("T").firmware)
+
+    def test_a_named_tjc_tft_file_serves(self):
+        file = self.folder / "tjc.tft"
+        file.write_bytes(made_tft("F", version=(1, 68, 3), brand=TJC))
+        with stand_in_firmware(self.cache):
+            found = find_firmware("F", named_tft=file, brand=TJC)
+            self.assertEqual((found.firmware.brand, found.firmware.version), (TJC, (1, 68, 3)))
+            with self.assertRaisesRegex(NxwrightError, "was made by the TJC Editor, so its "
+                                        "firmware cannot be used for Nextion screens"):
+                find_firmware("F", named_tft=file)
+
+    def test_the_installed_tjc_editor_serves(self):
+        tjc = write_editor_folder(self.folder / "tjc", tjc=True)
+        nextion = write_editor_folder(self.folder / "nextion")
+        with stand_in_firmware(installed=nextion, tjc_installed=tjc):
+            self.assertEqual(find_firmware("P", brand=TJC).source,
+                             "the installed TJC Editor, %s" % tjc)
+            self.assertEqual(find_firmware("P").source, "the installed Nextion Editor, %s" % nextion)
+
+    def test_no_tjc_editor_is_never_a_download(self):
+        with stand_in_firmware():
+            found = find_firmware("T", asker=mock.Mock(), brand=TJC)
+        self.assertIsNone(found.firmware)
+        self.assertIn("no TJC Editor is installed", found.skipped)
 
 
 @unittest.skipIf(installed_editor_folder() is None, "the Nextion Editor is not installed here")

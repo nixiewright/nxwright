@@ -207,7 +207,8 @@ class CompileOptionsTest(unittest.TestCase):
         code, printed, said = self.compile(self.source, "--json", firmware=False)
         self.assertEqual(code, 1)
         self.assertEqual([json.loads(line) for line in printed.splitlines()],
-                         [{"event": "firmware-missing", "version": "1.68.2"}])
+                         [{"event": "firmware-missing", "version": "1.68.2",
+                           "brand": "Nextion"}])
         self.assertIn("no firmware was found", said)
 
     def test_json_never_prompts(self):

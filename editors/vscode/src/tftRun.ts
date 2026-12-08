@@ -157,3 +157,41 @@ export function roundTripDifferences(errors: string): string {
   return [...lines.slice(0, MOST_SHOWN),
           `And ${lines.length - MOST_SHOWN} more lines, in the output panel.`].join("\n");
 }
+
+// The page where TJC offers the TJC Editor. A compile for a TJC screen needs
+// the TJC Editor's firmware, and nxwright never downloads it.
+export const TJC_DOWNLOAD_PAGE = "http://wiki.tjc1688.com/download/usart_hmi.html";
+
+// What Compile TFT asks when the compile found no firmware: a modal warning's
+// `message` and `detail`, and its `choices`, in order.
+export interface FirmwareQuestion {
+  message: string;
+  detail: string;
+  choices: string[];
+}
+
+// Returns the question about where to take the firmware from. `version` and
+// `brand` identify the editor the firmware belongs to, such as "1.68.2" and
+// "Nextion". Both come from the compile's firmware-missing event. Only
+// Nextion's firmware can be downloaded, so the question does not offer a
+// download for any other brand.
+export function firmwareQuestion(version: string, brand: string): FirmwareQuestion {
+  const editor = `${brand} Editor`;
+  const folderChoice = `Choose a ${editor} Folder`;
+  if (brand === "Nextion") {
+    return {
+      message: `The compile needs the firmware of the Nextion Editor ${version}.`,
+      detail: "Nothing on this computer has it. nxwright can download it from Nextion's site, " +
+        `about 50 MB, or take it from a TFT file the Nextion Editor ${version} wrote, or from a ` +
+        "folder of that Nextion Editor.",
+      choices: ["Download", "Choose a TFT File", folderChoice],
+    };
+  }
+  return {
+    message: `The compile needs the firmware of the ${editor} ${version}.`,
+    detail: `Nothing on this computer has it. nxwright can take it from a TFT file the ${editor} ` +
+      `${version} wrote, or from a folder of that ${editor}. ${brand} offers the ${editor} at ` +
+      `${TJC_DOWNLOAD_PAGE}.`,
+    choices: ["Choose a TFT File", folderChoice],
+  };
+}

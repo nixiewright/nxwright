@@ -4,7 +4,9 @@
 // scripts in their place.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decompiledReport, JsonLines, roundTripDifferences, runJson } from "../out/tftRun.js";
+import {
+  decompiledReport, firmwareQuestion, JsonLines, roundTripDifferences, runJson, TJC_DOWNLOAD_PAGE,
+} from "../out/tftRun.js";
 
 // A command that runs `script` with Node.
 function node(script) {
@@ -105,4 +107,13 @@ test("the round trip's differences are the decompile's errors, without its advic
   const shown = roundTripDifferences(many).split("\n");
   assert.equal(shown.length, 13);
   assert.equal(shown.at(-1), "And 19 more lines, in the output panel.");
+});
+
+test("the firmware question offers Nextion's download, and no other brand's", () => {
+  assert.deepEqual(firmwareQuestion("1.68.2", "Nextion").choices,
+                   ["Download", "Choose a TFT File", "Choose a Nextion Editor Folder"]);
+  const tjc = firmwareQuestion("1.68.3", "TJC");
+  assert.equal(tjc.message, "The compile needs the firmware of the TJC Editor 1.68.3.");
+  assert.deepEqual(tjc.choices, ["Choose a TFT File", "Choose a TJC Editor Folder"]);
+  assert.ok(tjc.detail.endsWith(`TJC offers the TJC Editor at ${TJC_DOWNLOAD_PAGE}.`));
 });

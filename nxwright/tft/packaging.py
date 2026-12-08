@@ -2,11 +2,10 @@
 the firmware and resources section, the padding, and every checksum
 (tft_file.py gives the parts and how each is checked).
 
-The firmware is an input (Firmware). A compile finds it on the user's
-computer: in a TFT file or a Nextion Editor folder the user names, in the
-cache of firmware found before, or in the installed Nextion Editor.
-Otherwise, with the user's consent, it downloads it from Nextion's site
-(firmware.py). The firmware must come from a matched version, 1.68.2. A
+The firmware is an input (Firmware). A compile finds it on the user's computer
+or, for a Nextion model and with the user's consent, downloads it from
+Nextion's site (firmware.py lists the sources). The firmware must come from the
+Nextion Editor 1.68.2, or from the TJC Editor 1.68.3 for a TJC model. A
 test gives zeros of the same sizes instead.
 Packaging works out every field of header 2 itself, from the project and from
 the places of the user code's parts (UserCode.places), so that it needs
@@ -36,11 +35,11 @@ from nxwright import NxwrightError
 from nxwright.project.device_settings import encoding_code
 from nxwright.project.ffmpeg import sound_as_wav
 from nxwright.project.media_files import sound_file
-from nxwright.project.screen_models import NEXTION, models_of
+from nxwright.project.screen_models import MODELS, NEXTION, TJC, Brand, ScreenModel
 from nxwright.project.zi_font import decodes, turned_font
 
 from nxwright.tft.component_types import SERIES_WRITTEN_AS_P, two_byte_start
-from nxwright.tft.firmware_versions import MATCHED_VERSIONS, matched_versions_text
+from nxwright.tft.firmware_versions import matched_versions_text, versions_of
 from nxwright.tft.matching import Rule
 from nxwright.tft.project import Project
 from nxwright.tft.reasons import NOT_SUPPORTED_YET
@@ -148,31 +147,48 @@ def _sound_taken(need) -> bool:
 
 
 def _firmware_taken(need) -> bool:
-    """Whether the firmware of `need` comes from a version of the Nextion
-    Editor that the probes matched (firmware_versions.py). Firmware of any
-    other version, older or later, is refused. nxwright does not know how such
-    firmware reads the user code, or how it numbers the commands."""
-    return tuple(int(part) for part in need.subject.split(".")) in MATCHED_VERSIONS
+    """Whether the compile takes the firmware of `need`. The firmware must come
+    from the editor of the model's brand, in a version that firmware_versions.py
+    lists. Firmware of another brand, or of any other version, older or later,
+    is refused, because nxwright does not know how that firmware reads the user
+    code or numbers the commands."""
+    brand = need.context.get("brand", NEXTION)
+    if brand != need.context.get("model_brand", brand):
+        return False
+    return tuple(int(part) for part in need.subject.split(".")) in versions_of(brand)
+
+
+def compiled_for(model: ScreenModel) -> bool:
+    """Whether the compile writes TFT files for `model`. It does for a Nextion
+    model, and for a model of another brand when its series has the same series
+    code as the Nextion series it behaves like. TJC's T0, K0, T1, and X5 do.
+    TJC's X2, X3, and X7 have codes of their own, and their firmware may number
+    the commands differently."""
+    # This uses SERIES_BY_CODE because MATCHED calls the function while the
+    # module loads, before _SERIES_CODES is set.
+    return model.series in SERIES and SERIES_BY_CODE.get(model.series_code) == model.series
 
 
 # What packaging has matched with probes (matching.py): the firmware of the
 # Nextion Editor 1.68.2, on each screen model of the T, K, P, E, and F series
 # at each rotation, with pictures and fonts, and with the device settings
 # (device_setting_probes.py); and on P and E, with animations, videos, and
-# sounds.
+# sounds. The TJC Editor's firmware and models are taken too, though the
+# probes have not matched them yet (firmware_versions.NOT_YET_PROBED).
 MATCHED = [
-    Rule("firmware", None, "the firmware of the Nextion Editor %s" % matched_versions_text(),
+    Rule("firmware", None, "the firmware of the Nextion Editor %s, or for a TJC model, of the "
+         "TJC Editor %s" % (matched_versions_text(), matched_versions_text(TJC)),
          _firmware_taken),
     Rule("series", "T", "the Basic series"),
     Rule("series", "K", "the Enhanced series"),
     Rule("series", "P", "the Intelligent series"),
     Rule("series", "E", "the Edge series"),
     Rule("series", "F", "the Discovery series"),
-    # Each Nextion screen model of these series that nxwright knows, as the
-    # compile does not write TJC files yet: models differ in
-    # their device ID and screen size alone, which header 1 gives.
+    # Each screen model of these series that nxwright knows and compiles
+    # for (compiled_for): models differ in their device ID and screen size
+    # alone, which header 1 gives.
     *[Rule("model", model.name, "%s, %d by %d" % (model.name, model.width, model.height))
-      for model in models_of(NEXTION) if model.series in SERIES],
+      for model in MODELS if compiled_for(model)],
     *[Rule("rotation", str(degrees), "%d degrees" % degrees) for degrees in (0, 90, 180, 270)],
     Rule("resource", "picture", "any picture"),
     Rule("resource", "font", "a font in the TFT file's orientation (font_orientation), or one "
@@ -225,11 +241,13 @@ _ZEROS_FROM, _ZEROS_TO = 0x54, 0x70
 
 @dataclass(frozen=True)
 class Firmware:
-    """The firmware a TFT file holds. `version` is the version of the Nextion
-    Editor it comes from, as header 1 gives it, such as (1, 68, 2). `files`
-    holds each firmware file's bytes, by its name (tft_file.firmware_names)."""
+    """The firmware a TFT file holds. `version` is the version of the editor
+    it comes from, as header 1 gives it, such as (1, 68, 2). `files` holds
+    each firmware file's bytes, by its name (tft_file.firmware_names).
+    `brand` is the brand whose editor the firmware comes from."""
     version: tuple
     files: dict
+    brand: Brand = NEXTION
 
 
 def package(project: Project, user_code: UserCode, firmware: Firmware,
@@ -249,7 +267,7 @@ def package(project: Project, user_code: UserCode, firmware: Firmware,
     header_1 = _header_1(project, user_code, firmware, rows, section, section_size, file_size)
     header_2 = _header_2(project, user_code, rows, section_size, user_place)
     body = (header_1 + header_2 + b"\xff" * (section_size - HEADER_2_END) + section + code)
-    return body + struct.pack("<I", file_checksum(body, model.device_id, series))
+    return body + struct.pack("<I", file_checksum(body, model.device_id, series, model.brand))
 
 
 def _section(project: Project, firmware: Firmware, series: str, section_size: int,
@@ -404,9 +422,10 @@ def _header_1(project: Project, user_code: UserCode, firmware: Firmware, rows: l
     header[_ZEROS_FROM:_ZEROS_TO] = bytes(_ZEROS_TO - _ZEROS_FROM)
     struct.pack_into("<I", header, 0x58, user_code.places()["macros"][0])
     struct.pack_into("<H", header, 0x6E, len(user_code.macros) // MACRO_ENTRY_SIZE)
-    # 0x03 is "N", for Nextion; 0x32 and 0x38 hold the same in every file seen.
-    # 0x33 holds the first byte of the encoding's two-byte characters, or 0.
-    header[0x01:0x04] = bytes([major, minor]) + b"N"
+    # 0x03 is the brand's letter, "N" for Nextion; 0x32 and 0x38 hold the
+    # same in every file seen. 0x33 holds the first byte of the encoding's
+    # two-byte characters, or 0.
+    header[0x01:0x04] = bytes([major, minor, model.brand.tft_letter])
     # The rotation, the series, the one-time update, which is 1 in the
     # Nextion Editor's file of a project that sets it, and the build of the
     # Editor's version, a byte each.
