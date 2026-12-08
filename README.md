@@ -1,6 +1,6 @@
 # nxwright
 
-**Write, test, simulate, compile, and upload your Nextion HMI screen apps from plain text files: in your own editor, under version control, on Windows, Linux, or macOS.**
+**Write, test, simulate, compile, and upload your Nextion and TJC HMI screen apps from plain text files: in your own editor, under version control, on Windows, Linux, or macOS.**
 
 ![VS Code with the thermostat demo: a page's .nx code, its page preview, and the demo's tests passing](https://raw.githubusercontent.com/nixiewright/nxwright/main/editors/vscode/images/vscode.png)
 
@@ -21,7 +21,7 @@ In VS Code, run **Developer: Install Extension from Location...** and pick `edit
 
 ## Why nxwright
 
-The Nextion Editor keeps your whole app in one binary `.HMI` file: you can't see what changed between two versions, merge two people's work, write automated tests or update a project with scripts or agent harnesses. The syntax is strict and limited, operator precedence is non-standard, and you are forced to edit everything in the Windows-only IDE.
+The Nextion and TJC Editors keep your whole app in one binary `.HMI` file: you can't see what changed between two versions, merge two people's work, write automated tests or update a project with scripts or agent harnesses. The syntax is strict and limited, operator precedence is non-standard, and you are forced to edit everything in the Windows-only IDE.
 
 nxwright turns your project into ordinary text files, and back. With it, you can:
 
@@ -33,7 +33,11 @@ nxwright turns your project into ordinary text files, and back. With it, you can
 - design your screens as SVG pictures, set colors and texts with build-time defines;
 - use the VS Code extension: a page preview you can edit, a font generator, a simulator, and more.
 
-nxwright takes your app all the way to the screen: it compiles the TFT file the screen runs, and uploads it. If you prefer, you can still compile and upload in the Nextion Editor, from the project file nxwright builds ([Putting your app on a screen](https://github.com/nixiewright/nxwright/blob/main/docs/screens.md)).
+nxwright takes your app all the way to the screen: it compiles the TFT file the screen runs, and uploads it. If you prefer, you can still compile and upload in the Nextion or TJC Editors, from the project file nxwright builds ([Putting your app on a screen](https://github.com/nixiewright/nxwright/blob/main/docs/screens.md)).
+
+## Nextion vs TJC
+
+Nextion and TJC screens are essentially the same, but their respective editors, HMI and TFT files are not interchangeable. Under the hood, they are in fact 99% the same, with only some versioning, checksums, and instruction set differences. nxwright supports both, and is able to convert a screen app from one to the other (see [nxwright device](https://github.com/nixiewright/nxwright/blob/main/docs/commands.md#device)). Unless otherwise specified, nxwright documentation simply mentions Nextion and the Nextion Editor to mean either Nextion or TJC, and their respective editors.
 
 ## Your project as text files
 
@@ -422,9 +426,9 @@ nxwright diff app screen.HMI          # shows what differs between the folder an
 
 nxwright is tested with projects saved by Nextion Editor 1.68.2. Older versions, from 1.60.1 on, have only basic support: nxwright extracts the projects they save, and the projects it builds open and compile in each of those versions, as long as a project uses only the screen series and component types that version has. `nxwright compile` uses the firmware of the tested version, whichever version saved your project ([The firmware](https://github.com/nixiewright/nxwright/blob/main/docs/commands.md#the-firmware)).
 
-nxwright also extracts and builds projects for TJC screens. It is tested with the TJC Editor 1.68.3, and supports every model that this version lists. Older versions of the TJC Editor, from 1.60.2 on, have the same basic support as older versions of the Nextion Editor. A TJC screen can replace a Nextion screen of the same size and series, and `nxwright device` moves a source folder between a Nextion model and a TJC model. `nxwright compile` works for every TJC series, but uploading to a TJC screen is still experimental, because nxwright has not yet been tested on a real one.
-
 A project saved by a newer Nextion Editor may contain things nxwright does not know, and the next build may lose some of them. `nxwright extract` warns you about each one, and `nxwright report` writes a report on them that you can send to nxwright's maintainers. The report gives the first bytes of each thing nxwright does not know, and leaves out the rest of your project's own content. Some of the reported bytes may unknowingly contain very small portions of some of your own text (for instance, the start of a component name): please read the report before you send it ([commands.md](https://github.com/nixiewright/nxwright/blob/main/docs/commands.md#report)).
+
+nxwright also extracts and builds projects for TJC screens. It is tested with the TJC Editor 1.68.3, and supports every model that this version lists. Older versions of the TJC Editor, from 1.60.2 on, have the same basic support as older versions of the Nextion Editor. A TJC screen can replace a Nextion screen of the same size and series, and `nxwright device` moves a source folder between a Nextion model and a TJC model. `nxwright compile` works for every TJC series, and `nxwright decompile` reads TFT files made by the TJC Editor 1.60.2 to 1.68.3, except some made by older versions for the X2 and X7 series ([decompile](https://github.com/nixiewright/nxwright/blob/main/docs/commands.md#decompile)). Uploading to a TJC screen is still experimental, because nxwright has not yet been tested on a real one.
 
 **Put it on the screen:**
 

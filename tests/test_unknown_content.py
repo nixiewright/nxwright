@@ -29,8 +29,9 @@ RELEASE_FORMS = ((60, 1, 0), (60, 2, 0), (61, 1, 0), (61, 2, 0), (63, 1, 0), (63
 # seen in a project for TJC4832T035 that each release saved, with a page it
 # wrote. The TJC Editor writes the encoding's number in byte 43 of a page's
 # header from 1.68.1 on, one release earlier than the Nextion Editor.
-TJC_RELEASE_FORMS = ((60, 2, 0), (61, 7, 0), (64, 1, 0), (65, 5, 2), (66, 1, 2), (66, 2, 2),
-                     (66, 3, 2), (67, 1, 2), (67, 2, 2), (67, 6, 2), (68, 1, 3), (68, 2, 3))
+TJC_RELEASE_FORMS = ((60, 2, 0), (61, 7, 0), (63, 1, 0), (64, 1, 0), (65, 5, 2), (66, 1, 2),
+                     (66, 2, 2), (66, 3, 2), (67, 1, 2), (67, 2, 2), (67, 6, 2), (68, 1, 3),
+                     (68, 2, 3))
 TJC_HEADER = manifest_header(DeviceSettings(model_named("TJC4832T035"), 0, "iso-8859-1"))
 
 
