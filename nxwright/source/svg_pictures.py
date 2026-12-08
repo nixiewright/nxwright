@@ -488,7 +488,7 @@ class _Preparation:
         try:
             data = self.read_bytes(path)
         except FileNotFoundError:
-            raise NxwrightError("%s: %s is missing" % (_through(chain), path)) from None
+            raise NxwrightError("%s: %s does not exist" % (_through(chain), path)) from None
         except OSError as error:
             raise NxwrightError("%s: %s cannot be read (%s)"
                                 % (_through(chain), path, error.strerror or error)) from None

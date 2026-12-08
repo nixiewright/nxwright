@@ -81,7 +81,7 @@ def add_emulator(source_folder: Path, emulator: str = DEFAULT_EMULATOR) -> Path:
     parse_app(text)
     file = emulator_file(source_folder, {EMULATOR: emulator})
     if file.exists():
-        raise NxwrightError("%s is already there" % file)
+        raise NxwrightError("%s already exists. Choose another name, or remove the file." % file)
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(_FIRST_EMULATOR, encoding="utf-8", newline="\n")
     (source_folder / "app.toml").write_text(text, encoding="utf-8", newline="\n")

@@ -59,7 +59,7 @@ def page_rename(index: FolderIndex, read, exists, lister, page: str, new_name: s
         # If only the letter case changes, and file names ignore letter case,
         # the file at the new path is the page's own file.
         if exists(new) and new.lower() != old.lower():
-            raise NxwrightError("%s is already there, though app.toml does not list it" % new)
+            raise NxwrightError("%s already exists. Choose another name, or remove the file." % new)
     own = index.page_objects[page][0].place
     places = references(index, own.path, own.line, own.start, with_declarations=True)
     places.append(index.app_entries[("pages", page)])

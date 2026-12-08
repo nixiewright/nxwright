@@ -225,8 +225,7 @@ class KeyboardCommandTest(unittest.TestCase):
                 (stock, "keyboard", "the folder has the keyboard already: page kb"),
                 (taken, "speed-dial", "the folder has a page named keybdC that is not the "
                                       "speed-dial"),
-                (stray, "keypad", "keybdB.page.toml is already there, though app.toml does "
-                                  "not list it"),
+                (stray, "keypad", "keybdB.page.toml already exists. Remove the file."),
                 (unset, "keypad", "app.toml gives no screen settings"),
                 (full, "keypad", "the project already has 251 pages, which is the limit. Remove "
                                  "a page first."),

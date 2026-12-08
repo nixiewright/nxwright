@@ -108,8 +108,9 @@ def add_pictures(source_folder: Path, files: list, replacing: Slot = None,
             raise NxwrightError("%s gives no name: a name keeps letters, digits, _ and -"
                                 % file.name)
         if name.lower() in taken:
-            raise NxwrightError("the folder has a picture named %s already"
-                                % taken[name.lower()])
+            existing = taken[name.lower()]
+            raise NxwrightError("picture `%s` already exists%s" % (
+                existing, "" if existing == name else " (resources are case insensitive)"))
         if name.lower() in given:
             raise NxwrightError("%s and %s would both be named %s"
                                 % (given[name.lower()].name, file.name, name))
@@ -124,7 +125,7 @@ def add_pictures(source_folder: Path, files: list, replacing: Slot = None,
     for relative in (path for name in names
                      for path in picture_paths(name) + picture_source_paths(name)):
         if (source_folder / relative).exists():
-            raise NxwrightError("%s is already there, though app.toml does not list it"
+            raise NxwrightError("%s already exists. Choose another name, or remove the file."
                                 % (source_folder / relative))
     for relative, content in files_written.items():
         if is_svg_picture(relative):
@@ -169,7 +170,7 @@ def _check_svg_draws(source_folder: Path, path: str, data: bytes, defines: dict)
         try:
             return data.decode("utf-8-sig").replace("\r\n", "\n")
         except UnicodeDecodeError:
-            raise NxwrightError("%s is not UTF-8 text" % path) from None
+            raise NxwrightError("%s is not a UTF-8 text file" % path) from None
 
     def bytes_with_new_file(relative: str, size: int = None) -> bytes:
         return data if relative == path else folder_bytes(relative, size)
@@ -472,7 +473,8 @@ def write_card_pictures(pictures: list, output: Path, quality: str = "very-high"
                                 % (seen[path.name.lower()], Path(picture).name, path.name))
         seen[path.name.lower()] = Path(picture).name
         if path.exists():
-            raise NxwrightError("%s is already there" % path)
+            raise NxwrightError("%s already exists. Choose another folder, or remove the file."
+                                % path)
     contents = [card_picture_file(_picture_at(Path(picture)), CARD_PICTURE_QUALITIES[quality],
                                   rotation) for picture in pictures]
     output.mkdir(parents=True, exist_ok=True)
@@ -641,7 +643,8 @@ def _check_not_in_the_way(source_folder: Path, relative_paths: list, own: set):
     for relative in relative_paths:
         path = source_folder / relative
         if path.exists() and not any(path.samefile(source_folder / mine) for mine in own):
-            raise NxwrightError("%s is already there, though app.toml does not list it" % path)
+            raise NxwrightError("%s already exists. Choose another name, or remove the file."
+                                % path)
 
 
 def _new_resource_paths(source_folder: Path, app: dict, listed: str, name: str,

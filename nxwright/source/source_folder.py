@@ -235,8 +235,9 @@ def program_names(program_text: str, read, defines: dict) -> ProgramNames:
             raise NxwrightError(str(error), file=including, line=number) from None
         nx_file = read_nx_file(path, text)
         if nx_file.blocks:
-            raise NxwrightError("program.nx can include constants only, and %s "
-                                "holds events or functions" % path, file=including, line=number)
+            raise NxwrightError("program.nx can include constants only, but it includes %s, "
+                                "which contains events or functions" % path,
+                                file=including, line=number)
         for inner_number, inner in nx_file.includes:
             for word, paths in (("partial", nx_file.partial), ("strict", nx_file.strict)):
                 if inner in paths:
@@ -258,8 +259,8 @@ def program_names(program_text: str, read, defines: dict) -> ProgramNames:
 def _word_in_program(word: str, path: str, number: int) -> NxwrightError:
     """Returns the error of `word`, `partial` or `strict`, on line `number`
     of `path`, program.nx or a file it includes, where it has no meaning."""
-    return NxwrightError("%s is only for the files a page includes, since program.nx "
-                         "takes no events" % word, file=path, line=number)
+    return NxwrightError("`%s` can only be used in a page's code, because program.nx "
+                         "cannot contain events" % word, file=path, line=number)
 
 
 def folder_reader(source_folder: Path):
@@ -427,7 +428,8 @@ def check_picture_file(name: str, exists, listed=None):
             paths[0], ", ".join(suffix for suffix in RESOURCE_FILES["pictures"][1:-1]),
             RESOURCE_FILES["pictures"][-1]))
     if len(found) > 1:
-        raise NxwrightError("%s exist; a picture can have only one file" % " and ".join(found))
+        raise NxwrightError("more than one file by that name exist with different extensions: %s"
+                            % ", ".join(found))
 
 
 def kept_picture_paths(name: str, exists, listed) -> list:
@@ -616,8 +618,8 @@ def check_picture_source(name: str, exists):
     file, as `exists(path)` finds them."""
     found = [path for path in picture_source_paths(name) if exists(path)]
     if len(found) > 1:
-        raise NxwrightError("%s exist; a picture can have only one source file"
-                            % " and ".join(found))
+        raise NxwrightError("more than one file by that name exist with different extensions: %s"
+                            % ", ".join(found))
 
 
 def resource_paths(kind: str, name: str, exists, listed=None) -> list:

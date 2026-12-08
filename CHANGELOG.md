@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.3] - 2026-12-06
+
+- Errors in a source folder now start with their file and line, as `app/pages/home.nx:12:`.
+- More error messages have been reworded as part of the codebase wide audit.
+
 ### [0.6.2] - 2026-12-06
 
 - A page file can now include components from a `.components.toml` file, so that pages can share them.

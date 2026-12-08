@@ -42,9 +42,9 @@ class FileTexts:
             try:
                 return self._text(root / path)
             except UnicodeDecodeError:
-                raise NxwrightError("%s is not UTF-8 text" % path) from None
+                raise NxwrightError("%s is not a UTF-8 text file" % path) from None
             except OSError:
-                raise MissingFileError("%s is missing" % path) from None
+                raise MissingFileError("%s does not exist" % path) from None
         return read
 
     def _text(self, path: Path) -> str:

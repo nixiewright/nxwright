@@ -168,7 +168,7 @@ class ProjectDumper:
         output folder is not empty.
         """
         if self._output.exists() and any(self._output.iterdir()):
-            raise NxwrightError("output folder %s is not empty" % self._output)
+            raise NxwrightError("%s is not empty. Choose a new or empty folder." % self._output)
         self._container = HmiContainer.from_file(self._project_path)
         self._check_block_kinds()
         self._manifest = parse_manifest(self._container.blocks["main.HMI"])

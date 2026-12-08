@@ -190,8 +190,7 @@ def _replace_page(source_folder: Path, pages: list, page: str, empty_slot,
     new_files = new_page_files(app, empty_slot) if empty_slot is not None else {}
     for path in new_files:
         if (source_folder / path).exists():
-            raise NxwrightError("cannot write the empty slot page: %s is already there, "
-                                "though app.toml does not list it" % (source_folder / path))
+            raise NxwrightError("%s already exists. Remove the file." % (source_folder / path))
     app_text = app_text_in(source_folder, dict(app, pages=new_pages))
     gone = [path for path in (page_toml_path(page), page_nx_path(page))
             if (source_folder / path).is_file()]

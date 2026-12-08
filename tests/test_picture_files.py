@@ -230,7 +230,8 @@ class SourceFolderTest(SourceFolderTestCase):
     def test_a_picture_of_two_files_is_refused(self):
         self.picture(".png", write_png(160, 96, bytes(160 * 96 * 4)))
         self.picture(".jpg", jpeg("baseline.jpg"))
-        two = "pictures/photo.png and pictures/photo.jpg exist; a picture can have only one file"
+        two = ("more than one file by that name exist with different extensions: "
+               "pictures/photo.png, pictures/photo.jpg")
         with self.assertRaisesRegex(NxwrightError, two):
             self.built()
         self.assertIn(Finding("app.toml", self.photo_line(), ERROR, two), self.findings())
@@ -266,7 +267,8 @@ class KeptScreenCopyTest(SourceFolderTestCase):
         # An SVG file is a picture's file too (svg_pictures.py).
         self.picture(".png", write_png(4, 4, bytes(4 * 4 * 4)))
         self.picture(".svg", b'<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>')
-        two = "pictures/photo.png and pictures/photo.svg exist; a picture can have only one file"
+        two = ("more than one file by that name exist with different extensions: "
+               "pictures/photo.png, pictures/photo.svg")
         self.assertIn(two, [finding.message for finding in self.listed_findings()])
 
     def test_without_its_screen_copy_it_is_refused(self):

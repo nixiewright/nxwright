@@ -65,7 +65,8 @@ def rename_resource(source_folder: Path, kind: str, name: str, new_name: str,
     for old, new in moves:
         target = source_folder / new
         if target.exists() and not target.samefile(source_folder / old):
-            raise NxwrightError("%s is already there, though app.toml does not list it" % target)
+            raise NxwrightError("%s already exists. Choose another name, or remove the file."
+                                % target)
     texts = _edited_texts(source_folder, read, listed, name, new_name)
     renamed = [new_name if known == name else known for known in app[listed]]
     texts[APP_FILE] = app_text_in(source_folder, dict(app, **{listed: renamed}))

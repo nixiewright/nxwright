@@ -165,7 +165,7 @@ class FontCommandTest(unittest.TestCase):
                 (unset, (NOTO_SANS, 20), "app.toml gives no screen settings"),
                 (folder, (NOTO_SANS, 24, "notosans20"), "the folder has a font named NotoSans20"),
                 (folder, (NOTO_SANS, 24, "Stray"),
-                 "Stray.zi is already there, though app.toml does not list it"),
+                 "Stray.zi already exists. Choose another name, or remove the file."),
                 (folder, (NOTO_SANS, 24, "two words"),
                  "`two words` is not a valid font name. Use only letters, digits, `-`, and `_`, "
                  "with `/` for subfolders."),

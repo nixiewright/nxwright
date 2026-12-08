@@ -94,7 +94,7 @@ def add_keyboard(source_folder: Path, kind: str, typeface: Path = None, font: st
         check_names(fonts, "fonts")
     for relative in files:
         if (source_folder / relative).exists():
-            raise NxwrightError("%s is already there, though app.toml does not list it"
+            raise NxwrightError("%s already exists. Remove the file."
                                 % (source_folder / relative))
     for relative, content in files.items():
         (source_folder / relative).parent.mkdir(parents=True, exist_ok=True)

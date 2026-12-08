@@ -766,12 +766,12 @@ class UnreadCodeTest(ComponentsTestCase):
 
     def test_an_included_file_that_is_missing(self):
         (self.root / "pages" / "lib" / "shared.nx").unlink()
-        self.assert_refused("pages/lib/shared.nx is missing")
+        self.assert_refused("pages/lib/shared.nx does not exist")
 
     def test_an_included_file_that_is_not_utf8(self):
         # Saved as Windows-1252, with an "é" in a comment.
         (self.root / "pages" / "lib" / "shared.nx").write_bytes("// caf\xe9\n".encode("cp1252"))
-        self.assert_refused("pages/lib/shared.nx is not UTF-8 text")
+        self.assert_refused("pages/lib/shared.nx is not a UTF-8 text file")
 
     def test_a_page_without_code_of_its_own(self):
         (self.root / "pages" / "page0.nx").unlink()

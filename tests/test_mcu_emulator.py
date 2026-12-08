@@ -137,7 +137,7 @@ class AddEmulatorTest(FolderTestCase):
         before = self.text("app.toml")
         with self.assertRaises(NxwrightError) as raised:
             add_emulator(self.root)
-        self.assertEqual(str(raised.exception), "%s is already there" % existing.resolve())
+        self.assertEqual(str(raised.exception), "%s already exists. Choose another name, or remove the file." % existing.resolve())
         self.assertEqual(existing.read_text(encoding="utf-8"), "# mine\n")
         self.assertEqual(self.text("app.toml"), before)
 

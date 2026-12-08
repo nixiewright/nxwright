@@ -105,8 +105,8 @@ class SourceFileTest(SourceFolderTestCase):
     def test_two_source_files_of_one_picture_are_refused(self):
         self.source_file(".png", SOURCE)
         self.source_file(".jpg", SOURCE)
-        two = ("pictures/photo.source.png and pictures/photo.source.jpg exist; a picture can "
-               "have only one source file")
+        two = ("more than one file by that name exist with different extensions: "
+               "pictures/photo.source.png, pictures/photo.source.jpg")
         with self.assertRaisesRegex(NxwrightError, two):
             self.built()
         self.assertIn(Finding("app.toml", self.photo_line(), ERROR, two), self.findings())
@@ -132,8 +132,8 @@ class SourceFileTest(SourceFolderTestCase):
         (self.source / "pictures" / "icon.source.png").write_bytes(SOURCE)
         added = self.folder / "icon.png"
         added.write_bytes(write_png(4, 4, bytes(4 * 4 * 4)))
-        with self.assertRaisesRegex(NxwrightError, "icon.source.png is already there, though "
-                                                   "app.toml does not list it"):
+        with self.assertRaisesRegex(NxwrightError, "icon.source.png already exists. Choose "
+                                                   "another name, or remove the file."):
             add_pictures(self.source, [added])
 
 

@@ -590,7 +590,7 @@ class PictureViewTest(SvgTestCase):
     def test_a_picture_that_cannot_be_drawn_says_why(self):
         self.open("pictures/photo.svg", svg('<use href="../art/none.svg#a"/>'))
         view = self.viewed()
-        self.assertEqual(view["error"], "pictures/photo.svg: art/none.svg is missing")
+        self.assertEqual(view["error"], "pictures/photo.svg: art/none.svg does not exist")
         self.assertNotIn("picture", view)
         # The missing file is among those watched, so the editor draws again
         # once it is made.

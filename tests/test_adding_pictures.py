@@ -63,7 +63,7 @@ class AddPicturesTest(FolderTestCase):
 
     def test_a_name_the_folder_has_in_another_case_is_refused(self):
         add_pictures(self.root, [self.picture("logo.png")])
-        self.assertRefused("the folder has a picture named logo already",
+        self.assertRefused("picture `logo` already exists (resources are case insensitive)",
                            [self.picture("Logo.gif", "GIF")])
 
     def test_two_files_giving_one_name_are_refused(self):
@@ -73,7 +73,7 @@ class AddPicturesTest(FolderTestCase):
     def test_a_file_of_the_name_already_there_under_another_suffix_is_refused(self):
         (self.root / "pictures").mkdir(exist_ok=True)
         Image.new("RGB", (8, 4)).save(self.root / "pictures/logo.jpg", "JPEG")
-        self.assertRefused("logo.jpg is already there, though app.toml does not list it",
+        self.assertRefused("logo.jpg already exists. Choose another name, or remove the file.",
                            [self.picture("logo.png")])
 
     def test_a_name_with_no_character_a_name_may_have_is_refused(self):

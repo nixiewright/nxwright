@@ -848,8 +848,8 @@ def _add_code_lines(index, page: str, name: str, removed: dict, left_out: dict =
 
 def _refuse_unread_code(index, read, page: str):
     """Raises NxwrightError while a .nx file of `page`'s code cannot be read,
-    in the words of `read` (FileTexts.folder_reader): "is missing", or "is
-    not UTF-8 text", as the build refuses the folder. The file's code would
+    in the words of `read` (FileTexts.folder_reader): "does not exist", or "is
+    not a UTF-8 text file", as the build refuses the folder. The file's code would
     otherwise be left out of what a command copies, removes, or pastes over.
     A page without code lacks a file of its own, which is fine."""
     for path in index.unread_code_files(page):

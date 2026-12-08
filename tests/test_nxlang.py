@@ -2715,7 +2715,9 @@ class IncludeSourceFolderTest(NxlangFolderTestCase):
     def test_program_includes_constants_only(self):
         (self.source / "lib" / "constants.nx").write_text("const LIMIT = 9\n\non x.down:\n  r.val = 1\n",
                                                           encoding="utf-8", newline="\n")
-        self.assert_export_refused("program.nx:1: program.nx can include constants only")
+        self.assert_export_refused("program.nx:1: program.nx can include constants only, but it "
+                                   "includes lib/constants.nx, which contains events or "
+                                   "functions$")
         (self.source / "lib" / "constants.nx").write_text(
             "const LIMIT = 9\n\nfunction f() -> number:\n  return 1\n", encoding="utf-8", newline="\n")
         self.assert_export_refused("program.nx:1: program.nx can include constants only")
@@ -2724,8 +2726,8 @@ class IncludeSourceFolderTest(NxlangFolderTestCase):
         (self.source / "program.nx").write_text(
             'include "lib/constants.nx" partial\nint sys0=0\nsys0 = LIMIT\n', encoding="utf-8",
             newline="\n")
-        self.assert_export_refused("program.nx:1: partial is only for the files a page "
-                                   "includes, since program.nx takes no events")
+        self.assert_export_refused("program.nx:1: `partial` can only be used in a page's code, "
+                                   "because program.nx cannot contain events$")
         # Nor in a file program.nx includes.
         (self.source / "program.nx").write_text(
             'include "lib/constants.nx"\nint sys0=0\nsys0 = LIMIT\n', encoding="utf-8",
@@ -2734,15 +2736,15 @@ class IncludeSourceFolderTest(NxlangFolderTestCase):
                                                      newline="\n")
         (self.source / "lib" / "constants.nx").write_text(
             'include "more.nx" partial\nconst LIMIT = 9\n', encoding="utf-8", newline="\n")
-        self.assert_export_refused("lib/constants.nx:1: partial is only for the files a "
-                                   "page includes")
+        self.assert_export_refused("lib/constants.nx:1: `partial` can only be used in a page's "
+                                   "code")
 
     def test_program_has_no_strict_include(self):
         (self.source / "program.nx").write_text(
             'include "lib/constants.nx" strict\nint sys0=0\nsys0 = LIMIT\n', encoding="utf-8",
             newline="\n")
-        self.assert_export_refused("program.nx:1: strict is only for the files a page "
-                                   "includes, since program.nx takes no events")
+        self.assert_export_refused("program.nx:1: `strict` can only be used in a page's code, "
+                                   "because program.nx cannot contain events$")
 
 
 class AnnotationTest(unittest.TestCase):

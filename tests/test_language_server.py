@@ -330,10 +330,10 @@ class FileTextsTest(FolderTestCase):
         with self.assertRaises(NxwrightError) as raised:
             read("pages/latin.nx")
         self.assertNotIsInstance(raised.exception, MissingFileError)
-        self.assertEqual(str(raised.exception), "pages/latin.nx is not UTF-8 text")
+        self.assertEqual(str(raised.exception), "pages/latin.nx is not a UTF-8 text file")
         with self.assertRaises(MissingFileError) as raised:
             read("pages/absent.nx")
-        self.assertEqual(str(raised.exception), "pages/absent.nx is missing")
+        self.assertEqual(str(raised.exception), "pages/absent.nx does not exist")
 
     def test_a_byte_order_mark_is_not_part_of_the_text(self):
         # As VS Code's "UTF-8 with BOM" saves a file.

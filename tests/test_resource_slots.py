@@ -92,7 +92,7 @@ class SlotTest(RemoveResourceTestCase):
                 (lambda: add_pictures(self.source, [green], replacing=Slot("a"), name="b"),
                  "has a picture named b"),
                 (lambda: add_pictures(self.source, [green], replacing=Slot("a"), name="stray"),
-                 "already there"),
+                 "already exists"),
                 (lambda: add_pictures(self.source, [green, green], replacing=Slot("a")),
                  "one picture"),
                 (lambda: add_pictures(self.source, [green], name="green"),

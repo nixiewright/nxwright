@@ -261,7 +261,7 @@ app/pages/home.nx:12: error: unknown name `speed`
 - If `app.toml`, `defaults.toml`, or the declarations of `program.nx` have an error, the check reports only that error, since every page depends on these files.
 - The check also finds:
   - a picture file, or a picture's source file, that nxwright cannot read, reported as `pictures/logo.png: not a picture nxwright reads: no kind of picture Pillow knows`. The check does not decode the pixels, so only the build finds a picture whose pixels are damaged;
-  - an SVG picture that cannot be drawn, such as `pictures/home/pressed.svg: pictures/home/normal.svg is missing`;
+  - an SVG picture that cannot be drawn, such as `pictures/home/pressed.svg: pictures/home/normal.svg does not exist`;
   - a page that takes more memory than the Nextion Editor's compile allows ([Memory](build-rules.md#memory));
   - a sound that the Nextion Editor's compile rejects ([source-folder.md](source-folder.md#animations-videos-and-sounds)).
 

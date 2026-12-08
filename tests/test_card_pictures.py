@@ -124,7 +124,7 @@ class SdPictureCommandTest(unittest.TestCase):
     def test_what_would_go_wrong_is_refused_before_writing(self):
         self.output.mkdir()
         (self.output / "smooth.xi").write_bytes(b"theirs")
-        with self.assertRaisesRegex(NxwrightError, "smooth.xi is already there"):
+        with self.assertRaisesRegex(NxwrightError, "smooth.xi already exists. Choose another folder, or remove the file"):
             write_card_pictures([FIXTURES / "odd.png", FIXTURES / "smooth.png"], self.output)
         self.assertEqual(sorted(path.name for path in self.output.iterdir()), ["smooth.xi"])
         other = self.folder / "ODD.png"
