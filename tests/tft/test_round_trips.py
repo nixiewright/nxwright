@@ -42,7 +42,8 @@ from tools.tft.probing import (compile_probes, e_probes, editor_1_60_1_p_probes,
                            older_editor_probes, p_probes, release_probes,
                            tjc_editor_1_60_2_component_probes, tjc_editor_1_60_2_probes,
                            tjc_editor_1_63_1_probes, tjc_editor_1_64_1_component_probes,
-                           tjc_editor_1_64_1_probes, tjc_editor_1_66_1_probes)
+                           tjc_editor_1_64_1_probes, tjc_editor_1_65_5_probes,
+                           tjc_editor_1_66_1_probes, tjc_editor_1_67_6_probes)
 from tools.tft.probing import research
 from tools.tft.probing.probe_runner import TJC_SERIES_MODELS, _built
 from nxwright.tft.project import Project
@@ -362,14 +363,17 @@ class OlderEditorFilesTest(unittest.TestCase):
                         _disup_of(probe, fixtures))
 
     def test_each_probe_of_the_tjc_editor_on_x2_x3_and_x7_gives_the_folder_of_1_68_2(self):
-        # The probes of P's components, kept from older releases of the TJC
-        # Editor on the models of X2, X3, and X7, which nxwright compiles as
-        # P. test_tjc_older_releases.py checks their probes of program.s. The
-        # files of 1.60.2, 1.63.1, and 1.64.1 keep a dragged component's
-        # disup. Those of 1.66.1 do not, because their components' lists of
-        # attribute names have no disup.
+        # This test checks the probes of P's components that were kept from
+        # older releases of the TJC Editor on the models of X2, X3, and X7.
+        # nxwright compiles these models as P. test_tjc_older_releases.py
+        # checks the probes of program.s on them.
+        #
+        # In the files kept from releases up to 1.64.1, a dragged component
+        # has a disup, which the folder of 1.68.2 does not have. Later
+        # releases have no disup in a component's list of attribute names.
         for module in (tjc_editor_1_60_2_probes, tjc_editor_1_63_1_probes,
-                       tjc_editor_1_64_1_probes, tjc_editor_1_66_1_probes):
+                       tjc_editor_1_64_1_probes, tjc_editor_1_65_5_probes,
+                       tjc_editor_1_66_1_probes, tjc_editor_1_67_6_probes):
             for series, probes in module.X_SERIES_PROBES.items():
                 fixtures = release_probes.fixtures_of(module.VERSION, tjc=True, tjc_series=series)
                 for probe in probes[1:]:

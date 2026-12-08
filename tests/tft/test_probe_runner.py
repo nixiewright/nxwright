@@ -29,7 +29,7 @@ from nxwright.project.screen_models import TJC, model_named
 from nxwright.source.project_files import build
 from nxwright.tft import firmware as tft_firmware
 from tools.tft.probing import (component_probes, copied_rejections, first_probes,
-                               packaging_probes, probe_runner)
+                               packaging_probes, probe_runner, tjc_editor_1_65_5_probes)
 from tools.tft import probe as probe_command
 from tools.tft.probing.probe_runner import (CompileFailed, CouldNotRun, EditorTool, Probe,
                                         ProbeError, ProbeMismatch, drop,
@@ -1075,8 +1075,7 @@ class TjcCommandTest(unittest.TestCase):
                                        "--tjc-series", "X2"])
         self.assertEqual(code, 0)
         tool.assert_called_once_with("X2")
-        self.assertEqual([probe.name for probe in kept.call_args.args[0]],
-                         ["tjc-editor-1-65-5-x2-p-program"])
+        self.assertEqual(kept.call_args.args[0], tjc_editor_1_65_5_probes.X_SERIES_PROBES["X2"])
 
     def test_keep_refuses_a_tjc_series_the_release_does_not_have(self):
         # X7 begins at 1.66.1 among the releases kept.
