@@ -213,7 +213,7 @@ class CommandTest(unittest.TestCase):
                                       errors)
         _, printed, _, _ = self.decompile(_NOT_COMPILED, at_terminal=True,
                                           answers=["maybe", "y"])
-        self.assertIn("Not one of the choices: y, n", printed)
+        self.assertIn('Invalid answer to "Go on anyway?": maybe. Valid answers: y, n', printed)
 
     def test_a_confirmed_folder_asks_nothing(self):
         code, printed, _, written = self.decompile(_written_round_trip(), at_terminal=True)

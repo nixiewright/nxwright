@@ -112,6 +112,12 @@ class UploadCommandTest(unittest.TestCase):
         self.assertIn("the file was not sent", errors)
         self.assert_nothing_past_connect(screen)
 
+    def test_an_invalid_answer_asks_again(self):
+        code, printed, _ = self.run_upload(StandInScreen(), at_terminal=True,
+                                           answers=["maybe", "n"])
+        self.assertEqual(code, 1)
+        self.assertIn('Invalid answer to "Upload?": maybe. Valid answers: y, n', printed)
+
     def test_no_terminal_sends_nothing_without_yes(self):
         screen = StandInScreen()
         code, _, errors = self.run_upload(screen)

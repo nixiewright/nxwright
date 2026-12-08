@@ -266,9 +266,10 @@ def _stop_unless_user_goes_on(options):
     if options.yes:
         return None
     why = "there was no terminal to prompt at"
+    question = "Upload?"
     while terminal:
         try:
-            answer = input("Upload? [y/N]: ").strip().lower()
+            answer = input(question + " [y/N]: ").strip().lower()
         except EOFError:
             why = "the input ended at the prompt"
             break
@@ -277,7 +278,7 @@ def _stop_unless_user_goes_on(options):
         if answer in ("", "n", "no"):
             print("nxwright upload: stopped; the file was not sent", file=sys.stderr)
             return _FAILED
-        print("Not one of the choices: y, n")
+        print('Invalid answer to "%s": %s. Valid answers: y, n' % (question, answer))
     print("nxwright upload: %s, so the file was not sent. Pass --yes to upload it." % why,
           file=sys.stderr)
     return _NOBODY_TO_PROMPT

@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.17] - 2026-12-07
+
+- After an invalid answer at a prompt, nxwright now says which question the answer was for, as in `Invalid answer to "Upload?": maybe. Valid answers: y, n`. `nxwright new` says which setting instead, as in `Invalid rotation: 45. Valid values: 0, 90, 180, 270`. The message used to be only `Not one of the choices:`, followed by the valid answers.
+
 ### [0.6.16] - 2026-12-07
 
 - The language server has two new requests. `nxwright/brandSwitch` lists the other brand's screens that a project can switch to, and `nxwright/devicePreview` lists the errors a change of screen would cause, without changing anything. The VS Code extension's new command Switch to a screen of the other brand uses them.

@@ -568,9 +568,10 @@ class ExtractCommandTest(PatchedDemoTestCase):
         self.assertEqual(questions, ["Go on anyway? [y/N]: "])
         self.assertIn("nothing was written", said)
         self.assertFalse(self.target("asked-no").exists())
-        ask, _ = answering("y")
-        code, _, _ = self.run_extract(project, self.target("asked-yes"), ask=ask)
+        ask, _ = answering("maybe", "y")
+        code, printed, _ = self.run_extract(project, self.target("asked-yes"), ask=ask)
         self.assertEqual(code, 0)
+        self.assertIn('Invalid answer to "Go on anyway?": maybe. Valid answers: y, n', printed)
         self.assertTrue((self.target("asked-yes") / "app.toml").is_file())
 
     def run_command(self, *arguments, ask=None) -> tuple:

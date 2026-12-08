@@ -66,10 +66,18 @@ class NewFolderSettingsTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as printed:
             new_folder_settings(NO_OPTIONS, ask)
         lines = printed.getvalue().splitlines()
-        self.assertEqual(lines[0], "Not one of the choices:")
+        self.assertEqual(lines[0], "Invalid screen model: NX9999X999. Valid values:")
         self.assertEqual(len(lines), 1 + len(MODELS))
         self.assertIn("  NX4880E043  4.3 inch, 480 x 800, flash 128 MB, RAM 512 KB, 200 MHz",
                       lines)
+
+    def test_an_empty_screen_model_and_a_wrong_rotation_say_what_is_wrong(self):
+        ask, _ = answering("", "NX8048P050", "45", "", "", "")
+        with redirect_stdout(io.StringIO()) as printed:
+            new_folder_settings(NO_OPTIONS, ask)
+        lines = printed.getvalue().splitlines()
+        self.assertEqual(lines[0], "Missing screen model. Valid values:")
+        self.assertEqual(lines[-1], "Invalid rotation: 45. Valid values: 0, 90, 180, 270")
 
     def test_without_anyone_to_ask_the_defaults_apply(self):
         arguments = Namespace(screen="NX4832F035", rotation=None, encoding=None, language=None)

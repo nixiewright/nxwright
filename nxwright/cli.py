@@ -104,16 +104,17 @@ def refuse_unless_replacing(output: Path, ask, kind: str = "project file",
     which fails for it."""
     if not _REPLACEABLE[kind](output):
         return
+    question = "Replace the %s %s?" % (kind, output)
     while ask is not None:
         try:
-            answer = ask("Replace the %s %s? [y/N]: " % (kind, output)).strip().lower()
+            answer = ask(question + " [y/N]: ").strip().lower()
         except EOFError:
             break
         if answer in ("y", "yes"):
             return
         if answer in ("", "n", "no"):
             raise NxwrightError("%s was not replaced; nothing was %s" % (output, made))
-        print("Not one of the choices: y, n")
+        print('Invalid answer to "%s": %s. Valid answers: y, n' % (question, answer))
     raise NxwrightError("%s exists; pass --overwrite to replace it" % output)
 
 
@@ -140,16 +141,17 @@ def go_on_past(error: UnknownContentError, ask, command: str):
     raises NxwrightError if they choose not to. Raises _NoAnswer if there is
     nobody to answer (`ask` is None), or if the input ends at the question."""
     print("nxwright %s: warning: %s" % (command, error), file=sys.stderr)
+    question = "Go on anyway?"
     while ask is not None:
         try:
-            answer = ask("Go on anyway? [y/N]: ").strip().lower()
+            answer = ask(question + " [y/N]: ").strip().lower()
         except EOFError:
             break
         if answer in ("y", "yes"):
             return
         if answer in ("", "n", "no"):
             raise NxwrightError("stopped; nothing was written")
-        print("Not one of the choices: y, n")
+        print('Invalid answer to "%s": %s. Valid answers: y, n' % (question, answer))
     raise _NoAnswer("there is no terminal to answer the prompt, so nothing was written. To "
                     "go on anyway, pass --continue-with-unknown.")
 
@@ -215,18 +217,20 @@ def new_folder_settings(arguments, ask) -> tuple:
     terminal), or once its input ends, the rotation, encoding, and language
     left out take their defaults, and a missing screen model is refused."""
     screen = arguments.screen or _asked(
-        ask, "Screen model, such as NX8048P050: ", None, [model.name for model in MODELS],
+        ask, "Screen model, such as NX8048P050: ", "screen model", None,
+        [model.name for model in MODELS],
         ["%s  %s" % (model.name, model.specs) for model in MODELS])
     if screen is None:
         raise NxwrightError("no screen model: give one with --screen")
     rotation = arguments.rotation if arguments.rotation is not None else int(_asked(
-        ask, "Rotation in degrees [0]: ", "0", [str(degrees) for degrees in ROTATIONS]))
+        ask, "Rotation in degrees [0]: ", "rotation", "0",
+        [str(degrees) for degrees in ROTATIONS]))
     encoding = arguments.encoding or _asked(
-        ask, "Character encoding [%s]: " % DEFAULT_ENCODING, DEFAULT_ENCODING,
-        list(ENCODINGS.values()))
+        ask, "Character encoding [%s]: " % DEFAULT_ENCODING, "character encoding",
+        DEFAULT_ENCODING, list(ENCODINGS.values()))
     language = arguments.language or _asked(
-        ask, "Language, nxlang, or nextion for strict Nextion syntax [nxlang]: ", NXLANG,
-        list(LANGUAGES))
+        ask, "Language, nxlang, or nextion for strict Nextion syntax [nxlang]: ", "language",
+        NXLANG, list(LANGUAGES))
     return DeviceSettings(model_named(screen), rotation, encoding), language
 
 
@@ -244,12 +248,13 @@ def new_folder_name(arguments, ask, source_folder: Path) -> str:
     return default
 
 
-def _asked(ask, question: str, default, choices: list, listed: list = None):
-    """Returns the answer to `question`, asked again until it is one of
-    `choices`. An empty answer is `default`, when there is one. Without
-    `ask`, or once its input ends, returns `default`. After a wrong answer,
-    prints the choices on one line. When `listed` is given, prints its lines
-    instead, one per line."""
+def _asked(ask, question: str, what: str, default, choices: list, listed: list = None):
+    """Asks `question` until the answer is one of `choices`, and returns that
+    answer. An empty answer counts as `default`, if there is one. Without
+    `ask`, or once its input ends, returns `default`. After an answer that is
+    not one of `choices`, prints an error about `what`, such as "rotation",
+    then lists the valid values: `choices` on one line, or each line of
+    `listed` on a line of its own when `listed` is given."""
     while ask is not None:
         try:
             answer = ask(question).strip() or default
@@ -257,10 +262,14 @@ def _asked(ask, question: str, default, choices: list, listed: list = None):
             break
         if answer in choices:
             return answer
-        if listed is None:
-            print("Not one of the choices: %s" % ", ".join(choices))
+        if answer:
+            wrong = "Invalid %s: %s." % (what, answer)
         else:
-            print("\n".join(["Not one of the choices:"] + ["  " + line for line in listed]))
+            wrong = "Missing %s." % what
+        if listed is None:
+            print("%s Valid values: %s" % (wrong, ", ".join(choices)))
+        else:
+            print("\n".join([wrong + " Valid values:"] + ["  " + line for line in listed]))
     return default
 
 

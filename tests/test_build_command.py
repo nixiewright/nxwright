@@ -45,12 +45,14 @@ class ReplacingTest(SourceFolderTestCase):
                 self.assertEqual(self.refused(answering(answer)[0]),
                                  "%s was not replaced; nothing was built" % self.project)
 
-    def test_another_answer_is_asked_again(self):
+    def test_an_invalid_answer_asks_again(self):
         ask, questions = answering("maybe", "y")
         with redirect_stdout(io.StringIO()) as printed:
             refuse_unless_replacing(self.project, ask)
         self.assertEqual(len(questions), 2)
-        self.assertEqual(printed.getvalue(), "Not one of the choices: y, n\n")
+        self.assertEqual(printed.getvalue(),
+                         'Invalid answer to "Replace the project file %s?": maybe. '
+                         'Valid answers: y, n\n' % self.project)
 
     def test_with_no_one_to_ask_it_is_refused(self):
         # No terminal, or an input that ends at the question.

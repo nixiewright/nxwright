@@ -142,6 +142,15 @@ class ChosenModelTest(FolderTestCase):
         self.assertEqual(asked[0], "Switch to a screen of 240 x 320? [y/N]: ")
         self.assertTrue(said[0].startswith("Warning: no Nextion screen is 128 x 160"))
 
+    def test_an_invalid_answer_asks_again(self):
+        self.make("TJC1612T118")
+        ask, asked = self.answers("maybe", "y", "1")
+        said = []
+        chosen_model(self.folder, "Nextion", ask, said.append)
+        self.assertEqual(asked[1], asked[0])
+        self.assertIn('Invalid answer to "Switch to a screen of 240 x 320?": maybe. '
+                      'Valid answers: y, n', said)
+
     def test_none_as_big_can_be_stopped(self):
         self.make("TJC8548X250")
         ask, _ = self.answers("n")

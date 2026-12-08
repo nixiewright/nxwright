@@ -153,9 +153,10 @@ def _stop_unless_user_goes_on():
     Returns None when they choose to go on, or else the exit code, having
     said why nothing was written."""
     why = "there was no terminal to prompt at"
+    question = "Go on anyway?"
     while at_terminal():
         try:
-            answer = input("Go on anyway? [y/N]: ").strip().lower()
+            answer = input(question + " [y/N]: ").strip().lower()
         except EOFError:
             why = "the input ended at the prompt"
             break
@@ -164,7 +165,7 @@ def _stop_unless_user_goes_on():
         if answer in ("", "n", "no"):
             print("nxwright decompile: stopped; nothing was written", file=sys.stderr)
             return _FAILED
-        print("Not one of the choices: y, n")
+        print('Invalid answer to "%s": %s. Valid answers: y, n' % (question, answer))
     print("nxwright decompile: %s, so nothing was written. Pass --continue-unconfirmed to write "
           "this folder." % why, file=sys.stderr)
     return _NO_ANSWER

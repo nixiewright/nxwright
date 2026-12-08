@@ -67,7 +67,7 @@ def chosen_model(source_folder: Path, brand_name: str, ask, say) -> str:
     for line in lines:
         say(line)
     if match.kind in (BIGGER_SIZE, NONE_AS_BIG) and not _yes(
-            ask, say, "Switch to a screen of %s? [y/N]: " % _size(match.models[0])):
+            ask, say, "Switch to a screen of %s?" % _size(match.models[0])):
         raise NxwrightError("switch stopped: nothing was written")
     candidates = list(match.models)
     while True:
@@ -85,13 +85,13 @@ def chosen_model(source_folder: Path, brand_name: str, ask, say) -> str:
         # _pick takes a lone candidate without asking, but the user never
         # chose this one, so ask here.
         if len(candidates) == 1 and not _yes(
-                ask, say, "Switch to the %s instead? [y/N]: " % candidates[0].name):
+                ask, say, "Switch to the %s instead?" % candidates[0].name):
             raise NxwrightError("switch stopped: nothing was written")
     lines = _preview_lines(chosen, preview)
     if lines:
         for line in lines:
             say(line)
-        if not _yes(ask, say, "Switch to the %s anyway? [y/N]: " % chosen.name):
+        if not _yes(ask, say, "Switch to the %s anyway?" % chosen.name):
             raise NxwrightError("switch stopped: nothing was written")
     return chosen.name
 
@@ -136,17 +136,18 @@ def _pick(ask, say, models: list) -> ScreenModel:
 
 
 def _yes(ask, say, question: str) -> bool:
-    """Returns whether the user answers yes to `question`."""
+    """Asks `question`, followed by ` [y/N]: `, and returns whether the
+    user answers yes."""
     while True:
         try:
-            answer = ask(question).strip().lower()
+            answer = ask(question + " [y/N]: ").strip().lower()
         except EOFError:
             raise NoAnswer("the input ended, so nothing was written") from None
         if answer in ("y", "yes"):
             return True
         if answer in ("", "n", "no"):
             return False
-        say("Invalid answer: %s. Valid answers: y, n" % answer)
+        say('Invalid answer to "%s": %s. Valid answers: y, n' % (question, answer))
 
 
 def _preview_lines(model: ScreenModel, preview) -> list:
