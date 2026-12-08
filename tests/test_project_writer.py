@@ -422,6 +422,21 @@ class ScreenModelTest(unittest.TestCase):
             self.assertTrue(matches_within_editor_rounding(
                 decode_screen_copy(block, 90), read_picture(png), FORMAT_COMPRESSED))
 
+    def test_jpeg_pictures_confirm_the_pixel_order_alone(self):
+        # The TJC Editor 1.60.2 saves an X3 project's screen copies as JPEG
+        # pictures, which nxwright does not write. New pictures take the format
+        # of the screen model, and the pixel order of the JPEG pictures, even
+        # when the project's rotation setting differs.
+        png = sample_png("compressed/17-unique-16x16")
+        for setting in (270, 90):
+            settings = DeviceSettings(model_named("TJC4827X343"), setting, "iso-8859-1")
+            with self.subTest(setting=setting), tempfile.TemporaryDirectory() as name:
+                block = self.add_picture(Path(name), ("tjc-jpeg/many-270", "tjc-jpeg/alpha-270"),
+                                         png, manifest_header(settings)).blocks["2.i"]
+                self.assertEqual(screen_copy_format(block), FORMAT_COMPRESSED)
+                self.assertTrue(matches_within_editor_rounding(
+                    decode_screen_copy(block, 270), read_picture(png), FORMAT_COMPRESSED))
+
     def test_a_compressed_format_3_picture_confirms_the_format(self):
         png = sample_png("compressed/17-unique-16x16")
         with tempfile.TemporaryDirectory() as name:
@@ -465,6 +480,14 @@ class UnsupportedPictureProjectTest(unittest.TestCase):
     def test_mixed_formats(self):
         self.assert_new_picture_refused(("raw/14-dot-3-5-8x8", "compressed/18-unique-9x7"),
                                         "share one screen copy format")
+
+    def test_only_jpeg_pictures_without_an_opaque_pixel(self):
+        # A JPEG picture without an opaque pixel looks the same at both
+        # rotations its size allows.
+        settings = DeviceSettings(model_named("TJC4827X343"), 270, "iso-8859-1")
+        self.assert_new_picture_refused(("tjc-jpeg/alpha-270",),
+                                        "looks the same in more than one screen rotation",
+                                        manifest_header(settings))
 
     def test_only_pictures_that_look_the_same_turned(self):
         self.assert_new_picture_refused(("compressed/01-red-8x8", "compressed/04-white-8x8"),

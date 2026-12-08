@@ -124,7 +124,7 @@ What the dump can change:
 
 Renumbering does not update references. If pages, pictures, fonts, animations, videos, or sounds move, you must change code such as `page 3` and attributes such as `pic=5`, `font=2`, or `vid=1` to use the new IDs. A source folder ([source-folder.md](source-folder.md)) avoids this, because it refers to them by name.
 
-nxwright writes each new picture's screen copy in the format and pixel order of the project's existing pictures, whatever the screen model and rotation. If the project has no pictures, or only 1-by-1 pictures in format 0, which do not reveal a format or pixel order, it uses the format and pixel order of the project's screen model and rotation. Screen copies that an earlier build or write made are reused from the picture cache ([source-folder.md](source-folder.md#the-picture-cache)).
+nxwright writes each new picture's screen copy in the format and pixel order of the project's existing pictures, whatever the screen model and rotation. If the project has no pictures, or only 1-by-1 pictures in format 0, which do not reveal a format or pixel order, it uses the format and pixel order of the project's screen model and rotation. The TJC Editor 1.60.2 saves an X3 project's pictures in format 1, as JPEG pictures. nxwright does not write format 1, so for such a project it writes new pictures in the format of the project's screen model, in the pixel order of the JPEG pictures. Screen copies that an earlier build or write made are reused from the picture cache ([source-folder.md](source-folder.md#the-picture-cache)).
 
 Some projects limit what can be added:
 

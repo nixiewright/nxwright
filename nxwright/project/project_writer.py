@@ -57,9 +57,10 @@ from nxwright.project.resources import (COPIED_KINDS, SOURCE_EXTENSION, CopiedKi
                                         check_manifest_matches_blocks, decodes_picture,
                                         encode_image_source, encode_manifest, parse_image_source,
                                         parse_manifest, partner_name, with_kind_in_order)
-from nxwright.project.screen_copy import (FORMAT_RAW, FORMAT_RAW_WITH_HEADER, ROTATIONS,
-                                          decode_screen_copy, matches_within_editor_rounding,
-                                          screen_copy_format)
+from nxwright.project.screen_copy import (FORMAT_JPEG, FORMAT_RAW, FORMAT_RAW_WITH_HEADER,
+                                          ROTATIONS, decode_screen_copy,
+                                          jpeg_matches_within_its_loss,
+                                          matches_within_editor_rounding, screen_copy_format)
 from nxwright.project.stamp import block_stamp, manifest_stamp, with_manifest_stamp, with_stamp
 
 PROGRAM_BLOCK = "Program.s"
@@ -301,22 +302,26 @@ def _plan_new_picture(plan: WritePlan, dump_folder: Path, picture_id: int, file_
 
 def _screen_copy_layout(container: HmiContainer, manifest) -> tuple:
     """Returns (format, rotation) for new screen copies, worked out from the
-    project's own pictures.
+    project's own pictures. A project with no pictures, or only 1-by-1 raw
+    ones, takes both from its settings with _settings_layout, the same way a
+    build does, because no picture can disagree with them.
 
-    The format is the one every picture uses. A raw 1-by-1 picture in a project
-    of another format does not count, because the Nextion Editor stores those
-    raw.
+    The format is the one every picture uses, with two exceptions. A raw
+    1-by-1 picture in a project of another format does not count, because
+    the Nextion Editor stores those raw. A JPEG picture (FORMAT_JPEG) does
+    not give the format either, because nxwright does not write JPEG
+    pictures. The TJC Editor 1.60.2 stores an X3 project's pictures as JPEG
+    pictures, and accepts pictures in the model's own format beside them. So
+    if a project's only pictures, apart from 1-by-1 raw ones, are JPEG
+    pictures, the format is the model's, from _settings_layout.
 
     The rotation is confirmed by decoding pictures under each rotation and
-    comparing them with their files. A picture that matches under more than one
-    rotation confirms nothing, so the next one is tried. The project's rotation
-    setting is never used to break the tie, because "Save As" can leave it
-    stale. A project with no picture that counts takes both from its settings
-    with _settings_layout, like a build, because no picture can disagree with
-    them.
-
-    Format 3 ignores the rotation, so any one of its pictures confirms the
-    format.
+    comparing them with their files. A JPEG picture only has to come close to
+    its file, because JPEG compression loses detail. A picture that matches
+    under more than one rotation confirms nothing, so the next one is tried.
+    The project's rotation setting is never used to break the tie, because
+    "Save As" can leave it stale. A single picture in format 3 is enough,
+    because format 3 ignores the rotation.
     """
     names = manifest.block_names("i")
     if not names:
@@ -329,25 +334,35 @@ def _screen_copy_layout(container: HmiContainer, manifest) -> tuple:
         except NxwrightError as error:
             raise NxwrightError("picture block %s: %s" % (name, error)) from None
     formats = sorted({kind for _, kind, source in pictures
-                      if not (kind == FORMAT_RAW and source.width * source.height == 1)})
-    if not formats:
+                      if not (kind == FORMAT_RAW and source.width * source.height == 1)
+                      and kind != FORMAT_JPEG})
+    has_jpeg = any(kind == FORMAT_JPEG for _, kind, _ in pictures)
+    if not formats and not has_jpeg:
         # Its only pictures are 1-by-1 raw ones, which confirm nothing.
         return _settings_layout(container)
-    if len(formats) != 1:
+    if len(formats) > 1:
         raise NxwrightError("new pictures need a project whose pictures share one screen copy "
                             "format; this one has formats %s" % formats)
+    if formats:
+        new_format = formats[0]
+    else:
+        new_format, rotation = _settings_layout(container)
+        if new_format == FORMAT_RAW_WITH_HEADER:
+            return new_format, rotation
     for name, kind, source in pictures:
         block = container.blocks[name]
-        if kind != formats[0]:
+        if kind not in (new_format, FORMAT_JPEG):
             continue
         try:
             image = read_picture(source.data)
         except NxwrightError as error:
             raise NxwrightError("picture block %s: %s" % (name, error)) from None
         rotations = (0,) if kind == FORMAT_RAW_WITH_HEADER else ROTATIONS
-        matching = [rotation for rotation in rotations if _decodes_to(block, image, kind, rotation)]
+        matching = [rotation for rotation in rotations
+                    if (jpeg_matches_within_its_loss(block, image, rotation)
+                        if kind == FORMAT_JPEG else _decodes_to(block, image, kind, rotation))]
         if len(matching) == 1:
-            return kind, matching[0]
+            return new_format, matching[0]
         if not matching:
             raise NxwrightError("picture block %s does not match its picture in any screen rotation"
                                 % name)

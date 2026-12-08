@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.24] - 2026-12-08
+
+- `nxwright write` can now add a picture to an X3 project saved by the TJC Editor 1.60.2, which stores the project's pictures as JPEG pictures. It used to stop with an error saying that a picture block did not match its picture in any screen rotation. The new picture is stored in the format of the project's screen model.
+
 ### [0.6.23] - 2026-12-07
 
 - `nxwright tft-read`, `tft-listing`, `tft-compare`, and `decompile` now read files of the TJC series X2, X3, and X7 made by older releases of the TJC Editor: from 1.60.2 on for X3, from 1.64.1 on for X2, and from 1.66.1 on for X7. They used to read only the files of 1.68.3. `nxwright decompile` also decodes their pictures and animation frames.

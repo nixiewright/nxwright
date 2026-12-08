@@ -102,7 +102,7 @@ import io
 from itertools import groupby
 import struct
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageStat, UnidentifiedImageError
 
 from nxwright import NxwrightError
 
@@ -153,6 +153,11 @@ _LONG_RUN_MIN = 8 * _SHORT_RUN_MAX + 1
 # pixels than this.
 _SHORT_BLOCK_MIN_PIXELS = 10
 _ALPHA_COUNT_MAX = 255
+# How far a JPEG screen copy's colours can be from its picture's, on average
+# per channel, while the copy still counts as showing the picture. In the JPEG
+# pictures seen from the TJC Editor 1.60.2, the difference was 1 to 2 in the
+# right pixel order, and above 100 in a wrong one.
+_JPEG_MEAN_DIFFERENCE_MAX = 16
 
 
 @dataclass
@@ -400,6 +405,26 @@ def matches_within_editor_rounding(decoded: ScreenPixels, image: Image.Image, ki
         if colour != wanted and (alpha in (0, 255) or not _within_one_step(colour, wanted)):
             return False
     return True
+
+
+def jpeg_matches_within_its_loss(block: bytes, image: Image.Image, rotation: int) -> bool:
+    """Returns whether `block`, a FORMAT_JPEG screen copy, shows the RGBA
+    `image` when it is decoded in the pixel order of `rotation`. The block
+    must decode in that order to a picture the size of the image. Over the
+    image's opaque pixels, the decoded colours must then differ from the
+    image's by at most _JPEG_MEAN_DIFFERENCE_MAX on average, so an image
+    without opaque pixels matches at every rotation that gives its size."""
+    try:
+        decoded = decode_jpeg_screen_copy(block, rotation)
+    except NxwrightError:
+        return False
+    if decoded.size != image.size:
+        return False
+    opaque = image.getchannel("A").point(lambda alpha: 255 if alpha == 255 else 0)
+    if opaque.getbbox() is None:
+        return True
+    difference = ImageChops.difference(decoded.convert("RGB"), image.convert("RGB"))
+    return sum(ImageStat.Stat(difference, opaque).mean) <= 3 * _JPEG_MEAN_DIFFERENCE_MAX
 
 
 def _within_one_step(first: int, second: int) -> bool:
