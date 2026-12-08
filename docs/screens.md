@@ -59,7 +59,9 @@ If an upload ends early, because you cancelled it or because the screen stopped 
 
 ### If the screen stays black or stops responding
 
-An app can leave a screen black or unresponsive through a setting it saved, such as the screen's brightness, rate, or address. If the screen has a microSD slot, Nextion's rescue SD card fixes this. The card contains the TFT file of an empty app that resets those settings. The screen reads the card when it starts, and may do so even when it no longer accepts uploads over its serial port. You can make the card yourself with nxwright:
+An app can leave a screen black or unresponsive through a setting it saved, such as the screen's brightness, rate, or address. If the screen has a microSD slot, Nextion's rescue SD card fixes this. The card contains the TFT file of an empty app that resets those settings. The screen reads the card when it starts, and may do so even when it no longer accepts uploads over its serial port.
+
+You can make the card yourself with nxwright. For a TJC screen, the rescue file is experimental, because nxwright has not been tested with a real TJC screen yet.
 
 1. Write the rescue file for your screen model:
 

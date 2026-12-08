@@ -4,9 +4,9 @@
                   [--firmware <file.tft> | --editor <folder>] [--download]
                   [--overwrite] [--no-backup]
 
-Writes a TFT file for the screen model MODEL, such as NX4832T035. Its app
-sets the screen's settings back to their defaults, then shows one blank
-page. Its program sets:
+Writes a TFT file for the screen model MODEL, such as NX4832T035 or
+TJC4832T035. Its app sets the screen's settings back to their defaults,
+then shows one blank page. Its program sets:
   - dims=100: the screen starts at full brightness again;
   - bauds=9600: the serial line starts at 9600 bauds again;
   - recmod=0: a reparse mode ends, so that the screen takes instructions
@@ -21,11 +21,16 @@ TFT file there, and power the screen on with the card in it. The screen
 installs the file from the card. Then power the screen off, take the card
 out, and upload your own app.
 
-The firmware comes from where nxwright compile takes it, with the same
-options: --firmware, --editor, and --download. An output file that exists
-already is refused, unless --overwrite is given. Even then, only a TFT
-file is replaced. If it changed since nxwright wrote it, it is kept as a
-backup beside the new one, unless --no-backup is given.
+The firmware comes from the same places as for nxwright compile, with the
+same options: --firmware, --editor, and --download. A TJC screen's
+firmware comes from the TJC Editor, and is never downloaded. A rescue file
+for a TJC screen is experimental, because nxwright has not been tested with
+a real TJC screen yet.
+
+If the output file already exists, the command fails unless you give
+--overwrite. Even then, it only replaces a TFT file. If that file changed
+since nxwright wrote it, it is kept as a backup beside the new one, unless
+you give --no-backup.
 """
 import argparse
 from pathlib import Path
@@ -53,6 +58,11 @@ addr=0
 sleep=0
 page 0
 """ % EDITOR_PROGRAM_DECLARATION
+# The warning for the rescue file of a screen whose brand is not Nextion.
+# Both %s are the brand's name. The wording matches the upload's warning
+# in upload.py.
+RESCUE_WARNING = ("rescue files for %s screens are experimental: nxwright has not been tested "
+                  "with a real %s screen yet")
 
 
 def main(arguments: list) -> int:
@@ -67,7 +77,7 @@ def main(arguments: list) -> int:
     sources.add_argument("--firmware", type=Path, metavar="FILE.tft",
                          help="a TFT file to take the firmware from")
     sources.add_argument("--editor", type=Path, metavar="FOLDER",
-                         help="a Nextion Editor folder to take the firmware from")
+                         help="a Nextion Editor or TJC Editor folder to take the firmware from")
     parser.add_argument("--download", action="store_true",
                         help="allow downloading the firmware from Nextion's site without "
                         "asking, when nothing on this computer has it")
@@ -86,6 +96,8 @@ def main(arguments: list) -> int:
     except (NxwrightError, OSError) as error:
         print("nxwright rescue: %s" % error, file=sys.stderr)
         return 1
+    for warning in compiled.warnings:
+        print("nxwright rescue: warning: %s" % warning, file=sys.stderr)
     print("Took the firmware from %s" % compiled.firmware_source)
     print("Wrote %s" % options.output)
     return 0
@@ -94,21 +106,21 @@ def main(arguments: list) -> int:
 def compile_rescue(model: ScreenModel, output: Path, firmware_file: Path = None,
                    editor_folder: Path = None, asker: DownloadAsker = None,
                    overwrite: bool = False) -> Compiled:
-    """Returns the compile of the rescue app for `model`, to be written as
-    `output`. It compiles with compile_folder, which finds the firmware and
-    raises NxwrightError. It also raises NxwrightError for a model of a brand
-    other than Nextion, before anything is written, because a rescue file goes
-    onto a real screen, and no screen of another brand has run nxwright's files
-    yet."""
-    if model.brand != SCREEN_NEXTION:
-        raise NxwrightError("cannot write the rescue file of the %s: rescue files for %s screens "
-                            "are not supported yet" % (model.name, model.brand.name))
+    """Compiles the rescue app for `model`, to be written as `output`, and
+    returns the result. It compiles with compile_folder, which finds the
+    firmware and raises NxwrightError. For a model of a brand other than
+    Nextion, the returned warnings start with RESCUE_WARNING, because no
+    screen of another brand has run nxwright's files yet."""
     # A folder of Python's own, which it deletes after.
     with tempfile.TemporaryDirectory(prefix="nxwright-rescue-") as folder:
         source = Path(folder) / "rescue"
         write_rescue_folder(source, model)
-        return compile_folder(source, output, firmware_file, editor_folder=editor_folder,
-                              asker=asker, overwrite=overwrite)
+        compiled = compile_folder(source, output, firmware_file, editor_folder=editor_folder,
+                                  asker=asker, overwrite=overwrite)
+    if model.brand == SCREEN_NEXTION:
+        return compiled
+    warning = RESCUE_WARNING % (model.brand.name, model.brand.name)
+    return compiled._replace(warnings=(warning,) + compiled.warnings)
 
 
 def write_rescue_folder(folder: Path, model: ScreenModel):

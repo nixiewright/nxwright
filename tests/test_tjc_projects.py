@@ -27,6 +27,7 @@ from nxwright.source.unknown_content import unknown_in_project_file
 from nxwright.tft.commands import compile as compile_command
 from nxwright.tft.commands import listing as listing_command
 from nxwright.tft.commands import read as read_command
+from nxwright.tft.commands import rescue as rescue_command
 from nxwright.tft.commands import upload as upload_command
 from nxwright.tft.commands.rescue import compile_rescue
 from nxwright.tft.decompiling import DecodeError, decoded_file
@@ -281,10 +282,30 @@ class TjcProjectTest(unittest.TestCase):
                             "TJC8048X250" in refusal for refusal in change.refusals),
                         change.refusals)
 
-    def test_rescue_is_refused(self):
-        with self.assertRaisesRegex(NxwrightError, "cannot write the rescue file of the "
-                                    "TJC3224T024"):
-            compile_rescue(model_named("TJC3224T024"), self.folder / "rescue.tft")
+    def test_the_rescue_file_of_each_tjc_series(self):
+        tjc = write_editor_folder(self.folder / "tjc", tjc=True)
+        for model, code in (("TJC3224T024", 0), ("TJC3224K024", 1), ("TJC3224T124", 100),
+                            ("TJC8048X243", 4), ("TJC8048X343", 2), ("TJC8048X543", 3),
+                            ("TJC8048X743", 5)):
+            with self.subTest(model=model), stand_in_firmware(tjc_installed=tjc):
+                rescue = compile_rescue(model_named(model), self.folder / "rescue.tft")
+                tft = read_tft(rescue.data, "rescue.tft")
+                self.assertEqual((tft.brand, tft.series_code, tft.device_id),
+                                 (TJC, code, model_named(model).device_id))
+                self.assertEqual(rescue.warnings, (
+                    "rescue files for TJC screens are experimental: nxwright has not been "
+                    "tested with a real TJC screen yet",))
+
+    def test_the_rescue_command_prints_the_warning(self):
+        tjc = write_editor_folder(self.folder / "tjc", tjc=True)
+        said = io.StringIO()
+        with stand_in_firmware(tjc_installed=tjc), redirect_stdout(io.StringIO()), \
+                redirect_stderr(said):
+            code = rescue_command.main([str(self.folder / "rescue.tft"), "--screen",
+                                        "TJC3224T024"])
+        self.assertEqual(code, 0)
+        self.assertIn("nxwright rescue: warning: rescue files for TJC screens are experimental",
+                      said.getvalue())
 
     def test_an_upload_to_a_tjc_screen_warns_first(self):
         file = self.folder / "app.tft"

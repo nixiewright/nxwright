@@ -212,8 +212,9 @@ nxwright rescue rescue.tft --screen NX4832T035
 
 `rescue` writes a TFT file that sets a screen's settings back to their defaults. Use it for a screen that stays black or no longer answers because of one of the settings listed below. To put the file on the screen, follow [If the screen stays black or stops responding](screens.md#if-the-screen-stays-black-or-stops-responding).
 
-- The file is only for the screen model you give with `--screen`. The command does not write rescue files for TJC screens yet.
+- The file is only for the screen model you give with `--screen`.
 - The firmware comes from the same places as for [compile](#the-firmware), with the same options: `--firmware`, `--editor`, and `--download`.
+- For a TJC screen, you can give a TJC Editor folder to `--editor`. A rescue file for a TJC screen is experimental, because nxwright has not been tested with a real TJC screen yet.
 - If the output file already exists, the command fails unless you give `--overwrite`. Even then, it only replaces a TFT file. If that file changed since nxwright wrote it, it is kept as a backup ([build](#build)), unless you give `--no-backup`.
 
 The file's app changes these settings, then shows a blank page:

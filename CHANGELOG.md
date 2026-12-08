@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.13] - 2026-12-07
+
+- `nxwright rescue` now writes rescue files for TJC screens. It warns that these files are experimental, because nxwright has not been tested with a real TJC screen yet.
+
 ### [0.6.12] - 2026-12-07
 
 - `nxwright compile` no longer warns that compiling for the TJC series X2, X3, and X7 is experimental. In tests of every command, system variable, and colour, and of each component type on its own, nxwright's TFT files for these series were the same as those of the TJC Editor 1.68.3. That does not cover the video and audio components that the TJC Editor will not compile for these series.
