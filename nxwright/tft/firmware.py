@@ -24,13 +24,10 @@ In steps 2 to 4, a source that does not have usable firmware is skipped, and
 the reason is kept (FoundFirmware.skipped). A download stops the compile
 when the user declines it, when it breaks off, or when its zip is refused.
 
-A matched version is an editor version that firmware_versions.py lists, and
-the compile takes firmware from these versions only. The term comes from
-nxwright's probes, which compare nxwright's TFT files with those of each
-Nextion Editor version in the list. The TJC Editor's version is in the list
-although the probes have not matched it yet
-(firmware_versions.NOT_YET_PROBED). Firmware of a matched version is checked
-file by file against its hashes, and written to the cache once found.
+A matched version is an editor version whose TFT files nxwright's probes
+compare with nxwright's own, and find the same. firmware_versions.py lists
+the matched versions, and the compile takes firmware from them only. Firmware of a matched version is checked file
+by file against its hashes, and written to the cache once found.
 Firmware of any other version, older or later, is skipped in steps 2 and 3,
 and stops the compile in step 1.
 

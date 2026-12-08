@@ -128,9 +128,7 @@ class TjcProjectTest(unittest.TestCase):
         first = tft.user_code.blocks[0]
         self.assertEqual(struct.unpack_from("<I", first)[0], 5)
         self.assertTrue(first.endswith(SINE_TABLE))
-        self.assertEqual(compiled.warnings, (
-            "compiling for TJC screens is experimental: nxwright's TFT files have only been "
-            "compared with those of the TJC Editor 1.68.3 for a few blank projects",))
+        self.assertEqual(compiled.warnings, ())
 
     def test_the_sine_table_is_the_tjc_editors(self):
         # The SHA-256 of the TJC Editor 1.68.3's static.bin.

@@ -169,12 +169,13 @@ def compiled_for(model: ScreenModel) -> bool:
     return model.series in SERIES and SERIES_BY_CODE.get(model.series_code) == model.series
 
 
-# What packaging has matched with probes (matching.py): the firmware of the
-# Nextion Editor 1.68.2, on each screen model of the T, K, P, E, and F series
-# at each rotation, with pictures and fonts, and with the device settings
-# (device_setting_probes.py); and on P and E, with animations, videos, and
-# sounds. The TJC Editor's firmware and models are taken too, though the
-# probes have not matched them yet (firmware_versions.NOT_YET_PROBED).
+# What packaging has matched with probes (matching.py).
+# The firmware of the Nextion Editor 1.68.2 was matched on each screen model
+# of the T, K, P, E, and F series at each rotation, with pictures and fonts,
+# and with the device settings (device_setting_probes.py). On P and E, it was
+# also matched with animations, videos, and sounds.
+# The firmware of the TJC Editor 1.68.3 was matched on one model of each of
+# the T0, K0, T1, and X5 series, with the probes that can run on a TJC model.
 MATCHED = [
     Rule("firmware", None, "the firmware of the Nextion Editor %s, or for a TJC model, of the "
          "TJC Editor %s" % (matched_versions_text(), matched_versions_text(TJC)),

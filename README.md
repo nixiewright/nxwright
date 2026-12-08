@@ -422,7 +422,7 @@ nxwright diff app screen.HMI          # shows what differs between the folder an
 
 nxwright is tested with projects saved by Nextion Editor 1.68.2. Older versions, from 1.60.1 on, have only basic support: nxwright extracts the projects they save, and the projects it builds open and compile in each of those versions, as long as a project uses only the screen series and component types that version has. `nxwright compile` uses the firmware of the tested version, whichever version saved your project ([The firmware](https://github.com/nixiewright/nxwright/blob/main/docs/commands.md#the-firmware)).
 
-nxwright also extracts and builds projects for TJC screens. A TJC screen can replace a Nextion screen of the same size and series, and `nxwright device` moves a source folder between a Nextion model and a TJC model. nxwright is tested with the TJC Editor 1.68.3, and supports every model that it lists. Compiling and uploading for TJC screens is experimental for now, and nxwright does not compile for the TJC series X2, X3, and X7 yet.
+nxwright also extracts and builds projects for TJC screens. It is tested with the TJC Editor 1.68.3, and supports every model that this version lists. A TJC screen can replace a Nextion screen of the same size and series, and `nxwright device` moves a source folder between a Nextion model and a TJC model. `nxwright compile` works for the TJC series T0, K0, T1, and X5, but not for X2, X3, and X7 yet. Uploading to a TJC screen is experimental, because nxwright has not been tested with a real one yet.
 
 A project saved by a newer Nextion Editor may contain things nxwright does not know, and the next build may lose some of them. `nxwright extract` warns you about each one, and `nxwright report` writes a report on them that you can send to nxwright's maintainers. The report gives the first bytes of each thing nxwright does not know, and leaves out the rest of your project's own content. Some of the reported bytes may unknowingly contain very small portions of some of your own text (for instance, the start of a component name): please read the report before you send it ([commands.md](https://github.com/nixiewright/nxwright/blob/main/docs/commands.md#report)).
 
@@ -434,7 +434,7 @@ nxwright ports                           # lists your computer's serial ports
 nxwright upload screen.tft --port COM5   # sends it to the screen
 ```
 
-The first compile needs the screen's firmware, which nxwright takes from your installed Nextion Editor, or downloads from Nextion's site once you agree.
+The first compile needs the screen's firmware, which nxwright takes from your installed Nextion Editor, or downloads from Nextion's site once you agree. For a TJC screen, it takes the firmware from your installed TJC Editor.
 
 **Lost a project, but still have its TFT file?** `nxwright decompile screen.tft app` gives you back a source folder, which you can build and compile again ([Recovering a project from its TFT file](https://github.com/nixiewright/nxwright/blob/main/docs/screens.md#recovering-a-project-from-its-tft-file)).
 

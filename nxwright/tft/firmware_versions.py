@@ -1,20 +1,19 @@
-"""The versions of each brand's editor whose firmware the compile takes, and
-the SHA-256 hash of each of their firmware files.
+"""The versions of the Nextion Editor and of the TJC Editor whose firmware
+the compile takes, with the SHA-256 hash of each firmware file.
 
-The Nextion Editor's versions are the ones that nxwright's probes have
-matched. The probes compare nxwright's TFT files with the Nextion Editor's.
-The TJC Editor's version is listed although the probes have not matched it
-yet (NOT_YET_PROBED), and a compile with it warns that it is experimental.
+The versions listed here are the ones that nxwright's probes have matched.
+The probes compare nxwright's TFT files with the ones that each of these
+editor versions compiles.
 
-A compile checks firmware of one of these versions against its hashes
-(firmware.py), so that every file it packages is one that nxwright was
-matched with. Only the hashes are kept here, because the vendor's files must
+When a compile finds firmware of one of these versions, it checks each file
+against its hash (firmware.py), so that it packages only the files that the
+probes ran with. Only the hashes are kept here, because the vendor's files must
 never be in the repository (AGENTS.md, The vendor's files).
 
-These are the only lists of versions. The match check's firmware rule is
-built from them (packaging.py).
+These are the only lists of versions. packaging.py builds the firmware rule
+of the match check (matching.py) from them.
 """
-from nxwright.project.screen_models import NEXTION, TJC, Brand
+from nxwright.project.screen_models import NEXTION, Brand
 
 # The hashes of 1.68.2 were read from its installed files, build 3035. A
 # file that several series share, such as qr0.bin, is one file in the
@@ -69,9 +68,6 @@ TJC_VERSIONS = {
         "syscom.bin": "61e2b717e70d2955eb82a1508dabab5250b5f818979dbc73fe466a8393947022",
     },
 }
-# The versions the compile takes that the probes have not matched yet. A
-# compile with one of them warns that it is experimental.
-NOT_YET_PROBED = {(TJC, (1, 68, 3))}
 # Maps each TJC Editor version the compile takes to a Nextion Editor version.
 # The TFT files of the two lay out the user code and number the commands the
 # same way, apart from the table of sines (frame.SINE_TABLE). The decompiler

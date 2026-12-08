@@ -255,7 +255,7 @@ def compile_folder(source: Path, output: Path, firmware_file: Path = None,
         raise FirmwareMissing(message, version_text(max(versions_of(model.brand))), model.brand)
     return Compiled(compile_project(project, found.firmware, find_ffmpeg(ffmpeg_file)),
                     found.source,
-                    tuple(warnings + compile_warnings(project) + _experimental(found.firmware)),
+                    tuple(warnings + compile_warnings(project)),
                     built if project_file is not None else None)
 
 
@@ -267,17 +267,6 @@ def refuse_series_not_compiled(model: ScreenModel):
     if not compiled_for(model):
         raise NxwrightError("cannot compile for the %s: the %s series is not supported yet"
                             % (model.name, model.brand_series or model.series))
-
-
-def _experimental(firmware: Firmware) -> list:
-    """Returns a warning in a list when `firmware` is of a version that the
-    probes have not matched yet (firmware_versions.NOT_YET_PROBED), and an
-    empty list otherwise."""
-    if (firmware.brand, firmware.version) not in firmware_versions.NOT_YET_PROBED:
-        return []
-    return ["compiling for %s screens is experimental: nxwright's TFT files have only been "
-            "compared with those of %s %s for a few blank projects"
-            % (firmware.brand.name, firmware.brand.editor, version_text(firmware.version))]
 
 
 def _is_tft_file(path: Path) -> bool:

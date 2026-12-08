@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.9] - 2026-12-07
+
+- `nxwright compile` no longer warns that compiling for TJC screens is experimental. nxwright's TFT files were the same as those of the TJC Editor 1.68.3 in tests of every command, system variable, colour, and component type of the series T0, K0, T1, and X5.
+
 ### [0.6.8] - 2026-12-07
 
 - `nxwright decompile` and `tft-listing` now read the TFT files of the TJC Editor 1.68.3, for the series T0, K0, T1, and X5.
