@@ -1,11 +1,32 @@
 """The Editor tool's table of the two editors it drives
 (tools/editor/editor_brands.py). The tests need neither editor nor
 pywinauto."""
+import importlib.util
+import sys
 import unittest
+from unittest import mock
 
 from nxwright.project.screen_models import MODELS, NEXTION, model_named
+from tools.editor import editor_brands
 from tools.editor.editor_brands import (EDITOR_PROGRAM, NEXTION_EDITOR, TJC_EDITOR, brand_driven,
                                         brand_of_program, device_id, model_with_device_id)
+
+
+class OtherSystemsTest(unittest.TestCase):
+
+    def test_the_module_loads_without_the_windows_registry(self):
+        # nxwright's tests load this module on Linux and macOS too, where Python
+        # has no winreg and installed_program finds no editor. The test loads a
+        # separate copy of the module, so that the editors the other tests
+        # imported stay the same objects. Those tests compare editors by
+        # identity.
+        spec = importlib.util.spec_from_file_location("editor_brands_elsewhere",
+                                                      editor_brands.__file__)
+        copy = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, {"winreg": None}), \
+                mock.patch.object(sys, "platform", "linux"):
+            spec.loader.exec_module(copy)
+            self.assertIsNone(copy.installed_program(copy.TJC_EDITOR))
 
 
 class BrandOfProgramTest(unittest.TestCase):

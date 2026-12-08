@@ -16,7 +16,7 @@ Python."""
 from dataclasses import dataclass
 import os
 from pathlib import Path, PureWindowsPath
-import winreg
+import sys
 
 from nxwright.project.screen_models import device_id_of
 
@@ -319,9 +319,14 @@ def brand_driven(environment=None) -> EditorBrand:
 
 def installed_program(brand: EditorBrand):
     """Returns the program of the editor `brand` as its installer recorded it
-    in Windows' list of programs, or None when it is not installed. To drive
-    the TJC Editor, a script can set EDITOR_PROGRAM to the program this
-    returns."""
+    in Windows' list of programs. Returns None when the editor is not
+    installed, or when the system is not Windows. To drive the TJC Editor, a
+    script can set EDITOR_PROGRAM to the program this returns."""
+    if sys.platform != "win32":
+        return None
+    # The module imports winreg only here, because Python has it only on
+    # Windows and nxwright's tests load this module on every system.
+    import winreg
     for key_path in _UNINSTALL_KEYS:
         try:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as key:
