@@ -185,14 +185,20 @@ _TFT_FILE_NAME = "label1"
 # for another reason (tools/tft/probing/probe_runner.py).
 COMPILE_FAILED = ("the compile did not succeed, so no TFT file was written. The Output panel "
                   "says:")
-# How long the window of a File menu item, such as the TFT output window,
-# may take to show once the item is pressed, in seconds, before the press is
-# taken for lost; how long the File menu may take to list the item once
-# pressed, before that press is taken for lost; and how many times File and
-# the item are pressed in all (_open_file_menu_window).
+# How long the tool waits on presses of the File menu, in seconds
+# (_open_file_menu_window). Older releases of the TJC Editor lost presses
+# for about 15 seconds after a project opened. If a press does not show
+# its menu or its window in time, the tool counts the press as lost and
+# presses again.
+# - _MENU_SHOWS: how long the File menu may take to list the item once
+#   File is pressed.
+# - _PRESS_SHOWS: how long the window of a File menu item, such as the TFT
+#   output window, may take to show once the item is pressed.
+# - _FILE_ITEM_WAIT: how long the tool keeps pressing again, counted from
+#   the first press.
 _PRESS_SHOWS = 5
 _MENU_SHOWS = 5
-_FILE_ITEM_PRESSES = 3
+_FILE_ITEM_WAIT = 60
 # How long the Editor may take to open an Explorer window on the folder once
 # it has written the TFT file, in seconds. It took about 2 s.
 _EXPLORER_WAIT = 10
@@ -508,16 +514,21 @@ class DedicatedEditor:
         self._controls = {}
 
     def main_window(self):
-        """The main window's wrapper, once it alone shows its ID
-        (sole_window_with_id). It is found once per command, as the
-        component list is: each search through UI Automation took some 3.5 s
-        beside other Editors, and the Editor keeps one main window for as
-        long as it runs."""
+        """The main window's wrapper, once the main window is the only window
+        with its ID (sole_window_with_id). The wrapper is found once per
+        command, because each search through UI Automation took about 3.5 s
+        while other Editors were running, and the Editor keeps the same main
+        window for as long as it runs. Older releases of the TJC Editor create
+        their main window only after their Update window has closed, so each
+        attempt to find the main window first closes the Update window
+        (_close_update_window)."""
         if self._main_window is None:
-            info = _wait_for(lambda: sole_window_with_id(
-                Desktop(backend="uia").windows(process=self.recorded.pid, visible_only=True),
-                _MAIN_ID, lambda window: window.element_info),
-                STARTING_WAIT, "the Editor's main window to show alone")
+            def found():
+                _close_update_window(self)
+                return sole_window_with_id(
+                    Desktop(backend="uia").windows(process=self.recorded.pid, visible_only=True),
+                    _MAIN_ID, lambda window: window.element_info)
+            info = _wait_for(found, STARTING_WAIT, "the Editor's main window to show alone")
             self.main_handle = info.handle
             self._main_window = self.app.window(handle=self.main_handle).wrapper_object()
         return self._main_window
@@ -692,6 +703,39 @@ def dedicated_editor(folder: Path) -> DedicatedEditor:
         if seen != read_placement(folder):
             write_placement(folder, seen)
     return editor
+
+
+def _close_update_window(editor: DedicatedEditor):
+    """Closes the editor's Update window, if it is shown, after ticking its
+    box so that this release does not show it again
+    (editor_brands.UpdateWindow). Older releases of the TJC Editor show
+    this window when they start, and create their main window only once
+    it has closed, so DedicatedEditor.main_window calls this function on
+    each attempt to find the main window. Does nothing for an editor whose
+    brand has no update_window."""
+    window = editor.brand.update_window
+    if window is None:
+        return
+    for form in windows_matching(shown_windows(editor.recorded.pid), _wrapped,
+                                 lambda form: form.element_info.automation_id == window.form):
+        try:
+            controls = {control.element_info.automation_id: control
+                        for control in form.descendants()}
+        except COMError:
+            continue        # the window is closing. If it stays, the next attempt closes it
+        for automation_id in (window.tick, window.close_button):
+            if automation_id not in controls:
+                raise EditorError("%s's Update window has no control `%s`"
+                                  % (editor.brand.name, automation_id))
+        try:
+            tick = controls[window.tick]
+            if not tick.get_toggle_state():
+                tick.toggle()
+            controls[window.close_button].invoke()
+        except COMError:
+            continue        # the window is closing. If it stays, the next attempt closes it
+        _wait_for(lambda: not _shown(form.handle), DIALOG_WAIT,
+                  "%s's Update window to close" % editor.brand.name)
 
 
 def _refuse_another_program(recorded: Recorded):
@@ -2106,18 +2150,18 @@ def _client_centre(handle: int) -> tuple:
 
 
 def _close_project(editor: DedicatedEditor, item: str):
-    """Closes the project shown through the File menu's `item`, and waits
-    until the main window's title gives no project. If the Editor loses a
-    press of File, the tool presses File again, up to _FILE_ITEM_PRESSES
-    times in all. A question or a message that the Editor shows meanwhile
-    stops the command, and is left unanswered."""
+    """Closes the project shown by pressing the File menu's `item`, then waits
+    until the main window's title no longer gives a project. If the Editor
+    loses a press of File, the tool presses File again, until
+    _FILE_ITEM_WAIT seconds have passed since the first press. A question
+    or a message that the Editor shows while the project closes stops the
+    command, and is left unanswered."""
     file_menu = _file_menu(editor)
-    for _ in range(_FILE_ITEM_PRESSES):
-        if _press_file_item(file_menu, item) is not None:
-            break
-    else:
-        raise EditorError("pressed File %d times, and its menu did not list %s"
-                          % (_FILE_ITEM_PRESSES, item))
+    deadline = time.monotonic() + _FILE_ITEM_WAIT
+    while _press_file_item(file_menu, item) is None:
+        if time.monotonic() >= deadline:
+            raise EditorError("kept pressing File for %d s, and its menu did not list %s"
+                              % (_FILE_ITEM_WAIT, item))
 
     def closed():
         editor.stop_on_crash()
@@ -2391,19 +2435,21 @@ def _open_tft_output(editor: DedicatedEditor, main):
 
 
 def _open_file_menu_window(editor: DedicatedEditor, item: str, matches, what: str):
-    """Presses the File menu's `item`, and returns the window it shows, the
-    first new window of the Editor's for which `matches` holds, `what` in
-    the errors. The File menu lists its items only once open, so it is
-    opened first. The item is pressed in the background, as the window it
-    shows is modal.
+    """Presses the File menu's `item`, and returns the window that the press
+    shows: the first new window of the Editor's that `matches` accepts.
+    Errors call that window `what`. The File menu lists its items only
+    while it is open, so the function opens it first. It presses the item
+    in the background, because the window the item shows is modal.
 
-    Just after `open`, while the Editor is still busy with the project, a
-    press can be lost. A lost press of the item closes the menu, and no
-    window shows; a lost press of File opens no menu, and no item shows. So
-    when no item shows within _MENU_SHOWS (_press_file_item), or no window
-    within _PRESS_SHOWS while the main window stays enabled, as no window
-    of the Editor's is up, File and its item are pressed again,
-    _FILE_ITEM_PRESSES times in all."""
+    Just after `open`, while the Editor is still busy with the project, it
+    can lose a press. A lost press of File leaves the menu closed, so the
+    item does not show, and a lost press of the item closes the menu
+    without showing a window. The tool counts a press as lost when the item
+    does not show within _MENU_SHOWS (_press_file_item), or when no window
+    shows within _PRESS_SHOWS while the main window is still enabled. Any
+    window of the Editor's would disable the main window. The tool then
+    presses File and the item again, until _FILE_ITEM_WAIT seconds have
+    passed since the first press."""
     file_menu = _file_menu(editor)
     shown_before = set(shown_windows(editor.recorded.pid))
 
@@ -2411,22 +2457,29 @@ def _open_file_menu_window(editor: DedicatedEditor, item: str, matches, what: st
         new = [handle for handle in shown_windows(editor.recorded.pid)
                if handle not in shown_before]
         return next(windows_matching(new, _wrapped, matches), None)
-    for _ in range(_FILE_ITEM_PRESSES):
+    deadline = time.monotonic() + _FILE_ITEM_WAIT
+    while True:
         pressing_failed = _press_file_item(file_menu, item)
-        if pressing_failed is None:
-            continue        # the press of File was lost
-        try:
-            return _wait_for(form, _PRESS_SHOWS, what)
-        except EditorError:
-            if not win32gui.IsWindowEnabled(editor.main_handle):
-                break       # a window of the Editor's is up: the press took
-    else:
-        if pressing_failed is None:
-            raise EditorError("pressed File %d times, and its menu did not list %s"
-                              % (_FILE_ITEM_PRESSES, item))
-        raise EditorError("pressed File > %s %d times, and its window did not show%s"
-                          % (item, _FILE_ITEM_PRESSES, "; pressing it failed: %r"
-                             % pressing_failed[0] if pressing_failed else ""))
+        # _press_file_item returns None when the press of File was lost.
+        if pressing_failed is not None:
+            try:
+                return _wait_for(form, _PRESS_SHOWS, what)
+            except EditorError:
+                if not win32gui.IsWindowEnabled(editor.main_handle):
+                    break       # a window of the Editor's is up, so the press worked
+        # A press that worked may show its window only after the wait. That
+        # window blocks the File menu, so the tool uses it rather than pressing
+        # again, which would fail.
+        late = form()
+        if late is not None:
+            return late
+        if time.monotonic() >= deadline:
+            if pressing_failed is None:
+                raise EditorError("kept pressing File for %d s, and its menu did not list %s"
+                                  % (_FILE_ITEM_WAIT, item))
+            raise EditorError("kept pressing File > %s for %d s, and its window did not show%s"
+                              % (item, _FILE_ITEM_WAIT, "; pressing it failed: %r"
+                                 % pressing_failed[0] if pressing_failed else ""))
     try:
         return _wait_for(form, DIALOG_WAIT, what)
     except EditorError as error:

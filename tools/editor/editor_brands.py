@@ -42,6 +42,19 @@ class NewProjectNames:
 
 
 @dataclass(frozen=True)
+class UpdateWindow:
+    """The Update window, which an editor shows when it starts, to offer a
+    newer release. The fields are automation IDs:
+    - form: the window;
+    - tick: the check box that stops the window from showing again for this
+      release;
+    - close_button: the button that closes the window."""
+    form: str
+    tick: str
+    close_button: str
+
+
+@dataclass(frozen=True)
 class EditorBrand:
     """The names and texts by which the tool finds one editor's controls and
     reads its windows.
@@ -78,7 +91,10 @@ class EditorBrand:
       temporary_line. A refusal whose form is not known yet is None, so
       that the memory probe stops on its line rather than misread it.
     - new_project: what `new` and `change-model` need, or None when the
-      tool does not know this editor's device settings."""
+      tool does not know this editor's device settings.
+    - update_window: the Update window, which offers a newer release when
+      the editor starts, or None when the editor was never seen to show one.
+      The tool closes this window whenever it shows."""
     name: str
     programs: tuple
     installed_name: str
@@ -114,6 +130,7 @@ class EditorBrand:
     out_of_range_line: str
     temporary_line: str
     new_project: NewProjectNames
+    update_window: UpdateWindow | None
 
 
 NEXTION_EDITOR = EditorBrand(
@@ -162,7 +179,8 @@ NEXTION_EDITOR = EditorBrand(
                    r"temporary use of (.+?)\((-?\d+)\)",
     # The Nextion Editor was not at hand to check its device settings for a
     # new project.
-    new_project=None)
+    new_project=None,
+    update_window=None)
 
 TJC_EDITOR = EditorBrand(
     name="the TJC Editor",
@@ -213,7 +231,12 @@ TJC_EDITOR = EditorBrand(
                    "TJC8048X770", "TJC1060X770", "TJC8060X780", "TJC8048X790", "TJC1060X7A1",
                    "TJC8012X7A1", "TJC8060X7A4", "TJC1076X7C1", "TJC1280X7C1", "TJC1076X7F0",
                    "TJC1910X7F6"),
-        }))
+        }),
+    # Releases older than 1.68.3 show an Update window when they start, to
+    # offer 1.68.3. Its check box reads "当前版本不再提醒" (do not remind
+    # for this release), and the button that closes it reads "下次再提醒"
+    # (remind next time).
+    update_window=UpdateWindow(form="download", tick="checkBox1", close_button="button3"))
 
 BRANDS = (NEXTION_EDITOR, TJC_EDITOR)
 

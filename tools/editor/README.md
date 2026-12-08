@@ -83,6 +83,7 @@ The tool was tried with the TJC Editor 1.68.3. All commands work the same in bot
 - The TJC Editor saves the project each time it compiles it, whether the compile succeeds or fails.
 - Some errors stop the TJC Editor's compile before it writes its last line, the one that says whether the compile succeeded. The tool does not recognize those errors yet, so `compile` and `tft` may wait their full 120 seconds on one, then stop and quote the Output panel.
 - The TJC Editor keeps its settings, SD cards, and EEPROM in `%APPDATA%\USART HMI\`, separate from the Nextion Editor's.
+- Releases of the TJC Editor older than 1.68.3 show an Update window when they start. The tool closes the window, after ticking the box that stops that release from showing it again.
 
 ## The tool's commands
 
