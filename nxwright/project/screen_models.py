@@ -75,9 +75,12 @@ class Brand:
 NEXTION = Brand("Nextion", "Nextion Editor", ord("O"), (60, 1), (68, 2), ord("N"), False)
 TJC = Brand("TJC", "TJC Editor", ord("U"), (68, 3), (68, 3), ord("T"), True)
 BRANDS = (NEXTION, TJC)
-# What the TJC Editor calls each series it shares with Nextion, and the
-# Nextion series its models behave like.
-_TJC_SERIES = {"T0": "T", "K0": "K", "T1": "F", "X5": "P"}
+# Maps each TJC series, by the name the TJC Editor gives it, to the Nextion
+# series that its models behave like. X5 has the same series code as P, but
+# X2, X3, and X7 have series codes of their own, listed in _TJC_SERIES_CODES.
+# Apart from that code, a project file for one of them is like one for X5.
+_TJC_SERIES = {"T0": "T", "K0": "K", "T1": "F", "X2": "P", "X3": "P", "X5": "P", "X7": "P"}
+_TJC_SERIES_CODES = {"X2": 4, "X3": 2, "X7": 5}
 
 
 @dataclass(frozen=True)
@@ -159,7 +162,7 @@ def _tjc_model(tjc_series: str, name: str, stamp_number: int, width: int, height
                inches: float, flash_mb: int, ram_bytes: int, frequency_mhz: int) -> ScreenModel:
     return ScreenModel(name, device_id_of(name + _FULL_NAME_END), stamp_number, width, height,
                        inches, flash_mb, ram_bytes, frequency_mhz, TJC, _TJC_SERIES[tjc_series],
-                       brand_series=tjc_series)
+                       _TJC_SERIES_CODES.get(tjc_series), tjc_series)
 
 
 MODELS = (
@@ -190,12 +193,86 @@ MODELS = (
     _model("NX4848E028", 0xbf81fb57, 480, 480, 2.8, 128, 524288, 200),
     _model("NX4848E040", 0xd25c2cb3, 480, 480, 4.0, 128, 524288, 200),
     _model("NX4880E043", 0x7e7b6d4d, 480, 800, 4.3, 128, 524288, 200),
+    _tjc_model("T0", "TJC3224T022", 0xa56ebecf, 240, 320, 2.2, 4, 3584, 48),
     _tjc_model("T0", "TJC3224T024", 0x32f2d7ac, 240, 320, 2.4, 4, 3584, 48),
-    _tjc_model("K0", "TJC3224K024", 0xf21ef4de, 240, 320, 2.4, 16, 3584, 48),
+    _tjc_model("T0", "TJC3224T028", 0x2c8cfc97, 240, 320, 2.8, 4, 3584, 48),
+    _tjc_model("T0", "TJC4024T032", 0xbfa2bd76, 240, 400, 3.2, 4, 3584, 48),
+    _tjc_model("T0", "TJC4832T035", 0x10b8fa55, 320, 480, 3.5, 16, 3584, 48),
+    _tjc_model("T0", "TJC4827T043", 0xe9980dd3, 480, 272, 4.3, 16, 3584, 48),
+    _tjc_model("T0", "TJC8048T050", 0x504f4ee9, 800, 480, 5.0, 16, 3584, 48),
+    _tjc_model("T0", "TJC8048T070", 0x497a46d7, 800, 480, 7.0, 16, 3584, 48),
     _tjc_model("T1", "TJC2424T112", 0x218f9578, 240, 240, 1.28, 4, 3584, 64),
+    _tjc_model("T1", "TJC1612T118", 0x4368b1a0, 128, 160, 1.8, 4, 3584, 64),
+    _tjc_model("T1", "TJC3224T120", 0xa99eabbe, 240, 320, 2.0, 4, 3584, 64),
+    _tjc_model("T1", "TJC3224T122", 0x92b36c11, 240, 320, 2.2, 4, 3584, 64),
     _tjc_model("T1", "TJC3224T124", 0x052f0572, 240, 320, 2.4, 4, 3584, 64),
+    _tjc_model("T1", "TJC3224T128", 0x1b512e49, 240, 320, 2.8, 4, 3584, 64),
+    _tjc_model("T1", "TJC3224T132", 0x666fc3fd, 240, 320, 3.2, 4, 3584, 64),
+    _tjc_model("T1", "TJC4832T135", 0x2765288b, 320, 480, 3.5, 8, 3584, 64),
+    _tjc_model("T1", "TJC3232T139", 0x34f0d62c, 320, 320, 3.92, 8, 3584, 64),
+    _tjc_model("T1", "TJC4827T143", 0xde45df0d, 480, 272, 4.3, 8, 3584, 64),
+    _tjc_model("T1", "TJC4827T150", 0x4e7f9e05, 480, 272, 5.0, 8, 3584, 64),
+    _tjc_model("K0", "TJC3224K022", 0x65829dbd, 240, 320, 2.2, 16, 3584, 48),
+    _tjc_model("K0", "TJC3224K024", 0xf21ef4de, 240, 320, 2.4, 16, 3584, 48),
+    _tjc_model("K0", "TJC3224K028", 0xec60dfe5, 240, 320, 2.8, 16, 3584, 48),
+    _tjc_model("K0", "TJC4024K032", 0x7f4e9e04, 240, 400, 3.2, 16, 3584, 48),
+    _tjc_model("K0", "TJC4832K035", 0xd054d927, 320, 480, 3.5, 32, 8192, 108),
+    _tjc_model("K0", "TJC4827K043", 0x29742ea1, 480, 272, 4.3, 32, 8192, 108),
+    _tjc_model("K0", "TJC8048K050", 0x90a36d9b, 800, 480, 5.0, 32, 8192, 108),
+    _tjc_model("K0", "TJC8048K070", 0x899665a5, 800, 480, 7.0, 32, 8192, 108),
+    _tjc_model("X2", "TJC4848X221", 0x97ea6f61, 480, 480, 2.1, 16, 524288, 200),
+    _tjc_model("X2", "TJC4848X228", 0x7aeec3dd, 480, 480, 2.8, 16, 524288, 200),
+    _tjc_model("X2", "TJC4864X228", 0x07b5fc86, 480, 640, 2.8, 16, 524288, 200),
+    _tjc_model("X2", "TJC4880X235", 0x0746c15b, 480, 800, 3.5, 16, 524288, 200),
+    _tjc_model("X2", "TJC4096X239", 0x7e75ed6b, 400, 960, 3.99, 16, 524288, 200),
+    _tjc_model("X2", "TJC4848X240", 0x17331439, 480, 480, 4.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC4880X240", 0xdff2bb23, 480, 800, 4.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC4827X243", 0x0af5e4ce, 480, 272, 4.3, 8, 524288, 200),
+    _tjc_model("X2", "TJC8048X243", 0x2318e6fc, 800, 480, 4.3, 16, 524288, 200),
+    _tjc_model("X2", "TJC4880X243", 0xbb1455c7, 480, 800, 4.3, 16, 524288, 200),
+    _tjc_model("X2", "TJC4827X250", 0x9acfa5c6, 480, 272, 5.0, 8, 524288, 200),
+    _tjc_model("X2", "TJC8048X250", 0xb322a7f4, 800, 480, 5.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC8548X250", 0x6ae26bdd, 480, 854, 5.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC3696X262", 0x2a62b95d, 360, 960, 6.2, 16, 524288, 200),
+    _tjc_model("X2", "TJC4812X262", 0x8923e13f, 480, 1280, 6.2, 16, 524288, 200),
+    _tjc_model("X2", "TJC8048X270", 0xaa17afca, 800, 480, 7.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC1060X270", 0x0b89762c, 1024, 600, 7.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC8060X280", 0x559cfff0, 800, 600, 8.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC8048X290", 0x276075a6, 800, 480, 9.0, 16, 524288, 200),
+    _tjc_model("X2", "TJC1060X2A1", 0x7c1eebd8, 1024, 600, 10.1, 16, 524288, 200),
+    _tjc_model("X3", "TJC4848X340", 0x20eec6e7, 480, 480, 4.0, 8, 524288, 200),
+    _tjc_model("X3", "TJC4827X343", 0x3d283610, 480, 272, 4.3, 8, 524288, 200),
+    _tjc_model("X3", "TJC8048X343", 0x14c53422, 800, 480, 4.3, 8, 524288, 200),
+    _tjc_model("X3", "TJC8048X350", 0x84ff752a, 800, 480, 5.0, 16, 524288, 200),
+    _tjc_model("X3", "TJC8548X350", 0x5d3fb903, 480, 854, 5.0, 16, 524288, 200),
+    _tjc_model("X3", "TJC8048X370", 0x9dca7d14, 800, 480, 7.0, 16, 524288, 200),
+    _tjc_model("X3", "TJC1060X370", 0x3c54a4f2, 1024, 600, 7.0, 16, 524288, 200),
+    _tjc_model("X3", "TJC8060X380", 0x62412d2e, 800, 600, 8.0, 16, 524288, 200),
+    _tjc_model("X3", "TJC1060X3A1", 0x4bc33906, 1024, 600, 10.1, 16, 524288, 200),
     _tjc_model("X5", "TJC4848X540", 0xf5ad9bbf, 480, 480, 4.0, 128, 524288, 200),
+    _tjc_model("X5", "TJC4827X543", 0xe86b6b48, 480, 272, 4.3, 128, 524288, 200),
     _tjc_model("X5", "TJC8048X543", 0xc186697a, 800, 480, 4.3, 128, 524288, 200),
+    _tjc_model("X5", "TJC8048X550", 0x51bc2872, 800, 480, 5.0, 128, 524288, 200),
+    _tjc_model("X5", "TJC8048X570", 0x4889204c, 800, 480, 7.0, 128, 524288, 200),
+    _tjc_model("X5", "TJC1060X570", 0xe917f9aa, 1024, 600, 7.0, 128, 524288, 200),
+    _tjc_model("X5", "TJC8060X580", 0xb7027076, 800, 600, 8.0, 128, 524288, 200),
+    _tjc_model("X5", "TJC1060X5A1", 0x9e80645e, 1024, 600, 10.1, 128, 524288, 200),
+    _tjc_model("X7", "TJC4848X740", 0xdf670521, 480, 480, 4.0, 8, 524288, 800),
+    _tjc_model("X7", "TJC4827X743", 0xc2a1f5d6, 480, 272, 4.3, 8, 524288, 800),
+    _tjc_model("X7", "TJC8048X743", 0xeb4cf7e4, 800, 480, 4.3, 8, 524288, 800),
+    _tjc_model("X7", "TJC8048X750", 0x7b76b6ec, 800, 480, 5.0, 16, 524288, 800),
+    _tjc_model("X7", "TJC8548X750", 0xa2b67ac5, 480, 854, 5.0, 16, 524288, 800),
+    _tjc_model("X7", "TJC8048X770", 0x6243bed2, 800, 480, 7.0, 16, 524288, 800),
+    _tjc_model("X7", "TJC1060X770", 0xc3dd6734, 1024, 600, 7.0, 16, 524288, 800),
+    _tjc_model("X7", "TJC8060X780", 0x9dc8eee8, 800, 600, 8.0, 16, 524288, 800),
+    _tjc_model("X7", "TJC8048X790", 0xef3464be, 800, 480, 9.0, 16, 524288, 800),
+    _tjc_model("X7", "TJC1060X7A1", 0xb44afac0, 1024, 600, 10.1, 16, 524288, 800),
+    _tjc_model("X7", "TJC8012X7A1", 0xa9dc19b1, 800, 1280, 12.1, 32, 524288, 800),
+    _tjc_model("X7", "TJC8060X7A4", 0x608e811b, 800, 600, 10.4, 16, 524288, 800),
+    _tjc_model("X7", "TJC1076X7C1", 0x29c98c3c, 1024, 768, 12.1, 32, 524288, 800),
+    _tjc_model("X7", "TJC1280X7C1", 0x76ef2a69, 1280, 800, 12.1, 32, 524288, 800),
+    _tjc_model("X7", "TJC1076X7F0", 0x44f950b6, 1024, 768, 15.0, 32, 524288, 800),
+    _tjc_model("X7", "TJC1910X7F6", 0x5b80dc4e, 1920, 1080, 15.6, 32, 524288, 800),
 )
 _BY_NAME = {model.name: model for model in MODELS}
 _BY_ID = {model.device_id: model for model in MODELS}

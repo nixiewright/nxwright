@@ -16,7 +16,7 @@ from nxwright import NxwrightError
 from nxwright.project.container import HmiContainer
 from nxwright.project.device_settings import DeviceSettings
 from nxwright.project.page_block import parse_page
-from nxwright.project.screen_models import TJC, ScreenModel, device_id_of, model_named
+from nxwright.project.screen_models import TJC, model_named
 from nxwright.source.device_change import change_device
 from nxwright.source.project_files import build, extract
 from nxwright.source.source_folder import new_source_folder
@@ -162,12 +162,21 @@ class TjcProjectTest(unittest.TestCase):
                                     "reads only the files of the TJC Editor 1.68.3"):
             read_tft(bytes(data), "app.tft", check=False)
 
+    def test_a_project_of_the_series_x3_is_built_but_not_compiled(self):
+        self.make("TJC8048X343")
+        project = self.built()
+        # Manifest byte 11 gives X3's series code, 2.
+        self.assertEqual(HmiContainer.from_file(project).blocks["main.HMI"][11], 2)
+        self.assertEqual(unknown_in_project_file(project), [])
+        with self.assertRaisesRegex(NxwrightError, "cannot compile for the TJC8048X343: the X3 "
+                                    "series is not supported yet"):
+            with stand_in_firmware():
+                compile_command.compile_folder(self.source, self.folder / "app.tft")
+
     def test_the_series_x2_and_rescue_are_refused(self):
-        x2 = ScreenModel("TJC8048X243", device_id_of("TJC8048X243_011"), 0x2318e6fc, 800, 480,
-                         4.3, 16, 524288, 200, TJC, "P", 4, "X2")
         with self.assertRaisesRegex(NxwrightError, "cannot compile for the TJC8048X243: the X2 "
                                     "series is not supported yet"):
-            compile_command.refuse_series_not_compiled(x2)
+            compile_command.refuse_series_not_compiled(model_named("TJC8048X243"))
         with self.assertRaisesRegex(NxwrightError, "cannot write the rescue file of the "
                                     "TJC3224T024"):
             compile_rescue(model_named("TJC3224T024"), self.folder / "rescue.tft")

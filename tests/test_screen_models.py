@@ -23,9 +23,9 @@ def manifest_of(name: str) -> bytes:
 class ScreenModelTest(unittest.TestCase):
 
     def test_the_table_holds_each_model_once(self):
-        self.assertEqual((len(models_of(NEXTION)), len(models_of(TJC))), (27, 6))
-        self.assertEqual(len({model.name for model in MODELS}), 33)
-        self.assertEqual(len({model.device_id for model in MODELS}), 33)
+        self.assertEqual((len(models_of(NEXTION)), len(models_of(TJC))), (27, 80))
+        self.assertEqual(len({model.name for model in MODELS}), 107)
+        self.assertEqual(len({model.device_id for model in MODELS}), 107)
 
     def test_each_models_manifest_names_it_and_gives_its_stamp_number(self):
         for model in MODELS:
@@ -95,7 +95,9 @@ class ScreenModelTest(unittest.TestCase):
         # files gave them.
         for name, brand_series, series, code in (
                 ("TJC3224T024", "T0", "T", 0), ("TJC3224K024", "K0", "K", 1),
-                ("TJC3224T124", "T1", "F", 100), ("TJC8048X543", "X5", "P", 3)):
+                ("TJC3224T124", "T1", "F", 100), ("TJC8048X543", "X5", "P", 3),
+                ("TJC8048X243", "X2", "P", 4), ("TJC8048X343", "X3", "P", 2),
+                ("TJC8048X743", "X7", "P", 5)):
             with self.subTest(model=name):
                 model = model_named(name)
                 self.assertEqual((model.brand, model.brand_series, model.series,

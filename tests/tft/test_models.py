@@ -11,8 +11,7 @@ The probe that keeps fixtures is compared whole in tests/tft/test_whole_files.py
 import struct
 import unittest
 
-from nxwright.project.screen_models import (MODELS, TJC, ScreenModel, device_id_of, model_named,
-                                            models_of)
+from nxwright.project.screen_models import MODELS, TJC, model_named, models_of
 from nxwright.tft import frame, packaging
 from tools.tft.probing import model_probes
 from nxwright.tft.component_types import place_fits_its_record
@@ -51,24 +50,28 @@ class HeaderTest(unittest.TestCase):
 
 
 class RulesTest(unittest.TestCase):
-    """The rules take each model of T, K, P, E, and F, of both brands, and
-    the page's size and a component's place as the model's screen is, at
-    the project's rotation."""
+    """The rules accept every model that nxwright compiles for, of either
+    brand. They also accept a component at any place and a page of any size.
+    nxwright writes the page at the size of the model's screen at the
+    project's rotation."""
 
-    def test_each_model_of_t_k_p_e_and_f(self):
+    def test_each_model_that_nxwright_compiles_for(self):
+        # 27 Nextion models, and the 35 TJC models of T0, K0, T1, and X5.
         covered = [Need("model", model.name, series=model.series) for model in MODELS
-                   if model.series in ("T", "K", "P", "E", "F")]
-        self.assertEqual((len(covered), len(models_of(TJC))), (33, 6))
+                   if packaging.compiled_for(model)]
+        self.assertEqual((len(covered), len(models_of(TJC))), (62, 80))
         self.assertEqual(unmatched(covered, packaging.MATCHED), [])
         # A model nxwright does not know is refused.
         left = [Need("model", "NX0000F000", series="F")]
         self.assertEqual(unmatched(left, packaging.MATCHED), left)
 
     def test_a_series_with_a_code_of_its_own_is_not_compiled_for(self):
-        # TJC's X2 behaves like P, but its series code is 4, not P's 3.
-        x2 = ScreenModel("TJC8048X243", device_id_of("TJC8048X243_011"), 0x2318e6fc, 800, 480,
-                         4.3, 16, 524288, 200, TJC, "P", 4, "X2")
-        self.assertFalse(packaging.compiled_for(x2))
+        # TJC's X2, X3, and X7 behave like P, but each has a series code of
+        # its own, and firmware files that nxwright has not compared with P's.
+        # X5 has P's code, so nxwright compiles for it.
+        for name in ("TJC8048X243", "TJC8048X343", "TJC8048X743"):
+            with self.subTest(model=name):
+                self.assertFalse(packaging.compiled_for(model_named(name)))
         self.assertTrue(packaging.compiled_for(model_named("TJC8048X543")))
 
     def test_the_page_s_size(self):
