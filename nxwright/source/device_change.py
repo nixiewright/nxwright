@@ -55,8 +55,7 @@ from nxwright.project.screen_models import model_named
 from nxwright.project.zi_font import converted_font, font_facts
 from nxwright.source.device_keys import settings_from_keys
 from nxwright.source.folder_check import check_folder
-from nxwright.source.page_source import (RAW_KEY, UNDECODED_KEY, page_toml_path,
-                                         undecoded_refusal)
+from nxwright.source.page_source import RAW_KEY, page_toml_path, undecoded_error
 from nxwright.source.source_folder import (app_text_in, folder_byte_reader, folder_lister,
                                            folder_reader, kept_picture_paths, read_app,
                                            read_bytes, read_folder_source, resource_paths,
@@ -262,10 +261,9 @@ def _refuse_undecoded(source_folder: Path, app: dict):
         except tomllib.TOMLDecodeError:
             # The folder's check reports a page file that is not TOML.
             continue
-        for table in tables:
-            if isinstance(table, dict) and UNDECODED_KEY in table:
-                error = undecoded_refusal(table.get("name"), table.get("type"))
-                raise NxwrightError("%s: %s" % (path, error))
+        error = undecoded_error(tables)
+        if error is not None:
+            raise NxwrightError("%s: %s" % (path, error))
 
 
 def _page_files(source_folder: Path, app: dict, page_size: tuple, told) -> dict:

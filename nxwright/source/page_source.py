@@ -150,6 +150,20 @@ def undecoded_refusal(name: str, object_type) -> NxwrightError:
                          "knows." % (name, object_type))
 
 
+def undecoded_error(tables: list):
+    """Returns the build's error for the first table in `tables` that has
+    UNDECODED_KEY, or None if no table has it. `tables` are the tables of a
+    page file, and a table with that key is a component that a decompile
+    kept without knowing its type. The error's `table` is the index of that
+    table in `tables`."""
+    for index, table in enumerate(tables):
+        if isinstance(table, dict) and UNDECODED_KEY in table:
+            error = undecoded_refusal(table.get("name"), table.get("type"))
+            error.table = index
+            return error
+    return None
+
+
 def page_to_source(page: PageBlock, names: ResourceNames, defaults: dict,
                    encoding: str = DEFAULT_ENCODING,
                    keep_locks_without_password: bool = True,

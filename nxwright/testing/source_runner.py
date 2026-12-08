@@ -40,7 +40,8 @@ from nxwright.source.nx_files import event_blocks, read_page_files
 from nxwright.source.page_source import (code_text_limits, compile_nxlang_page,
                                          compile_page_files, events_of_page_tables,
                                          file_at_fault, generated_table, page_nx_path,
-                                         read_page_file, table_limits, table_types)
+                                         place_in_page_file, read_page_file, table_limits,
+                                         table_types, undecoded_error)
 from nxwright.testing.editor_machine import EditorMachine
 from nxwright.testing.folder_resources import FolderResources
 from nxwright.testing.pinyin_table import pinyin_table_of
@@ -340,7 +341,8 @@ def _quoted(path: str) -> str:
 def _read_page_tables(source_folder: Path, read) -> FolderPageTables:
     """Returns the folder's FolderPageTables, reading defaults.toml and the
     page files through `read`. Raises NxwrightError for a file that is
-    missing or cannot be parsed."""
+    missing or cannot be parsed, and for a component that a decompile kept
+    without knowing its type (page_source.UNDECODED_KEY)."""
     app = _app(source_folder)
     defaults = folder_defaults(read("defaults.toml"))
     texts, names, types, globals_, text_limits, system_pages = {}, {}, {}, {}, {}, {}
@@ -351,6 +353,8 @@ def _read_page_tables(source_folder: Path, read) -> FolderPageTables:
         data = folders.parsed_page_toml(texts[page], page, app["defines"], included[page])
         names[page] = folders.names_in_page_data(data)
         page_table = data.get("page", {})
+        _refuse_undecoded(page, [page_table] + data.get("component", []), texts[page],
+                          included[page])
         types[page] = table_types([page_table] + data.get("component", []))
         globals_[page] = folders.global_names_in_page_data(data, defaults)
         absent_attributes[page] = folders.absent_attributes_in_page_data(data, defaults,
@@ -361,6 +365,22 @@ def _read_page_tables(source_folder: Path, read) -> FolderPageTables:
                                              defaults)
     return FolderPageTables(app, defaults, texts, included, names, types, globals_,
                             text_limits, system_pages, absent_attributes, events)
+
+
+def _refuse_undecoded(page: str, tables: list, text: str, included: tuple):
+    """Raises the build's error if one of `tables`, the tables of `page`, has
+    page_source.UNDECODED_KEY, which marks a component that a decompile kept
+    without knowing its type. The error is for the first such table, and
+    gives its line in the page file, whose text is `text`, or in one of the
+    files the page includes (`included`).
+
+    nxwright cannot run such a component, and the code a decompile writes
+    can call its methods. Without this check, the first error would be
+    about that code."""
+    error = undecoded_error(tables)
+    if error is not None:
+        place_in_page_file(error, page, text, included)
+        raise error
 
 
 def _compile_page(source_folder: Path, tables: FolderPageTables, read, page: str, text: str,
