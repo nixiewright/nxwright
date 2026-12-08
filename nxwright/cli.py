@@ -37,7 +37,9 @@ from nxwright.source.defines import DEFINE_OPTION, define_arguments, overriding_
 from nxwright.source.device_change import change_device
 from nxwright.source.folder_check import check_folder
 from nxwright.source.formatting import format_folder
-from nxwright.source.lint import ERROR, left_out_event_warnings
+from nxwright.source.generate import CPP, CPP_LIBRARY, JSON, copy_library, generate
+from nxwright.source.generate_cpp import EXTRAS as GENERATED_EXTRAS, LIBRARY_FOLDER
+from nxwright.source.lint import ERROR, build_warnings
 from nxwright.source.project_diff import diff_projects
 from nxwright.source.project_files import build, extract, write_defaults
 from nxwright.source.report import SHOWN_BYTES, write_report
@@ -75,12 +77,12 @@ def _run_build(arguments) -> str:
         memory = build(arguments.source_folder, arguments.output,
                        keep_backup=not arguments.no_backup, lock_pages=not arguments.no_lock)
         kept_copies = kept_screen_copy_warnings(arguments.source_folder)
-        left_out = left_out_event_warnings(read_app(arguments.source_folder),
-                                           folder_reader(arguments.source_folder),
-                                           arguments.source_folder)
+        of_folder = build_warnings(read_app(arguments.source_folder),
+                                   folder_reader(arguments.source_folder),
+                                   arguments.source_folder)
     if memory.warning is not None:
         print("nxwright build: warning: %s" % memory.warning, file=sys.stderr)
-    for warning in left_out + kept_copies:
+    for warning in of_folder + kept_copies:
         print("nxwright build: warning: %s" % warning, file=sys.stderr)
     # Each page's memory, as the Editor's compile lists it. Counted without
     # what the table did not measure, it is a lower bound.
@@ -419,6 +421,38 @@ def _run_new_page(arguments) -> str:
 def _run_new_emulator(arguments) -> str:
     file = add_emulator(arguments.source_folder, arguments.file)
     return "Added the MCU emulator %s to %s" % (file, arguments.source_folder)
+
+
+def _run_generate(arguments) -> str:
+    kind, folder, output = arguments.kind, arguments.source_folder, arguments.output
+    if kind == CPP_LIBRARY:
+        # This kind is about nxwright's C++ library, and not about a project.
+        for given, option in ((folder, "a source folder"), (arguments.define, "--define"),
+                              (arguments.extras, "--with")):
+            if given:
+                raise NxwrightError("`generate %s` does not accept %s, because nxwright's C++ "
+                                    "library is the same for every project" % (kind, option))
+        if arguments.print_path == (output is not None):
+            raise NxwrightError("pass either -o FOLDER, to copy the library's headers into "
+                                "FOLDER, or --print-path, to print the folder of the installed "
+                                "headers")
+        if arguments.print_path:
+            return str(LIBRARY_FOLDER)
+        result = copy_library(output)
+    else:
+        if arguments.print_path:
+            raise NxwrightError("--print-path is only for `generate %s`" % CPP_LIBRARY)
+        if folder is None or output is None:
+            raise NxwrightError("missing the source folder or the file to write. Pass both, "
+                                "as in `nxwright generate %s app -o FILE`." % kind)
+        if not (folder / "app.toml").is_file():
+            raise NxwrightError("%s has no app.toml" % folder)
+        with overriding_defines(define_arguments(arguments.define)):
+            result = generate(kind, folder, output, tuple(arguments.extras))
+    for warning in result.warnings:
+        print("nxwright generate: warning: %s" % warning, file=sys.stderr)
+    return "\n".join(("Wrote %s" if written else "%s is unchanged") % path
+                     for path, written in result.files)
 
 
 def _run_extract(arguments) -> str:
@@ -922,6 +956,28 @@ _SUBCOMMANDS = [
       ("file", {"nargs": "?", "default": DEFAULT_EMULATOR,
                 "help": "the program's file, as a path from the source folder, with forward "
                         "slashes (default: %(default)s)"})]),
+    ("generate", _run_generate, "write a project's IDs for MCU code",
+     "Writes, for MCU code, the ID of each page and of each component of a source folder, "
+     "under its name. MCU code is the code of the program at the other end of the screen's "
+     "serial line. The output file is replaced without a prompt, but only "
+     "if this command wrote it. The command fails, and writes nothing, if a name for MCU code "
+     "is not valid. `generate cpp-library` does not accept a source folder: it copies nxwright's C++ "
+     "library into a folder, or prints the folder of the installed library.",
+     [("kind", {"choices": [JSON, CPP, CPP_LIBRARY],
+                "help": "the kind of output: json, for a generator of your own; cpp, a C++ "
+                        "header; or cpp-library, nxwright's C++ library itself"}),
+      ("source_folder", {"type": Path, "nargs": "?", "help": "the source folder"}),
+      ("-o", {"dest": "output", "type": Path, "metavar": "FILE",
+              "help": "the file to write, or the folder to copy the C++ library into"}),
+      ("--with", {"dest": "extras", "action": "append", "default": [],
+                  "choices": GENERATED_EXTRAS,
+                  "help": "add a field to every entry of the C++ header: names, or text-sizes "
+                          "(repeat for each)"}),
+      ("--print-path", {"action": "store_true",
+                        "help": "with cpp-library, print the folder of the installed C++ "
+                                "library, and copy nothing"}),
+      ("--define", dict(DEFINE_OPTION, help="give app.toml's define NAME the value VALUE "
+                                            "for this output (repeat for each define)"))]),
     ("extract", _run_extract, "bring a project file into a source folder",
      "Use it to start from a project made in the Nextion Editor. The source folder must not "
      "exist yet, or be empty. The project file is only read.",

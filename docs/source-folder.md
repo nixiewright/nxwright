@@ -170,6 +170,10 @@ fonts = [
 - The order of `pages`, `pictures`, `fonts`, `animations`, `videos`, and `sounds` is their order in the project, and so it sets their IDs. To reorder, reorder these lists.
   - Do this with care. A name follows the change, but a number keeps pointing at whatever now has that ID. Code that uses a number in place of a name will then reach another page or resource: `page 2`, `p0.pic=3`, or the page array `p[2]`.
 - To remove a picture, font, animation, video, or sound, use [`nxwright remove`](commands.md#remove).
+- An optional `mcu_namespace` gives the whole app a name in MCU code, which is the code of the program at the other end of the screen's serial line. Without the key, the name is `screen`. `nxwright generate` writes the name with the app's IDs ([commands.md](commands.md#generate)). Give each app its own name if one firmware drives two screens.
+  - The name is made of letters, digits, and `_`, and does not start with a digit. It cannot be `mcu`, `testing`, or `ScreenObjectId`, which nxwright uses for its own MCU code.
+  - The build does not use this name, so it does not fail when the name is not valid. `nxwright build`, `nxwright compile`, and `nxwright check` warn about it instead ([commands.md](commands.md#warnings)).
+  - An older nxwright cannot read a folder that has this key.
 - An optional `[mcu]` table gives the path of the project's MCU emulator, a Python program that emulates the microcontroller for the screen ([mcu-emulator.md](mcu-emulator.md)).
 
   ```
@@ -194,11 +198,11 @@ fonts = [
   - nxlang code on every page can use each define as a constant ([language.md](language.md#constants)).
   - An SVG picture can use a define's value as a colour or another style value, and as a text ([SVG pictures](#svg-pictures)). A colour written as `"#rrggbb"` suits both the pictures and the components, so one define can set a theme's colour everywhere.
   - A key of `app.toml` or of a page file can take a define's value. Write the define's name between two `%` signs, as the key's whole value: `rotation = "%ROTATION%"`, or `bco = "%BCOLOR%"`. The build checks the define's value the same way as a value written in the key.
-    - `format` and `language` in `app.toml`, and `name` and `type` in a page file, cannot take a define's value.
+    - `format`, `language`, and `mcu_namespace` in `app.toml`, and `name`, `type`, and `mcu_name` in a page file, cannot take a define's value.
     - If the folder has no defines, a text such as `"%BCOLOR%"` stays a plain text.
     - A command or an edit that writes a new value in such a key replaces the define's name with that value, as when `nxwright device` changes the rotation, or when you move a component in VS Code's page preview. The Attributes section cannot change a key that takes a define's value.
     - A define only puts its value in place: the build does not resize the pages or make the videos again. So a define can switch `rotation` between 0 and 180 degrees, or between 90 and 270, in a folder without videos. For a quarter turn, run `nxwright device` on a copy of the folder ([A new rotation](commands.md#a-new-rotation)).
-  - `nxwright build` and `nxwright compile` can change a define's value for one build, as in `--define LIMIT=40` ([commands.md](commands.md#build)). A simulation's launch configuration can too, with `defines` ([simulator.md](simulator.md#other-values-for-the-defines)). Everything else, such as the page preview and the tests, uses the defaults.
+  - `nxwright build`, `nxwright compile`, and `nxwright generate` can change a define's value for one run, as in `--define LIMIT=40` ([commands.md](commands.md#build)). A simulation's launch configuration can too, with `defines` ([simulator.md](simulator.md#other-values-for-the-defines)). Everything else, such as the page preview and the tests, uses the defaults.
   - An older nxwright cannot read a folder that has this table.
 
 ## Page files
@@ -232,6 +236,19 @@ pco = "#ffffff"
 
 - Each table has a `name`, a `type` with a readable value such as `"text"` or `"button"`, and `events`, which lists the object's events, with or without code. The object's attributes follow, under their names in the Nextion Editor.
   - A component's `name` can be any name the Nextion Editor accepts, such as `b)0` or `b 0`, except one with a double quote or a control character. Code cannot refer to a component whose name has anything other than letters, digits, and `_`, but the component's events still run.
+- A table can also have an `mcu_name`: a name of your own for the page or the component in MCU code, the code of the program at the other end of the screen's serial line. `nxwright generate` writes that name with the page's or the component's ID ([commands.md](commands.md#generate)). Use an `mcu_name` to keep the same name in MCU code when you rename a component, or for a component whose `name` a programming language would not accept, such as `b 0`.
+
+  ```
+  [[component]]
+  name = "b 0"
+  mcu_name = "save"
+  type = "button"
+  ```
+
+  - An `mcu_name` is made of letters, digits, and `_`, and does not start with a digit. It cannot be `self`, which MCU code uses for the page itself.
+  - A page or a component without an `mcu_name` is known by its `name` in MCU code. Two pages cannot have the same name in MCU code, and neither can two components of one page.
+  - The build does not write `mcu_name` into the project file, so it does not fail when an `mcu_name` is not valid. `nxwright build`, `nxwright compile`, and `nxwright check` warn about it instead ([commands.md](commands.md#warnings)).
+  - An older nxwright fails on this key, with the error `unknown attribute mcu_name`.
 - Only what differs from a newly added component of the same type is written ([Component defaults](#component-defaults)).
   - `x`, `y`, `w`, and `h` are always written for components that have a place on the screen.
   - `events` is left out when it is the type's default.
@@ -296,6 +313,7 @@ h = 200
 - The path is relative to the page file, and must end in `.components.toml` and stay inside the source folder.
 - An included file can have only `[[component]]` tables, and cannot include another file.
 - An error in an included table gives the included file and its line.
+- An included component's `mcu_name` is its name in MCU code on every page that includes the file.
 - The page preview and the Attributes section change an included component in its own file, so the change shows on every page that includes it. Deleting such a component fails while other pages include its file too.
 - When a page is locked, the components it includes are locked too, so they cannot be changed from another page either. To allow changes from other pages, write `follow_page_lock = false` in the locked page's include table.
 - When you group included components in the page preview, the new group gets a number that is not used on any page that includes their file.

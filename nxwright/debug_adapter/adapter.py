@@ -150,10 +150,10 @@ from nxwright.debug_adapter.live import LiveSimulation
 from nxwright.debug_adapter.python_steps import PythonTracer
 from nxwright.debug_adapter.replay import Timeline, path_key
 from nxwright.debug_adapter.bridge import Bridge
-from nxwright.debug_adapter.serial_port import (EMULATOR, RATES, REPLY_LENGTHS, SERIAL, TCP,
-                                                LoggedPieces, SerialLink,
-                                                port_names, screen_rate)
+from nxwright.debug_adapter.serial_port import (EMULATOR, RATES, SERIAL, TCP, LoggedPieces,
+                                                SerialLink, port_names, screen_rate)
 from nxwright.drawing.screen_pictures import ScreenPictures
+from nxwright.mcu.messages import REPLY_LENGTHS
 from nxwright.project.device_settings import TextCodec
 from nxwright.source.defines import LAUNCH_CONFIGURATION, launch_defines, overriding_defines
 from nxwright.source.mcu_table import emulator_wait, is_wait

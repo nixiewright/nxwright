@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nxwright"
-version = "0.6.3"
+version = "0.6.4"
 description = "A toolchain for Nextion screens: text source, the nxwright language, tests, and compiling and uploading TFT files."
 readme = "README.md"
 license = "Apache-2.0 AND OFL-1.1"
@@ -54,7 +54,8 @@ nxwright = "nxwright.cli:main"
 # only as a package listed so (nxwright.docs, for nxwright mcp's about tool).
 # A new package goes in this list too; tests/test_mcp_server.py checks it.
 packages = ["nxwright", "nxwright.debug_adapter", "nxwright.drawing", "nxwright.language",
-            "nxwright.language_server", "nxwright.mcp_server", "nxwright.project",
+            "nxwright.language_server", "nxwright.mcp_server", "nxwright.mcu",
+            "nxwright.project",
             "nxwright.source", "nxwright.testing", "nxwright.tft", "nxwright.tft.commands",
             "nxwright.tft.component_types", "nxwright.tft.decompiling",
             "nxwright.tft.decompiling.component_types", "nxwright.tft.instructions",
@@ -68,6 +69,8 @@ packages = ["nxwright", "nxwright.debug_adapter", "nxwright.drawing", "nxwright.
                       "component_defaults.toml", "attribute_descriptions.toml",
                       "attribute_ranges.toml"]
 "nxwright.mcp_server" = ["guide.md"]
+# The C++ MCU library, which `nxwright generate cpp-library` copies or finds.
+"nxwright.mcu" = ["cpp/*.h"]
 "nxwright.docs" = ["*.md"]
 
 # The contributors' writing guide, of no use to an agent working on an app.

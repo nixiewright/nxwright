@@ -10,7 +10,8 @@ a page's tables are passed those files along with the page file's text.
 with_included_tables then replaces each include table in the page file's
 parsed data with the tables of its file. table_place returns the file and
 the line of one of the page's tables, which is where an error about that
-table is reported."""
+table is reported. table_key_place returns the line of one of the table's
+keys instead."""
 from dataclasses import dataclass
 import tomllib
 
@@ -98,8 +99,27 @@ def table_place(path: str, text: str, included: tuple, table: int) -> tuple:
     components of an included file in the place of its include table. The
     line counts from 1. It is None for a table that is in none of these
     files, such as a generated variable's table."""
+    file, file_text, number = _table_in_its_file(path, text, included, table)
+    return file, (table_line(file_text, number) or None) if number is not None else None
+
+
+def table_key_place(path: str, text: str, included: tuple, table: int, key: str) -> tuple:
+    """Returns the (file, line) where one of a page's tables gives `key`.
+    `path`, `text`, `included`, and `table` are the same as for table_place.
+    If the table does not give the key, the line is the table's header. The
+    line is None for a table that is in none of the page's files."""
+    file, file_text, number = _table_in_its_file(path, text, included, table)
+    return file, (table_key_line(file_text, number, key) or None) if number is not None else None
+
+
+def _table_in_its_file(path: str, text: str, included: tuple, table: int) -> tuple:
+    """Returns (file, the file's text, the table's number in that file) for
+    one of a page's tables, with the arguments of table_place. The number
+    counts the file's own table headers from 0 (toml_lines.table_line). For
+    a table that is in none of the page's files, the file is the page file
+    and the number is None."""
     if not included or table == 0:
-        return path, table_line(text, table) or None
+        return path, text, table
     files, first = iter(included), 1
     # `own` is the number of `component` in the page file. `first` is the
     # number, among the page's tables, of the first table that `component`
@@ -109,10 +129,10 @@ def table_place(path: str, text: str, included: tuple, table: int) -> tuple:
         count = 1 if file is None else len(_component_tables(file))
         if table < first + count:
             if file is None:
-                return path, table_line(text, own) or None
-            return file.path, table_line(file.text, table - first) or None
+                return path, text, own
+            return file.path, file.text, table - first
         first += count
-    return path, None
+    return path, text, None
 
 
 def _is_include(table) -> bool:

@@ -448,6 +448,7 @@ A few more commands you will use:
 | `nxwright sound app beep.wav` | adds a sound |
 | `nxwright device app --rotation 90` | changes the screen model, rotation, or encoding |
 | `nxwright remove app font NotoSans20` | removes a page, picture, font, or media file |
+| `nxwright generate cpp app -o screen.h` | writes the ID of each page and component, for your MCU's code |
 | `nxwright replace app picture logo new-logo.png` | puts a new file in a resource's place, keeping its ID |
 | `nxwright rename app picture picture-0012 logo` | renames a page or a resource, and each use of its name |
 | `nxwright rescue rescue.tft --screen NX4832T035` | writes a file for an SD card, to recover a screen that no longer responds |
@@ -470,6 +471,7 @@ A few more commands you will use:
 - [docs/testing.md](https://github.com/nixiewright/nxwright/blob/main/docs/testing.md): testing your app.
 - [docs/simulator.md](https://github.com/nixiewright/nxwright/blob/main/docs/simulator.md): simulating your app.
 - [docs/mcu-emulator.md](https://github.com/nixiewright/nxwright/blob/main/docs/mcu-emulator.md): writing a program that emulates the microcontroller for the screen.
+- [docs/mcu-cpp.md](https://github.com/nixiewright/nxwright/blob/main/docs/mcu-cpp.md): the C++ library for your firmware, and the header with your app's IDs.
 - [docs/mcp.md](https://github.com/nixiewright/nxwright/blob/main/docs/mcp.md): letting an AI agent drive your app.
 - [docs/screen-code.md](https://github.com/nixiewright/nxwright/blob/main/docs/screen-code.md): how tests and the simulator run Nextion code.
 - [docs/format.md](https://github.com/nixiewright/nxwright/blob/main/docs/format.md): what is known of the Nextion Editor's project file.

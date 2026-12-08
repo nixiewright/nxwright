@@ -17,6 +17,7 @@ Bug reports, fixes, and documentation are welcome. For a larger change, open an 
   You only need to run the `pip install` command once. Its `-e` option makes the `nxwright` command run the code in your checkout. `--group test` installs pytest, and needs pip 25.1 or later.
 
 - pytest runs the tests on all of your computer's processors. To use only four of them, run `python -m pytest -n 4`.
+- The tests of the C++ MCU library compile small programs, and are skipped if your computer has no C++ compiler. To choose the compiler, set the environment variable `NXWRIGHT_TEST_CXX` to its name or its path. Otherwise the tests use the first of `c++`, `g++`, `clang++`, and `cl` on your path. For Microsoft's `cl`, its path inside Visual Studio is enough, and you do not need a developer command prompt.
 - The tests compare the project files nxwright writes byte for byte. If your change alters those files, that is a change of behaviour, so say so in the pull request.
 - For standard formats and protocols (images, fonts, QR codes, TOML, the Language Server Protocol), use a well-known, maintained library, and never write your own implementation. Get the maintainers' agreement before adding a new dependency.
 - If you add a folder of Python modules under `nxwright/`, also add it to the `packages` list in `pyproject.toml`. `tests/test_mcp_server.py` checks that list.
@@ -37,6 +38,7 @@ Bug reports, fixes, and documentation are welcome. For a larger change, open an 
   - `language_server/` answers a code editor's questions (`nxwright lsp`).
   - `debug_adapter/` debugs the code a test or a simulation runs (`nxwright debug-adapter`).
   - `mcp_server/` lets agents start and drive the simulator (`nxwright mcp`).
+  - `mcu/` has two libraries for the MCU, the program at the other end of the screen's serial line: one in Python, and one in C++ in `mcu/cpp/`. Both must give the exact bytes in `tests/mcu_scenarios.json`.
   - `tft/` compiles a project into a TFT file, turns a TFT file back into a source folder, and uploads a TFT file to a screen.
   - `cli.py` is the `nxwright` command.
 - `docs/`: the documentation.

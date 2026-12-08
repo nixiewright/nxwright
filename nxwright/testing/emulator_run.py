@@ -1,7 +1,7 @@
 """Running a source folder's app with its MCU emulator, in a test.
 
 An MCU emulator is a Python program that takes the microcontroller's place
-at the other end of the screen's serial line (nxwright/mcu.py). In the
+at the other end of the screen's serial line (nxwright/mcu/). In the
 simulator, the app and the emulator are two programs joined by a connection,
 and both run in real time.
 

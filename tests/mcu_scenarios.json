@@ -1,0 +1,368 @@
+{
+  "about": [
+    "The exact bytes of the operations of nxwright's MCU libraries. Every library, in every language, gives these bytes. Bytes are written in hexadecimal.",
+    "`instructions`: an operation on the object with the IDs `page` and `id`, and the instruction it returns, with its FF FF FF. A text is given as its bytes. An operation with `error` has no instruction: the library fails.",
+    "`streams`: bytes that came from the screen, the whole messages they start with, and the bytes left after them.",
+    "`messages`: one message, and what it decodes to: `touch`, `page_shown` (the page's ID), `number`, `text` (its bytes), `other` (its first byte and the bytes before its FF FF FF), or `error` for bytes that are not a message."
+  ],
+  "instructions": [
+    {
+      "operation": "set_number",
+      "page": 1,
+      "id": 5,
+      "attribute": "val",
+      "number": 30,
+      "bytes": "70 5b 31 5d 2e 62 5b 35 5d 2e 76 61 6c 3d 33 30 ff ff ff"
+    },
+    {
+      "operation": "set_number",
+      "page": 0,
+      "id": 1,
+      "attribute": "val",
+      "number": 0,
+      "bytes": "70 5b 30 5d 2e 62 5b 31 5d 2e 76 61 6c 3d 30 ff ff ff"
+    },
+    {
+      "operation": "set_number",
+      "page": 2,
+      "id": 17,
+      "attribute": "val",
+      "number": -1,
+      "bytes": "70 5b 32 5d 2e 62 5b 31 37 5d 2e 76 61 6c 3d 2d 31 ff ff ff"
+    },
+    {
+      "operation": "set_number",
+      "page": 250,
+      "id": 255,
+      "attribute": "val",
+      "number": 2147483647,
+      "bytes": "70 5b 32 35 30 5d 2e 62 5b 32 35 35 5d 2e 76 61 6c 3d 32 31 34 37 34 38 33 36 34 37 ff ff ff"
+    },
+    {
+      "operation": "set_number",
+      "page": 3,
+      "id": 4,
+      "attribute": "val",
+      "number": -2147483648,
+      "bytes": "70 5b 33 5d 2e 62 5b 34 5d 2e 76 61 6c 3d 2d 32 31 34 37 34 38 33 36 34 38 ff ff ff"
+    },
+    {
+      "operation": "set_number",
+      "page": 1,
+      "id": 0,
+      "attribute": "bco",
+      "number": 63488,
+      "bytes": "70 5b 31 5d 2e 62 5b 30 5d 2e 62 63 6f 3d 36 33 34 38 38 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 1,
+      "id": 5,
+      "attribute": "txt",
+      "text": "48 65 6c 6c 6f",
+      "bytes": "70 5b 31 5d 2e 62 5b 35 5d 2e 74 78 74 3d 22 48 65 6c 6c 6f 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "",
+      "bytes": "70 5b 30 5d 2e 62 5b 32 5d 2e 74 78 74 3d 22 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "73 61 79 20 22 68 69 22",
+      "bytes": "70 5b 30 5d 2e 62 5b 32 5d 2e 74 78 74 3d 22 73 61 79 20 5c 22 68 69 5c 22 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "61 5c 62",
+      "bytes": "70 5b 30 5d 2e 62 5b 32 5d 2e 74 78 74 3d 22 61 5c 5c 62 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "6f 6e 65 0d 0a 74 77 6f",
+      "bytes": "70 5b 30 5d 2e 62 5b 32 5d 2e 74 78 74 3d 22 6f 6e 65 5c 72 74 77 6f 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "63 61 66 e9",
+      "bytes": "70 5b 30 5d 2e 62 5b 32 5d 2e 74 78 74 3d 22 63 61 66 e9 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "path",
+      "text": "61 0d 0a 62 5c 22",
+      "bytes": "70 5b 30 5d 2e 62 5b 32 5d 2e 70 61 74 68 3d 22 61 5c 72 62 5c 5c 5c 22 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "ff ff",
+      "bytes": "70 5b 30 5d 2e 62 5b 32 5d 2e 74 78 74 3d 22 ff ff 22 ff ff ff"
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "ff ff ff",
+      "error": true
+    },
+    {
+      "operation": "set_text",
+      "page": 0,
+      "id": 2,
+      "attribute": "txt",
+      "text": "61 62 ff ff ff 63 64",
+      "error": true
+    },
+    {
+      "operation": "get",
+      "page": 1,
+      "id": 5,
+      "attribute": "txt",
+      "bytes": "67 65 74 20 70 5b 31 5d 2e 62 5b 35 5d 2e 74 78 74 ff ff ff"
+    },
+    {
+      "operation": "get",
+      "page": 0,
+      "id": 0,
+      "attribute": "bco",
+      "bytes": "67 65 74 20 70 5b 30 5d 2e 62 5b 30 5d 2e 62 63 6f ff ff ff"
+    },
+    {
+      "operation": "get",
+      "page": 12,
+      "id": 34,
+      "attribute": "val",
+      "bytes": "67 65 74 20 70 5b 31 32 5d 2e 62 5b 33 34 5d 2e 76 61 6c ff ff ff"
+    }
+  ],
+  "streams": [
+    {
+      "bytes": "",
+      "messages": [],
+      "rest": ""
+    },
+    {
+      "bytes": "65 01 05 01 ff ff ff",
+      "messages": [
+        "65 01 05 01 ff ff ff"
+      ],
+      "rest": ""
+    },
+    {
+      "bytes": "65 01 05 01 ff ff ff 71 ff ff ff ff ff ff ff 70 48 65 6c 6c 6f ff ff ff 88 ff ff ff 66 02 ff ff ff",
+      "messages": [
+        "65 01 05 01 ff ff ff",
+        "71 ff ff ff ff ff ff ff",
+        "70 48 65 6c 6c 6f ff ff ff",
+        "88 ff ff ff",
+        "66 02 ff ff ff"
+      ],
+      "rest": ""
+    },
+    {
+      "bytes": "71 ff ff ff ff",
+      "messages": [],
+      "rest": "71 ff ff ff ff"
+    },
+    {
+      "bytes": "71 ff ff ff ff ff ff",
+      "messages": [],
+      "rest": "71 ff ff ff ff ff ff"
+    },
+    {
+      "bytes": "71 ff ff ff ff ff ff ff 71 ff ff ff ff ff ff ff",
+      "messages": [
+        "71 ff ff ff ff ff ff ff",
+        "71 ff ff ff ff ff ff ff"
+      ],
+      "rest": ""
+    },
+    {
+      "bytes": "88 ff ff ff 70 48 65 6c",
+      "messages": [
+        "88 ff ff ff"
+      ],
+      "rest": "70 48 65 6c"
+    },
+    {
+      "bytes": "67 00 ff 00 ff 01 ff ff ff 65 00 02 00 ff ff ff",
+      "messages": [
+        "67 00 ff 00 ff 01 ff ff ff",
+        "65 00 02 00 ff ff ff"
+      ],
+      "rest": ""
+    },
+    {
+      "bytes": "70 61 62 ff ff",
+      "messages": [],
+      "rest": "70 61 62 ff ff"
+    },
+    {
+      "bytes": "68 ff ff ff ff 00 ff ff ff 88 ff ff ff",
+      "messages": [
+        "68 ff ff ff ff 00 ff ff ff",
+        "88 ff ff ff"
+      ],
+      "rest": ""
+    },
+    {
+      "bytes": "68 ff ff ff ff 00 ff ff",
+      "messages": [],
+      "rest": "68 ff ff ff ff 00 ff ff"
+    }
+  ],
+  "messages": [
+    {
+      "bytes": "65 01 05 01 ff ff ff",
+      "touch": {
+        "page": 1,
+        "id": 5,
+        "pressed": true
+      }
+    },
+    {
+      "bytes": "65 00 02 00 ff ff ff",
+      "touch": {
+        "page": 0,
+        "id": 2,
+        "pressed": false
+      }
+    },
+    {
+      "bytes": "65 ff ff 01 ff ff ff",
+      "touch": {
+        "page": 255,
+        "id": 255,
+        "pressed": true
+      }
+    },
+    {
+      "bytes": "66 02 ff ff ff",
+      "page_shown": 2
+    },
+    {
+      "bytes": "66 ff ff ff ff",
+      "page_shown": 255
+    },
+    {
+      "bytes": "71 1e 00 00 00 ff ff ff",
+      "number": 30
+    },
+    {
+      "bytes": "71 ff ff ff ff ff ff ff",
+      "number": -1
+    },
+    {
+      "bytes": "71 00 00 00 80 ff ff ff",
+      "number": -2147483648
+    },
+    {
+      "bytes": "71 ff ff ff 7f ff ff ff",
+      "number": 2147483647
+    },
+    {
+      "bytes": "70 48 65 6c 6c 6f ff ff ff",
+      "text": "48 65 6c 6c 6f"
+    },
+    {
+      "bytes": "70 ff ff ff",
+      "text": ""
+    },
+    {
+      "bytes": "70 63 61 66 e9 ff ff ff",
+      "text": "63 61 66 e9"
+    },
+    {
+      "bytes": "88 ff ff ff",
+      "other": {
+        "code": 136,
+        "data": ""
+      }
+    },
+    {
+      "bytes": "1a ff ff ff",
+      "other": {
+        "code": 26,
+        "data": ""
+      }
+    },
+    {
+      "bytes": "01 ff ff ff",
+      "other": {
+        "code": 1,
+        "data": ""
+      }
+    },
+    {
+      "bytes": "67 00 ff 00 ff 01 ff ff ff",
+      "other": {
+        "code": 103,
+        "data": "00 ff 00 ff 01"
+      }
+    },
+    {
+      "bytes": "68 ff ff ff ff 00 ff ff ff",
+      "other": {
+        "code": 104,
+        "data": "ff ff ff ff 00"
+      }
+    },
+    {
+      "bytes": "",
+      "error": true
+    },
+    {
+      "bytes": "ff ff ff",
+      "error": true
+    },
+    {
+      "bytes": "88 ff ff",
+      "error": true
+    },
+    {
+      "bytes": "65 01 05 ff ff ff",
+      "error": true
+    },
+    {
+      "bytes": "66 ff ff ff",
+      "error": true
+    },
+    {
+      "bytes": "71 01 02 03 ff ff ff",
+      "error": true
+    },
+    {
+      "bytes": "88 ff ff ff 88 ff ff ff",
+      "error": true
+    },
+    {
+      "bytes": "65 01 05 01 ff ff ff 88 ff ff ff",
+      "error": true
+    },
+    {
+      "bytes": "70 61 62 ff ff ff 63 64 ff ff ff",
+      "error": true
+    }
+  ]
+}

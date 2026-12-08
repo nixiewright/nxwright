@@ -44,11 +44,66 @@ The line has the members of pyserial's `Serial` that an emulator needs, so code 
 - If `timeout` passes before a read has all its bytes, the read returns the bytes that have come, which may be none.
 - When the simulation ends, a read or a write raises `mcu.LineClosed`. Catch it to end your program.
 - To wait, use `line.sleep` or a read's `timeout`, and do not use `time.sleep`. When a test runs your app and the emulator on a simulated clock, `time.sleep` still waits for real, and the simulated clock stands still meanwhile ([Testing the emulator](#testing-the-emulator)).
-- Some of the screen's messages can contain FF bytes, so `read_until` may stop inside them. For example, the reply to a `get` of a number is 8 bytes long and can contain FF bytes, so read it with `line.read(8)`.
+- Some of the screen's messages can contain FF bytes, so `read_until` may stop inside them. For example, the reply to a `get` of a number is 8 bytes long and can contain FF bytes, so read it with `line.read(8)`, or cut the bytes with `mcu.split_messages` ([Pages and components by their IDs](#pages-and-components-by-their-ids)).
+
+## Pages and components by their IDs
+
+```python
+from nxwright import mcu
+
+screen = mcu.screen_objects("app")
+save = screen.component("home", "save")
+
+with mcu.open(listen=7000) as line:
+    line.write(mcu.set_attribute(save, "txt", "Save"))
+    waiting = b""
+    while True:
+        waiting += line.read(line.in_waiting or 1)
+        messages, waiting = mcu.split_messages(waiting)
+        for message in messages:
+            decoded = mcu.decode(message)
+            if decoded == mcu.Touch(save, pressed=True):
+                line.write(mcu.set_attribute(save, "txt", "Saved"))
+```
+
+This emulator changes the text of a button when the button is pressed.
+
+The screen knows a page or a component by its ID, and a touch arrives as the page's ID and the component's ID ([Sending the component's ID](simulator.md#sending-the-components-id)). An ID typed into the emulator's code can become wrong when you add, remove, or move a component. `mcu.screen_objects` reads the IDs from your source folder, and gives you each page and each component as a `mcu.ScreenObject`, which has its page's ID and its own ID. `nxwright generate` writes the same IDs for a firmware ([commands.md](commands.md#generate)), and the C++ library has the same functions ([mcu-cpp.md](mcu-cpp.md)), so you can write an emulator and a firmware the same way.
+
+| Name | What it does |
+| --- | --- |
+| `screen_objects(source_folder)` | Reads the source folder, and returns its pages and components. |
+| `screen.page(name)` | Returns a page. |
+| `screen.component(page, name)` | Returns a component of a page. |
+| `set_attribute(object, attribute, value)` | Returns the instruction that sets an attribute to a whole number or to a text, such as `p[0].b[3].txt="Save"`, with its FF FF FF. |
+| `get_attribute(object, attribute)` | Returns the instruction that reads an attribute, such as `get p[0].b[3].txt`, with its FF FF FF. |
+| `split_messages(data)` | Cuts the bytes that the screen sent into whole messages. Returns the messages, and the bytes that come after them. |
+| `decode(message)` | Decodes a message into a `Touch`, a `PageShown`, a `Number`, a `Text`, or an `Other`. |
+| `END` | The FF FF FF that ends each instruction and each message. |
+
+- A page or a component is found by its `mcu_name`, or by its `name` if its page file gives no `mcu_name` ([Page files](source-folder.md#page-files)). The names are plain text here, so a name such as `b 0` works too.
+- A `ScreenObject` has `page` and `id`, the two IDs. One that `screen_objects` returned also has `name`, the name on the screen, and `text_size`, the most bytes its text can have, or `None` for an object without a text. Two `ScreenObject`s with the same IDs are equal.
+- `screen_objects` raises `NxwrightError`, which is a `ValueError`, for a folder that makes `nxwright generate` fail, such as one where two components of a page have the same name for MCU code.
+- `set_attribute` writes a text in the project's encoding. It adds the backslashes that the screen needs before a `"` or a `\`, and writes a carriage return followed by a line feed as `\r`, the screen's escape for that pair.
+- A text whose bytes contain FF FF FF raises `ValueError`, because the screen would end the instruction at those bytes.
+- The attribute's name is not checked. If the component does not have that attribute, the screen answers with its own error.
+- While the screen shows another page, an instruction reaches a component only if the component has global scope ([The arrays `p[]` and `b[]`](screen-code.md#the-arrays-p-and-b)).
+- `decode` raises `ValueError` for bytes that are not one whole message.
+- An emulator that calls `screen_objects` also needs the packages that nxwright depends on ([Running the emulator](#running-the-emulator)).
+
+`decode` returns one of these:
+
+| Type | The message | Members |
+| --- | --- | --- |
+| `Touch` | A component was pressed or released, and its event sends its ID. | `object`, and `pressed`: `True` for a press, `False` for a release |
+| `PageShown` | The page that the screen shows, in reply to `sendme`. | `page` |
+| `Number` | A number, such as the reply to a `get` of a number. | `value` |
+| `Text` | A text, such as the reply to a `get` of a text. | `data`, the text's bytes in the project's encoding |
+| `Other` | Any other message, such as the screen's "ready", whose code is 0x88. | `code`, the message's first byte, and `data`, the bytes between that byte and the FF FF FF |
 
 ## Running the emulator
 
-The emulator needs nxwright installed in the Python environment that runs it, and nothing else, because `nxwright.mcu` uses only Python's standard library.
+The emulator needs nxwright installed in the Python environment that runs it. It needs the packages that nxwright depends on only if it calls `mcu.screen_objects`, because the rest of `nxwright.mcu` loads only Python's standard library.
 
 ### Started with the simulation
 

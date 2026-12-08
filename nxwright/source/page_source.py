@@ -7,6 +7,8 @@ table per component, in ID order. Each table has:
   type     its type as a readable name (or the type number, if unknown)
   events   the events it has, with or without code; left out when they are
            its type's default events
+  mcu_name its name for MCU code, if it has one of its own (mcu_names.py);
+           the build does not write this key into the project
 then its attributes by their names in the Editor. Attributes equal to the
 type's default are left out, except x, y, w, and h (see component_defaults.py).
 An object whose attributes differ from its type's defaults in name or order,
@@ -64,6 +66,7 @@ from nxwright.project.page_block import HEADER_SIZE, Attribute, Event, Marker, P
 from nxwright.project.page_header import (HEADER_21, NO_LOCK_PASSWORD, SYSTEM_PAGES, PageHeader,
                                          header_16, header_40, page_header_of)
 from nxwright.source.defines import filled
+from nxwright.source.mcu_names import MCU_NAME_KEY
 from nxwright.source.page_includes import read_included, table_place, with_included_tables
 from nxwright.source.content_sorts import CANNOT_BE_KEPT, KEPT, MAY_BE_LOST, WRITTEN_OTHERWISE
 from nxwright.source.nx_files import (CODE_INDENT, EVENT_COMMENT_MARKER, EventBlock, PageFiles,
@@ -93,7 +96,7 @@ _PLAYED_KINDS = {TYPES_BY_NAME["gmov"]: ANIMATION, TYPES_BY_NAME["video"]: VIDEO
 # Keys of a <page>.page.toml table that are not attributes.
 _TABLE_KEYS = ("name", "type", "defaults", "events", "kept_events", "kept_attributes",
                "system_page", "locked",
-               "lock_password_hash", "header_21")
+               "lock_password_hash", "header_21", MCU_NAME_KEY)
 # The keys of the [page] table that give the page header (page_header.py).
 _HEADER_KEYS = ("system_page", "locked", "lock_password_hash", "header_21")
 # Attributes the build derives (see _derived_values). A table gives one only
@@ -372,7 +375,8 @@ def page_data(text: str, page_name: str, defines: dict, included: tuple) -> dict
         if not isinstance(table, dict):
             return table
         try:
-            return filled(table, defines, _FIXED_KEYS, table.get("name", "table %d" % index))
+            return filled(table, defines, _FIXED_KEYS, table.get("name", "table %d" % index),
+                          as_written=(MCU_NAME_KEY,))
         except NxwrightError as error:
             error.table = index
             place_in_page_file(error, page_name, text, included)

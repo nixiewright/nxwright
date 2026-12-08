@@ -15,8 +15,9 @@ import serial
 from nxwright.debug_adapter import adapter as adapter_module
 from nxwright.debug_adapter import bridge as bridge_module
 from nxwright.debug_adapter import serial_port as serial_port_module
-from nxwright.debug_adapter.serial_port import (REPLY_LENGTHS, LoggedPieces, SerialLink,
-                                                SerialPort, port_names, screen_rate)
+from nxwright.debug_adapter.serial_port import (LoggedPieces, SerialLink, SerialPort,
+                                                port_names, screen_rate)
+from nxwright.mcu.messages import REPLY_LENGTHS
 from nxwright.tft.upload import RATES_TRIED
 from tests.test_live_debugging import _PATIENCE, LiveTestCase
 from tests.test_simulation import table

@@ -11,7 +11,7 @@ import * as path from "path";
 export const PYTHON_DEBUGGER_EXTENSION = "ms-python.debugpy";
 export const PYTHON_DEBUGGER_TYPE = "debugpy";
 // The environment variable that gives an emulator the address to connect to
-// (nxwright/mcu.py).
+// (nxwright/mcu/).
 export const ADDRESS_VARIABLE = "NXWRIGHT_MCU";
 
 // A launch configuration of the Python debugger that runs an emulator.

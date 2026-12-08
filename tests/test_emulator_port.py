@@ -2,7 +2,7 @@
 (debug_adapter/emulator_port.py): the port on its own, a SerialLink that
 uses it, the port through the debug adapter, and the port joined to a real
 screen. The tests connect to the port with the library that an emulator uses
-(nxwright/mcu.py). The last tests cover what the language server returns
+(nxwright/mcu/). The last tests cover what the language server returns
 about a project's MCU emulator."""
 import os
 import socket

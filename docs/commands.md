@@ -280,6 +280,7 @@ The check also warns of likely mistakes that the build accepts. Each warning giv
 - `event-left-out`, in nxlang: an event exists in a file, for a component that is missing on the page that includes that file. The page is built without the event. The warning points at the page and its include line. Use the keyword `partial` at the end of the include line if the missing component is intentional, or `strict` to make the build fail instead ([Includes](language.md#includes)).
 - `event-unused`, in nxlang: an event exists in a file, for a component that does not exist in any of pages that include that file. Its heading probably has a typo. Use `partial` on the include line of every page that includes the file to remove this warning.
 - `page-place`: a page file gives the page an `x`, `y`, `w`, or `h` that does not match the screen. The build makes the page fill the screen, whatever these values are.
+- `mcu-name`: an `mcu_name` of a page file, or the `mcu_namespace` of `app.toml`, is not a valid name. The warning also shows when an `mcu_name` gives two pages, or two components of one page, the same name in MCU code ([Page files](source-folder.md#page-files)). `nxwright build` and `nxwright compile` print this warning too, and still write their files.
 - `text-cut`, in nxlang: a line that puts a text into one of nxlang's hidden variables, when the text may be too long for the variable and get cut. The warning shows only when a part of the text is a component's text, or a hidden variable with room for more than 255 bytes, such as a parameter that a caller gave a long text. The warning gives how many bytes the text may need. To keep the whole text, use a variable component with a `txt_maxl` of that size.
 - `sound-file-form`: a sound file without the `hmic` chunk that the Nextion Editor's Audio panel writes, or whose chunk has a check value that does not match its samples. The warning shows on the line of `app.toml` that gives the sound. The Nextion Editor accepts such a file, but a screen might check the value. `nxwright sound` writes the chunk and its check value.
 - `svg-declared-value`: an SVG picture, or a file it uses, declares a value such as `--ACCENT: #00ff00` that differs from the define's default in `app.toml`. Other SVG viewers show the value in the SVG, but nxwright draws the default from the project ([SVG pictures](source-folder.md#svg-pictures)).
@@ -377,6 +378,64 @@ nxwright new-emulator app
 
 - Without a file, the program is `mcu/main.py`, in a folder beside the source folder. To put it elsewhere, give its path from the source folder, with forward slashes, as in `nxwright new-emulator app emulator/main.py`.
 - The command fails, and writes nothing, if `app.toml` already has an `[mcu]` table, or if the file already exists.
+
+## generate
+
+```
+nxwright generate cpp app -o screen.h
+nxwright generate json app -o screen.json
+nxwright generate cpp-library -o include/
+```
+
+`generate` writes what MCU code needs to know about your project: the ID of each page and of each component, with its name. MCU code is the code of the program at the other end of the screen's serial line.
+
+The screen knows a page or a component by its ID. When a component is touched, for example, the screen sends the page's ID and the component's ID ([Sending the component's ID](simulator.md#sending-the-components-id)). A page's ID is its position in the `pages` of `app.toml`, counted from 0, and a component's ID is its position among the components of its page, counted from 1. So an ID changes when you add, remove, or move a component. Run `generate` from your firmware's build, so that the firmware always has the current IDs.
+
+- The first argument is the kind of output.
+- `cpp` writes a C++ header with an entry for each page and each component, such as `nxwright::screen::home::title`, for nxwright's C++ library ([mcu-cpp.md](mcu-cpp.md)).
+  - `--with names` and `--with text-sizes` add a field to every entry: its name on the screen, and the most bytes its text can have. Without an option, an entry is its two IDs.
+  - A page or a component is left out of the header if C++ does not accept its name. Give it an `mcu_name` to get it into the header ([The header](mcu-cpp.md#the-header)).
+- `cpp-library` is for getting nxwright's C++ library, which the header includes, into your build. It does not accept a source folder. `-o include/` copies the library's headers into the folder `include/`, and `--print-path` prints the folder of the headers that came with nxwright ([Getting the library into your build](mcu-cpp.md#getting-the-library-into-your-build)).
+- `json` is for a generator of your own, and does not accept `--with`, because it always has everything:
+
+  ```
+  {
+    "generated_by": "nxwright generate",
+    "format": 1,
+    "namespace": "screen",
+    "pages": [
+      {
+        "id": 0,
+        "name": "home",
+        "components": [
+          {
+            "id": 1,
+            "name": "b 0",
+            "mcu_name": "save",
+            "type": "button",
+            "text_size": 10
+          },
+          {
+            "id": 2,
+            "name": "tick",
+            "type": "timer"
+          }
+        ]
+      }
+    ]
+  }
+  ```
+
+  - `namespace` is the `mcu_namespace` of `app.toml`, or `screen` without one ([app.toml](source-folder.md#apptoml)).
+  - `mcu_name` is there only for a page or a component whose page file gives one ([Page files](source-folder.md#page-files)).
+  - `type` is the component's type, written the same way as in a page file.
+  - `text_size` is the most bytes the component's `txt` can have, which is its `txt_maxl`. A component without a text has no `text_size`.
+  - `format` is the version of this layout. It goes up when a program written for the previous layout could no longer read the file.
+  - The hidden variables and hotspots that nxlang adds to a page are not listed ([nxlang-compiled.md](nxlang-compiled.md)).
+- `-o` gives the file to write. The command replaces that file without a prompt, because a firmware's build runs the command every time, but only if `nxwright generate` wrote the file. For any other file, the command fails and leaves the file as it is.
+- A file that already has the new content is left untouched, so that your build tool does not compile again what depends on it.
+- The command fails, and writes nothing, if a name for MCU code is not valid, or if two pages, or two components of one page, have the same name in MCU code. `nxwright check` lists each of these problems ([Warnings](#warnings), `mcu-name`).
+- `--define NAME=VALUE` changes a define's value for this output ([build](#build)). A component's `txt_maxl` can take a define's value, so pass the same values that you build the app with.
 
 ## picture
 

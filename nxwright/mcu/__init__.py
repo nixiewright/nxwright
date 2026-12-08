@@ -32,13 +32,31 @@ the simulated clock stands still meanwhile.
     port of this computer. In the simulator, connect the MCU port over TCP
     to 127.0.0.1:7000.
 
-This module uses only Python's standard library, so that an emulator's own
-Python environment needs nothing but nxwright.
+The package also has what an emulator needs to work with a project's pages
+and components, and with the screen's messages:
+  - objects.py: screen_objects reads a source folder, and returns each page
+    and each component as a ScreenObject, which has its two IDs.
+    set_attribute and get_attribute return the instructions that set and
+    read an attribute through a ScreenObject.
+  - messages.py: split_messages cuts the bytes that the screen sent into
+    messages, and decode returns a message's content as an object, such as
+    a Touch.
+This module has all of these names too, as in `mcu.screen_objects`.
+
+Importing this module loads only Python's standard library, so that an
+emulator's own Python environment needs nothing but nxwright.
+
+The C++ library, for a firmware, is in the folder cpp beside these modules.
 """
 import os
 import select
 import socket
 import time
+
+from nxwright.mcu.messages import (Number, Other, PageShown, Text, Touch, decode,
+                                   split_messages)
+from nxwright.mcu.objects import (END, ScreenObject, ScreenObjects, get_attribute,
+                                  screen_objects, set_attribute)
 
 # The environment variable that gives the address of the simulation to
 # connect to, written as host:port.

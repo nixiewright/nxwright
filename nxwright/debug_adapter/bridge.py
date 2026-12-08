@@ -30,7 +30,8 @@ for each of these instructions and answers.
 import re
 import threading
 
-from nxwright.debug_adapter.serial_port import REPLY_LENGTHS, RATES, piece_end
+from nxwright.debug_adapter.serial_port import RATES
+from nxwright.mcu.messages import REPLY_LENGTHS, piece_end
 from nxwright.testing.simulation_log import END, hex_bytes
 from nxwright.tft.upload import pause
 

@@ -33,6 +33,11 @@ jobs:
         run: python -m pip install . --group test
       - name: nxwright's tests
         run: python -m pytest
+        env:
+          # The tests of the C++ MCU library compile small programs, and
+          # are skipped on a computer without a C++ compiler. Every runner
+          # has one, so here a test that finds none fails.
+          NXWRIGHT_TEST_CXX_REQUIRED: "1"
       - name: The demo's tests
         run: python run.py test examples/thermostat/tests
       # The tool drives the Nextion Editor, a Windows program, and its tests

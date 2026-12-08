@@ -1,4 +1,4 @@
-"""The screen's serial line for an MCU emulator (nxwright/mcu.py), against a
+"""The screen's serial line for an MCU emulator (nxwright/mcu/), against a
 socket that stands in for the simulation."""
 import os
 import socket
@@ -257,7 +257,8 @@ class ImportTest(unittest.TestCase):
         # An emulator's own Python environment may lack what the rest of
         # nxwright needs. So importing nxwright.mcu may load only modules of
         # Python's standard library, the nxwright package, and nxwright.mcu
-        # itself. What Python loads when it starts does not count.
+        # itself, with the modules of its own folder. What Python loads when
+        # it starts does not count.
         def loaded(statement: str) -> set:
             listing = statement + "; import sys; print('\\n'.join(sorted(sys.modules)))"
             output = subprocess.run([sys.executable, "-c", listing], capture_output=True,
@@ -266,7 +267,8 @@ class ImportTest(unittest.TestCase):
             return set(output.split())
         added = loaded("import nxwright.mcu") - loaded("pass")
         others = sorted(name for name in added - {"nxwright", "nxwright.mcu"}
-                        if name.partition(".")[0] not in sys.stdlib_module_names)
+                        if name.partition(".")[0] not in sys.stdlib_module_names
+                        and not name.startswith("nxwright.mcu."))
         self.assertEqual(others, [])
 
 

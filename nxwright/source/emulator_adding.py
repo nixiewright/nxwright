@@ -1,5 +1,5 @@
 """Adding an MCU emulator to a source folder: a first Python program that
-emulates the MCU (nxwright/mcu.py), and the [mcu] table of app.toml that
+emulates the MCU (nxwright/mcu/), and the [mcu] table of app.toml that
 gives the program's path (mcu_table.py)."""
 from pathlib import Path
 

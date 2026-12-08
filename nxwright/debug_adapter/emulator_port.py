@@ -1,7 +1,7 @@
 """The MCU port of a project's MCU emulator, for a simulation's serial line.
 
 An MCU emulator is a Python program that emulates the microcontroller at the
-other end of the screen's serial line (nxwright/mcu.py). An EmulatorPort
+other end of the screen's serial line (nxwright/mcu/). An EmulatorPort
 listens for it on this computer, on a port number the system picks, for as
 long as the port is the simulation's MCU port. Whatever program connects is
 the emulator. When that program leaves, the port keeps listening, and the

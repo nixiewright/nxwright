@@ -36,8 +36,7 @@ but that are likely mistakes. Each has a rule's name:
     (page_source.compile_page_files). `partial` on one of the page's lines
     including the file says that this is on purpose, and removes the
     warning. `strict` there makes the build refuse the page instead. The
-    build and the compile print it too
-    (left_out_event_warnings).
+    build and the compile print it too (build_warnings).
   - event-unused, in nxlang: an event of an included file whose object
     no page including it has, which is probably a typo in its heading. As
     with event-left-out, `partial` removes it, but only when every page
@@ -51,18 +50,27 @@ but that are likely mistakes. Each has a rule's name:
   - page-place, in either language: a page file's x, y, w, or h of its
     page that is not the screen's place and size, on its line. The build
     gives the page the screen's instead, as the Nextion Editor compiles it.
+  - mcu-name, in either language: an `mcu_name` of a page file, or
+    app.toml's `mcu_namespace`, that is not valid, and an `mcu_name` that
+    gives two pages, or two components of one page, the same name for MCU
+    code (mcu_names.py). The warning is on the
+    line that gives the key. For a component of an included file, that
+    line is in the included file. The build and the compile print it too
+    (build_warnings).
 A file the build would refuse gets no warnings: its errors come first.
 
 `warnings` gives the warnings of the whole folder. A code editor, which
 checks one page at a time, finds them in two parts instead:
   - page_warnings, the warnings that can be found by reading one page alone:
     left-to-right, unused-function, number-past-32-bits, event-never-runs,
-    attribute-reads-0, and page-place, for that page's code and its page
-    file;
+    attribute-reads-0, page-place, and mcu-name, for that page's code and
+    its page file;
   - shared_warnings, the others. Three rules need the code of several
     pages: unused-constant, event-left-out, and event-unused. The code of
     program.nx and of the files it includes belongs to no page, so its
-    left-to-right and number-past-32-bits warnings are found here too.
+    left-to-right and number-past-32-bits warnings are found here too. So
+    are the mcu-name warnings about app.toml, and about two pages with the
+    same name.
 
 Three rules find an error the build refuses too, which the checks show
 without building, each on the line of app.toml that lists the file's
@@ -92,12 +100,15 @@ from nxwright.project.media_files import VIDEO_HEAD_SIZE, sound_file_problem, so
 from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
 from nxwright.project.pictures import picture_problem
 from nxwright.project.screen_arithmetic import int32
-from nxwright.project.toml_lines import key_line
+from nxwright.project.toml_lines import key_line, table_key_line
 from nxwright.source.nx_files import (FUNCTION_HEADING, PageFiles, event_blocks,
                                       read_event_heading, read_nx_file, read_page_files)
 from nxwright.source.device_keys import screen_model, settings_from_keys
+from nxwright.source.mcu_names import (MCU_NAME_KEY, MCU_NAMESPACE_KEY, mcu_namespace_problem,
+                                       page_clashes, page_name_problems)
+from nxwright.source.page_includes import table_key_place
 from nxwright.source.page_source import (page_data, page_nx_path, page_toml_path,
-                                         read_page_data)
+                                         read_page_data, read_page_file)
 from nxwright.source.source_folder import (check_picture_file, check_picture_source, code_files,
                                            is_svg_picture, line_naming, page_code_files,
                                            picture_file, picture_source_file, reads_picture,
@@ -149,8 +160,10 @@ def warnings(app: dict, read) -> list:
         return (_unused_constants(files, read) + _unused_functions(files, read)
                 + _numbers_past_32_bits(files, read) + _events_never_run(app, read)
                 + _attributes_reading_0(app, read)
-                + _left_out_events(app, read) + _page_places(app, read))
-    return _left_to_right(app, read) + _events_never_run(app, read) + _page_places(app, read)
+                + _left_out_events(app, read) + _page_places(app, read)
+                + mcu_name_findings(app, read))
+    return (_left_to_right(app, read) + _events_never_run(app, read) + _page_places(app, read)
+            + mcu_name_findings(app, read))
 
 
 def page_warnings(app: dict, read, page: str) -> list:
@@ -176,7 +189,8 @@ def page_warnings(app: dict, read, page: str) -> list:
     else:
         found = _left_to_right_in_file(page_nx_path(page), read)
     return (found + _events_never_run_on_page(app, read, page, nxwright_defaults())
-            + _page_place_warnings(app, read, page, _screen_size(app)))
+            + _page_place_warnings(app, read, page, _screen_size(app))
+            + _mcu_names_on_page(read, page))
 
 
 def shared_warnings(app: dict, read) -> list:
@@ -189,8 +203,8 @@ def shared_warnings(app: dict, read) -> list:
         found = _unused_constants(files, read)
         for path in files[None]:
             found += _numbers_past_32_bits_in_file(path, read)
-        return found + _left_out_events(app, read)
-    return _left_to_right_in_file("program.nx", read)
+        return found + _left_out_events(app, read) + _mcu_names_of_folder(app, read)
+    return _left_to_right_in_file("program.nx", read) + _mcu_names_of_folder(app, read)
 
 
 def _screen_size(app: dict):
@@ -239,6 +253,62 @@ def _page_place_warnings(app: dict, read, page: str, size) -> list:
                 "%s's %s is %s, but the Nextion Editor makes every page fill its screen, "
                 "%d by %d at 0, 0, so the build uses %d"
                 % (page, key, table[key], width, height, built), "page-place"))
+    return found
+
+
+def mcu_name_findings(app: dict, read) -> list:
+    """Returns the mcu-name warning Findings of the folder whose settings
+    are `app` and whose files `read(path)` returns. A problem in a file
+    that several pages include gets one warning."""
+    found = _mcu_names_of_folder(app, read)
+    for page in app["pages"]:
+        for finding in _mcu_names_on_page(read, page):
+            if finding not in found:
+                found.append(finding)
+    return found
+
+
+def _mcu_names_on_page(read, page: str) -> list:
+    """Returns the mcu-name warning Findings that can be found by reading
+    the page `page` alone (mcu_names.page_name_problems). Each is on the
+    line that gives the `mcu_name`, in the page file or in the file it
+    includes that has the table."""
+    path = page_toml_path(page)
+    try:
+        text, included = read_page_file(read, page)
+        data = page_data(text, page, None, included)
+    except (OSError, NxwrightError, tomllib.TOMLDecodeError):
+        return []   # the check reports the file
+    components = data.get("component", [])
+    tables = [data.get("page")] + (components if isinstance(components, list) else [])
+    found = []
+    for number, message in page_name_problems(tables):
+        file, line = table_key_place(path, text, included, number, MCU_NAME_KEY)
+        found.append(Finding(file, line or 0, WARNING, message, "mcu-name"))
+    return found
+
+
+def _mcu_names_of_folder(app: dict, read) -> list:
+    """Returns the mcu-name warning Findings that are not about one page
+    alone: app.toml's `mcu_namespace` when it is not valid, on its line, and
+    each page that has the same name for MCU code as another page, on the
+    line of its page file that gives its `mcu_name`."""
+    found = []
+    problem = (mcu_namespace_problem(app[MCU_NAMESPACE_KEY]) if MCU_NAMESPACE_KEY in app
+               else None)
+    if problem is not None:
+        found.append(Finding("app.toml", key_line(read("app.toml"), MCU_NAMESPACE_KEY), WARNING,
+                             problem, "mcu-name"))
+    texts, tables = {}, {}
+    for page in app["pages"]:
+        try:
+            texts[page] = read(page_toml_path(page))
+            tables[page] = page_data(texts[page], page, None, ()).get("page")
+        except (OSError, NxwrightError, tomllib.TOMLDecodeError):
+            tables[page] = None     # the check reports the file
+    for page, message in page_clashes(tables):
+        found.append(Finding(page_toml_path(page), table_key_line(texts[page], 0, MCU_NAME_KEY),
+                             WARNING, message, "mcu-name"))
     return found
 
 
@@ -517,18 +587,19 @@ def _attributes_reading_0_on_page(app: dict, read, page: str) -> list:
     return found
 
 
-def left_out_event_warnings(app: dict, read, folder=None) -> list:
-    """Returns the event-left-out and event-unused warnings of the
-    folder whose settings are `app` and whose files `read(path)` returns.
-    Each warning is text that gives its place and its message, such as
+def build_warnings(app: dict, read, folder=None) -> list:
+    """Returns the warnings to print when a command builds a project from
+    the folder whose settings are `app` and whose files `read(path)`
+    returns. The event-left-out and event-unused warnings are printed
+    because a left-out event changes what the project contains. The
+    mcu-name warnings are printed because the build does not use the names
+    for MCU code, so a mistake in one would otherwise go unnoticed. Each
+    warning is text that gives its place and its message, such as
     "demo\\pages\\lib\\shared.nx:4: ...", and each place starts with `folder`,
-    the source folder as the user gave it (place_text). The commands that
-    build a project from a folder print the warnings, since a left-out event
-    changes what the project contains."""
-    if app["language"] != "nxlang":
-        return []
+    the source folder as the user gave it (place_text)."""
+    findings = _left_out_events(app, read) if app["language"] == "nxlang" else []
     return ["%s: %s" % (place_text(finding.file, finding.line, folder), finding.message)
-            for finding in _left_out_events(app, read)]
+            for finding in findings + mcu_name_findings(app, read)]
 
 
 @dataclass

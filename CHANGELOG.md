@@ -4,6 +4,14 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.4] - 2026-12-06
+
+- The new command `nxwright generate` writes the ID of each page and component, as a C++ header or as JSON, for your MCU's code.
+- A new C++ library, and `nxwright.mcu` in Python, can set and read a component's attributes through its IDs, and decode the screen's messages.
+- A firmware compiled for a PC can now connect to the simulator, with the C++ library's `SimulatorLine`.
+- A page or a component can now have an `mcu_name`, a name for MCU code, and `app.toml` can have an `mcu_namespace`, a name for the whole app.
+- `nxwright check`, `build`, and `compile` now warn about a name for MCU code that is not valid, or that is used twice.
+
 ### [0.6.3] - 2026-12-06
 
 - Errors in a source folder now start with their file and line, as `app/pages/home.nx:12:`.

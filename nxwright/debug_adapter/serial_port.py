@@ -36,7 +36,8 @@ from serial.tools import list_ports
 
 from nxwright.debug_adapter.emulator_port import EmulatorPort
 from nxwright.debug_adapter.tcp_port import TcpPort
-from nxwright.testing.simulation_log import END, hex_bytes
+from nxwright.mcu.messages import piece_end
+from nxwright.testing.simulation_log import hex_bytes
 from nxwright.tft.upload import RATES_TRIED, find_screen
 
 # The kinds of port a SerialLink connects. SERIAL is a serial port of the
@@ -66,13 +67,6 @@ _PIECE = 64
 # shows bytes that no FF FF FF has ended. Data in protocol reparse mode, and a
 # transfer's data, have no FF FF FF.
 _QUIET = 0.1
-# The replies of a fixed length, by their first byte, with how many bytes
-# follow that byte before the FF FF FF, as the vendor's instruction set
-# documents them. They are a touch (0x65), the page's ID (0x66), a touch's
-# place (0x67, and 0x68 while asleep), and a number (0x71). Their bytes may be
-# FF, as in the reply to `get` of -1, so such a reply cannot be cut at the
-# first FF FF FF.
-REPLY_LENGTHS = {0x65: 3, 0x66: 1, 0x67: 5, 0x68: 5, 0x71: 4}
 
 
 def port_names() -> list:
@@ -434,10 +428,11 @@ class LoggedPieces:
       - any other piece once an FF FF FF ends it;
       - bytes that no FF FF FF ends, as they are, once `quiet` seconds pass
         without more bytes.
-    To cut the screen's replies, pass REPLY_LENGTHS. To cut instructions,
-    pass an empty dict. `add` takes each piece of bytes as it arrives, on the port's
-    reading thread. The bytes still waiting are shown from a timer's
-    thread."""
+    To cut the screen's replies, pass REPLY_LENGTHS, the lengths of the
+    replies that can contain FF bytes (nxwright/mcu/messages.py, which also
+    has piece_end). To cut instructions, pass an empty dict. `add` takes
+    each piece of bytes as it arrives, on the port's reading thread. The
+    bytes still waiting are shown from a timer's thread."""
 
     def __init__(self, show, lengths: dict, quiet: float = _QUIET):
         self._show = show
@@ -484,19 +479,6 @@ class LoggedPieces:
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
-
-
-def piece_end(data: bytes, lengths: dict):
-    """Returns where the first piece in `data` ends, just after its FF FF FF,
-    or None if it has not ended yet. If the piece's first byte is in
-    `lengths`, that many bytes follow it before its FF FF FF, whatever they
-    are. Any other piece ends at its first FF FF FF (LoggedPieces)."""
-    length = lengths.get(data[0]) if data else None
-    if length is not None:
-        end = 1 + length + len(END)
-        return end if len(data) >= end else None
-    end = data.find(END)
-    return None if end < 0 else end + len(END)
 
 
 def screen_rate(name: str):

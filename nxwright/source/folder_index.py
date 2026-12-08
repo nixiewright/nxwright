@@ -25,6 +25,7 @@ from nxwright.project.page_file_names import page_of_file_stem
 from nxwright.project.screen_models import model_named
 from nxwright.source.defines import checked_defines, filled, is_define_name
 from nxwright.source.macros_source import MACROS_PATH
+from nxwright.source.mcu_names import MCU_NAMESPACE_KEY
 from nxwright.source.nx_files import (FUNCTION_HEADING, INCLUDE, MACRO_HEADING,
                                       read_event_heading, resolve)
 from nxwright.project.toml_lines import KEY_LINE
@@ -249,7 +250,8 @@ class FolderIndex:
         try:
             defines = checked_defines(settings.get("defines"))
             return dict(filled({key: value for key, value in settings.items()
-                                if key != "defines"}, defines, ("format", "language"), APP_FILE),
+                                if key != "defines"}, defines, ("format", "language"), APP_FILE,
+                               as_written=(MCU_NAMESPACE_KEY,)),
                         defines=settings.get("defines"))
         except NxwrightError:
             return settings

@@ -155,11 +155,15 @@ def placeholder_name(value):
     return found[1] if found else None
 
 
-def filled(table: dict, defines: dict, fixed_keys: tuple, where: str) -> dict:
+def filled(table: dict, defines: dict, fixed_keys: tuple, where: str,
+           as_written: tuple = ()) -> dict:
     """Returns the TOML table `table`, from app.toml or a page file, with
     each value that is a placeholder replaced by its define's value, from
     `defines`. Without defines, a placeholder stays plain text, so that
-    folders written before defines keep their meaning.
+    folders written before defines keep their meaning. The keys of
+    `as_written` keep their values as written, even a placeholder. A
+    caller lists the keys that the build does not use, such as `mcu_name`,
+    so that none of their values can stop the build.
     Raises NxwrightError for a placeholder in one of `fixed_keys`, the keys
     that identify a file or a table, and for one whose name `defines`
     does not have. The message starts with `where`, which is the table's
@@ -169,7 +173,7 @@ def filled(table: dict, defines: dict, fixed_keys: tuple, where: str) -> dict:
         return table
     result = {}
     for key, value in table.items():
-        name = placeholder_name(value)
+        name = None if key in as_written else placeholder_name(value)
         if name is not None:
             if key in fixed_keys:
                 raise NxwrightError(after_start(

@@ -6,7 +6,9 @@ Layout:
                            _LANGUAGE_VALUES), then pages, pictures, fonts,
                            animations, videos, and sounds in ID order; a
                            folder without animations, videos, or sounds may
-                           leave their lists out
+                           leave their lists out. It can also have an
+                           mcu_namespace, the project's name in the code
+                           generated for the MCU (mcu_names.py)
   defaults.toml            what a newly added component of each type has; page
                            files leave out what equals it (component_defaults.py)
   program.nx               the global program code
@@ -80,6 +82,7 @@ from nxwright.project.device_settings import (DEFAULT_ENCODING, ENCODINGS, Devic
                                               TextCodec, encoding_name, is_unknown_encoding)
 from nxwright.source.defines import (declared_defines, filled, placeholder_name,
                                      with_given_values)
+from nxwright.source.mcu_names import MCU_NAMESPACE_KEY
 from nxwright.source.mcu_table import checked_mcu
 from nxwright.source.device_keys import (DEVICE_KEYS, app_encoding, device_keys, screen_model,
                                          settings_from_keys)
@@ -1070,7 +1073,8 @@ def app_text(app: dict, *, written: str) -> str:
     """Returns the text of app.toml for the settings `app`, in the form that
     parse_app returns. The keys are in their usual order, followed by the
     [mcu] table, if any, and then the [defines] table. The empty lists that
-    may be left out are dropped.
+    may be left out are dropped. `mcu_namespace` is written as `app` has
+    it, whatever its value.
     `written` is the text of the app.toml these settings replace, or None
     for a new one. A key that has a placeholder there keeps it, unless
     `app` changes its value. An encoding nxwright does not know is written
@@ -1080,8 +1084,8 @@ def app_text(app: dict, *, written: str) -> str:
     # The tables come last, because in TOML every key after a table's
     # heading belongs to that table.
     tables = ("mcu", "defines")
-    order = (("format", "name", "language") + DEVICE_KEYS + ("pages",) + tuple(RESOURCE_FILES)
-             + tables)
+    order = (("format", "name", "language", MCU_NAMESPACE_KEY) + DEVICE_KEYS + ("pages",)
+             + tuple(RESOURCE_FILES) + tables)
     shown = {key: app[key] for key in order
              if app.get(key) is not None and not (key in _OPTIONAL_LISTS and not app[key])
              and not (key in tables and not app[key])}
@@ -1638,6 +1642,8 @@ def folder_device_settings(source_folder: Path):
 
 def parse_app(text: str) -> dict:
     """Returns the settings of an app.toml file as a dict, after checking them.
+    `mcu_namespace` is the one key returned as written, without a check,
+    because a problem with it must not stop the build (mcu_names.py).
 
     Raises NxwrightError for the first problem. Its place is app.toml, with
     the line of the key it is about when the text gives that key. If the
@@ -1656,7 +1662,8 @@ def parse_app(text: str) -> dict:
     # The other keys' placeholders take the defines' values before any check.
     defines = with_given_values(declared)
     with _placed_in_app_toml(text):
-        return _checked_app(filled(app, defines, ("format", "language"), ""), defines, mcu)
+        return _checked_app(filled(app, defines, ("format", "language"), "",
+                                   as_written=(MCU_NAMESPACE_KEY,)), defines, mcu)
 
 
 @contextlib.contextmanager
@@ -1729,8 +1736,10 @@ def _checked_app(app: dict, defines: dict, mcu: dict) -> dict:
             check_names(app[kind], kind)
         except NxwrightError as error:
             raise NxwrightError(str(error), key=kind) from None
-    extra = (set(app) - {"format", "name", "language", "pages"} - set(RESOURCE_FILES)
-             - set(DEVICE_KEYS))
+    # mcu_namespace is not checked here. The build does not use it, so a
+    # problem with it is a warning (lint.py, rule mcu-name).
+    extra = (set(app) - {"format", "name", "language", "pages", MCU_NAMESPACE_KEY}
+             - set(RESOURCE_FILES) - set(DEVICE_KEYS))
     if extra:
         raise NxwrightError("unknown key `%s`" % sorted(extra)[0], key=sorted(extra)[0])
     app["defines"] = defines
