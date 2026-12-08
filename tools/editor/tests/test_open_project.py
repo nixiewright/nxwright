@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from tools.editor import editor
+from tools.editor.editor_brands import NEXTION_EDITOR
 
 # The COMErrors UI Automation gave as a busy Editor answered the tool's
 # calls in open and tft: an invalid operation, and a time-out.
@@ -109,7 +110,8 @@ class OpenProjectTest(unittest.TestCase):
         # does not open in time: the dialog this command showed is
         # cancelled, as left up it would stop every later command.
         main = SimpleNamespace(window_text=lambda: "Nextion Editor")
-        dedicated = SimpleNamespace(stop_on_crash=lambda: None, main_window=lambda: main)
+        dedicated = SimpleNamespace(brand=NEXTION_EDITOR, stop_on_crash=lambda: None,
+                                    main_window=lambda: main)
         dialog = object()
         control = SimpleNamespace(set_edit_text=lambda text: None, invoke=lambda: None)
 
@@ -143,7 +145,8 @@ class OpenProjectTest(unittest.TestCase):
         `still_up()` holds, and the project opening at once. Returns the
         stand-in for cancelling the dialog."""
         main = SimpleNamespace(window_text=lambda: "Nextion Editor")
-        dedicated = SimpleNamespace(stop_on_crash=lambda: None, main_window=lambda: main)
+        dedicated = SimpleNamespace(brand=NEXTION_EDITOR, stop_on_crash=lambda: None,
+                                    main_window=lambda: main)
         control = SimpleNamespace(set_edit_text=set_edit_text, invoke=invoke)
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / "probe.HMI"

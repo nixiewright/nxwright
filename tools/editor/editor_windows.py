@@ -13,7 +13,8 @@ messages are. UI Automation lists only its title, "Confirm", and its
 buttons, Yes, No, and Cancel. What it asks is in a rich edit control,
 whose text Windows' WM_GETTEXT gives (rich_edit_texts). The main window's
 toolbar's Save button is enabled while there are changes not saved.
-(Worked out from the Editor 1.68.2.)
+(Worked out from the Editor 1.68.2.) The TJC Editor 1.68.3 asks the same
+question, in Chinese (editor_brands.py).
 
 The Attribute panel's component list lists the page shown and its
 components: "home(Page)", "t0(Text)". On a page not locked, one of them is
@@ -65,9 +66,9 @@ _user32.GetDlgCtrlID.argtypes = [wintypes.HWND]
 _GW_OWNER = 4
 # Windows' class of dialogs, the file dialog's among them.
 DIALOG_CLASS = "#32770"
-# The main window's title, naming the project shown.
-_TITLE = re.compile(r"Nextion Editor\((.+)\)")
-# How the component list names the page among its items: "home(Page)".
+# How the Nextion Editor's component list shows the page among its items:
+# "home(Page)". The TJC Editor's list shows "home(页面)", but the commands
+# that read the list work only with the Nextion Editor.
 _PAGE_ITEM = "(Page)"
 # The title of the window a compile shows while it runs.
 PROGRESS_FORM = "progform"
@@ -78,28 +79,6 @@ _TOOLTIP_OR_SHADOW = ("tooltips_class32", "SysShadow")
 # instruction box opens it as one types. It is kept shown off the screen, and
 # moves on it while open, with a tip, a window it owns.
 _WORD_LIST = "ListMessage"
-# The errors on which the Editor 1.68.2's compile stopped, writing no last
-# line: one of its own, after refusing a QR code's temporary need, or a
-# command or a system variable the screen's series lacks; its refusal of a
-# video made for another rotation than the project's; its refusals of a
-# sound at 22050 samples a second of other than 16 bits, or of more than two
-# channels; three more of its own, which follow its refusal of a comparison
-# that is too long; and its refusal of a project of more than 251 pages.
-_EDITOR_STOPPED = ("Error:Destination array was not long enough",
-                   "The direction of the file is inconsistent with the current engineering "
-                   "display direction",
-                   "(only 16 bits are supported)",
-                   "Vocal Track Number Out of Effective Range",
-                   "Error:Index was outside the bounds of the array",
-                   "Error:Arithmetic operation resulted in an overflow",
-                   "Error:Index was out of range",
-                   "Error:Too many pages.")
-# The last line of the Output panel once a compile has ended: "Compile
-# Successful! 0 Errors, 0 Warnings,File Size:790,508", or "Error:Compile
-# failed! 1 Errors, 0 Warnings,".
-_COMPILE_ENDED = re.compile(r"(Compile Successful!|Error:Compile failed!)")
-# The end of that last line once a compile has succeeded: the TFT file's size.
-_FILE_SIZE = re.compile(r"Compile Successful!.*File Size:([\d,]+)\s*$")
 # The automation ID of the window File > TFT file output shows. Its title is
 # "About", in the Editor 1.68.2.
 TFT_OUTPUT_FORM = "output"
@@ -251,18 +230,21 @@ def _window_title(window) -> str:
     return title.value
 
 
-def shown_project(title: str):
-    """Returns the project file the main window's `title` names, or None
-    when it names none, as before a project is opened."""
-    match = _TITLE.fullmatch(title)
+def shown_project(title: str, brand):
+    """Returns the project file that the main window's `title` gives, or
+    None when it gives none, as before a project is opened. `brand` is the
+    editor (editor_brands.py), whose title is "Nextion Editor(<project>)" or
+    "USART HMI(<project>)"."""
+    match = re.fullmatch(re.escape(brand.title) + r"\((.+)\)", title)
     return match[1] if match else None
 
 
-def shows_project(title: str, project) -> bool:
-    """Whether the main window's `title` shows the project file `project`.
-    Windows' paths ignore letter case: a copy written as K.HMI over an older
-    k.HMI keeps the older name, which the title then gives."""
-    shown = shown_project(title)
+def shows_project(title: str, project, brand) -> bool:
+    """Whether the main window's `title` shows the project file `project`,
+    in the editor `brand` (shown_project). Windows' paths ignore letter
+    case: a copy written as K.HMI over an older k.HMI keeps the older name,
+    which the title then gives."""
+    shown = shown_project(title, brand)
     return shown is not None and (os.path.normcase(os.path.abspath(shown))
                                   == os.path.normcase(os.path.abspath(str(project))))
 
@@ -338,20 +320,25 @@ def _sent(control, message: int, wparam: int, lparam: int, seconds: float) -> in
     return answer.value
 
 
-def compile_ended(output: str) -> bool:
+def compile_ended(output: str, brand) -> bool:
     """Whether the Output panel's text, `output`, says that a compile has
-    ended: its last line says it succeeded, or failed."""
+    ended: its last line says it succeeded, or failed, in the words of the
+    editor `brand` (editor_brands.py). The Nextion Editor's line is "Compile
+    Successful! 0 Errors, 0 Warnings,File Size:790,508" or "Error:Compile
+    failed! 1 Errors, 0 Warnings,"."""
     lines = output.strip().splitlines()
-    return bool(lines) and _COMPILE_ENDED.match(lines[-1]) is not None
+    return bool(lines) and lines[-1].startswith((brand.compile_succeeded, brand.compile_failed))
 
 
-def compiled_file_size(output: str):
+def compiled_file_size(output: str, brand):
     """Returns the size in bytes of the TFT file that the Output panel's text,
-    `output`, gives on its last line once a compile has succeeded, or None:
-    "Compile Successful! 0 Errors, 11 Warnings,File Size:1,637,140" gives
-    1637140."""
+    `output`, gives on its last line once a compile has succeeded, in the
+    words of the editor `brand`, or None: "Compile Successful! 0 Errors, 11
+    Warnings,File Size:1,637,140" gives 1637140, and "编译成功! 0个错误,
+    0个警告,文件大小:263,688" gives 263688."""
     lines = output.strip().splitlines()
-    found = _FILE_SIZE.match(lines[-1]) if lines else None
+    found = re.match(re.escape(brand.compile_succeeded) + ".*" + re.escape(brand.file_size)
+                     + r"([\d,]+)\s*$", lines[-1]) if lines else None
     return None if found is None else int(found[1].replace(",", ""))
 
 
@@ -379,34 +366,35 @@ class CompileWatch:
     or, as when the Editor stops on an error and writes no such line, once
     the compile has shown that it ran, and its progress window has gone,
     and the text has stayed as it is for `settled` seconds. It shows that
-    it ran by its progress window, or by an error the Editor stops on,
-    _EDITOR_STOPPED: a short compile's progress window may come and go
-    between two looks."""
+    it ran by its progress window, or by an error the editor `brand` stops
+    on (editor_brands.py, stop_errors): a short compile's progress window
+    may come and go between two looks."""
 
-    def __init__(self, settled: float = 1.0):
-        self.settled = settled
+    def __init__(self, brand, settled: float = 1.0):
+        self.brand, self.settled = brand, settled
         self._ran = False
         self._text, self._since = None, None
 
     def look(self, text: str, progress_shown: bool, now: float) -> bool:
         """Takes one look, at the clock's `now`, in seconds. Returns whether
         the compile has ended."""
-        if compile_ended(text):
+        if compile_ended(text, self.brand):
             return True
-        self._ran = self._ran or progress_shown or any(stop in text for stop in _EDITOR_STOPPED)
+        self._ran = self._ran or progress_shown \
+            or any(stop in text for stop in self.brand.stop_errors)
         if text != self._text:
             self._text, self._since = text, now
         return bool(text) and self._ran and not progress_shown \
             and now - self._since >= self.settled
 
 
-def is_save_question(names: set, buttons: set) -> bool:
+def is_save_question(names: set, buttons: set, brand) -> bool:
     """Whether a message window of the Editor's, the names of whose panes
     and texts are `names`, and of whose buttons `buttons`, is the question to
     save the project shown: titled "Confirm", with Yes, No, and Cancel, and
-    no other button. Another question, which might mean otherwise by No, is
-    not one."""
-    return "Confirm" in names and buttons == {"Yes", "No", "Cancel"}
+    no other button, in the words of the editor `brand` (editor_brands.py).
+    Another question, which might mean otherwise by No, is not one."""
+    return brand.question_title in names and buttons == {brand.yes, brand.no, brand.cancel}
 
 
 def listed_page(items: list):

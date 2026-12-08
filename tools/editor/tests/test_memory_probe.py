@@ -12,6 +12,7 @@ from nxwright.project.page_block import Attribute, PageBlock, PageObject
 from nxwright.project.memory_table import Part, SeriesCosts, Steps, TypeCosts
 from nxwright.project.page_memory import Unmeasured, global_memory, page_memory
 from tools.editor.memory_cases import TYPES, defaults
+from tools.editor.editor_brands import NEXTION_EDITOR
 from tools.editor.memory_fit import read_compile
 from tools.editor.memory_probe import BASE_INTS, check_series, measure_series
 from tools.editor.memory_series import ProbeStopped, SeriesProbe
@@ -83,7 +84,7 @@ class StandInEditor:
                 objects.append(_page_object(component.kind, "c%d" % index, values))
             pages.append(PageBlock(name, 0, b"", b"", objects))
         if refusal:
-            return read_compile(refusal + "\nError:Compile failed! 1 Errors"), pages
+            return read_compile(refusal + "\nError:Compile failed! 1 Errors", NEXTION_EDITOR), pages
         ints = BASE_INTS + project.ints
         lines = ["Available Memory:%d" % self.memory,
                  "Global Memory:%d" % _global(self.truth, pages, ints, self.bound_bytes)]
@@ -93,17 +94,19 @@ class StandInEditor:
             if total > self.memory:
                 lines.append("Error:Page:%s Error! Memory overflow:%d+%d=%d"
                              % (page.name, total - own, own, total))
-                return read_compile("\n".join(lines + ["Error:Compile failed!"])), pages
+                return read_compile("\n".join(lines + ["Error:Compile failed!"]),
+                                    NEXTION_EDITOR), pages
             if self.need(page) > self.memory - total:
                 lines += ["Error:Page:%s The remaining memory is not enough to run the temporary "
                           "use of QR code(-%d),please decrease the value of txt_maxl to reduce "
                           "the comsuption of the memory." % (page.name,
                                                              self.need(page) - self.memory + total),
                           "Destination array was not long enough."]
-                return read_compile("\n".join(lines)), pages
+                return read_compile("\n".join(lines), NEXTION_EDITOR), pages
             lines.append("Page:%s Memory Occupied:%d+%d=%d" % (page.name, total - own, own,
                                                               total))
-        return read_compile("\n".join(lines + ["Compile Successful! 0 Errors"])), pages
+        return read_compile("\n".join(lines + ["Compile Successful! 0 Errors"]),
+                            NEXTION_EDITOR), pages
 
 
 def _global(truth: SeriesCosts, pages: list, ints: int, bound_bytes: int) -> int:

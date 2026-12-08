@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 from nxwright.project.byte_differences import ADDED, CHANGED, REMOVED, Difference
-from nxwright.project.screen_models import MODELS, ScreenModel
+from nxwright.project.screen_models import NEXTION, ScreenModel, models_of
 from tools.editor import release_pass
 
 
@@ -255,7 +255,7 @@ class ModelsRunTest(unittest.TestCase):
 
     def test_each_editor_s_list_is_compared_with_the_table(self):
         table = [listed(model.series, int(model.name[7:10]) / 10, model.width, model.height)
-                 for model in MODELS]
+                 for model in models_of(NEXTION)]
         text, commands = self.run_models({"old": table,
                                           "new": table + [listed("E", 5.0, 480, 854)]})
         self.assertEqual(commands, [(side, step) for side in ("old", "new")

@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from tools.editor import editor
+from tools.editor.editor_brands import NEXTION_EDITOR
 
 
 def bar_item(control_type: str, name: str, pressed=None):
@@ -49,8 +50,8 @@ class AddPageTest(unittest.TestCase):
         `panel`."""
         title = "Nextion Editor(%s)" % (self.folder / "work" / shown)
         main = SimpleNamespace(window_text=lambda: title)
-        dedicated = SimpleNamespace(stop_on_crash=lambda: None, main_window=lambda: main,
-                                    stop_if_blocked=lambda when: None)
+        dedicated = SimpleNamespace(brand=NEXTION_EDITOR, stop_on_crash=lambda: None,
+                                    main_window=lambda: main, stop_if_blocked=lambda when: None)
 
         def press_now(button) -> list:
             button.invoke()

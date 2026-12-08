@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from tools.editor import editor
+from tools.editor.editor_brands import NEXTION_EDITOR
 
 
 class DroppingMenu:
@@ -21,7 +22,7 @@ class DroppingMenu:
             self.is_open = not self.is_open
 
     def children(self):
-        item = SimpleNamespace(element_info=SimpleNamespace(name=editor._TFT_MENU_ITEM))
+        item = SimpleNamespace(element_info=SimpleNamespace(name=NEXTION_EDITOR.tft_output_item))
         return [item] if self.is_open else []
 
 
@@ -41,13 +42,13 @@ class TftMenuTest(unittest.TestCase):
     def test_a_menu_without_the_item_is_left_closed(self):
         menu = MenuWithoutItem()
         with mock.patch.object(editor, "_MENU_SHOWS", 0.2):
-            self.assertIsNone(editor._press_file_item(menu, editor._TFT_MENU_ITEM))
+            self.assertIsNone(editor._press_file_item(menu, NEXTION_EDITOR.tft_output_item))
         self.assertEqual((menu.presses, menu.is_open), (2, False))
 
     def open_tft_output(self, presses: list):
         """Runs _open_tft_output with _press_file_item giving `presses` in
         turn, and the output window showing once a press gives a list."""
-        menu, dedicated = object(), SimpleNamespace(control=lambda name: None,
+        menu, dedicated = object(), SimpleNamespace(brand=NEXTION_EDITOR, control=lambda name: None,
                                                     recorded=SimpleNamespace(pid=1))
 
         def wait_for(found, seconds, what, stop=None):
@@ -78,10 +79,10 @@ class TftMenuTest(unittest.TestCase):
         menu = DroppingMenu()
         with mock.patch.object(editor, "_MENU_SHOWS", 0.2), \
                 mock.patch.object(editor, "_press_in_background", return_value=[]) as press:
-            self.assertIsNone(editor._press_file_item(menu, editor._TFT_MENU_ITEM))
+            self.assertIsNone(editor._press_file_item(menu, NEXTION_EDITOR.tft_output_item))
             self.assertFalse(menu.is_open)
             press.assert_not_called()
-            self.assertEqual(editor._press_file_item(menu, editor._TFT_MENU_ITEM), [])
+            self.assertEqual(editor._press_file_item(menu, NEXTION_EDITOR.tft_output_item), [])
             press.assert_called_once()
 
 

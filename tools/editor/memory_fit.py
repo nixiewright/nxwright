@@ -15,6 +15,11 @@ It checks types and attributes before it counts memory, and stops at the
 first it refuses, naming it, as "Error:p09.c0.staOut of range". It lists the
 pages' memory in order, and an overflow stops it too:
 "Error:Page:p26 Error! Memory overflow:16+4072=4088".
+
+The TJC Editor writes the same lines in Chinese, such as "总可用内存:3584"
+for "Available Memory:3584". The lines of each editor are in its table
+(editor_brands.py). A refusal whose TJC form is not known yet is read as one
+the probe does not know, which stops the probe.
 """
 from dataclasses import dataclass
 from fractions import Fraction
@@ -25,17 +30,6 @@ import tomli_w
 
 from nxwright.project.memory_table import Part
 
-_MEMORY = re.compile(r"Available Memory:(\d+)$")
-_GLOBAL = re.compile(r"Global Memory:(\d+)$")
-_PAGE = re.compile(r"Page:(\S+) Memory Occupied:\d+\+(\d+)=\d+$")
-_OVERFLOW = re.compile(r"Error:Page:(\S+) Error! Memory overflow:\d+\+(\d+)=\d+$")
-_UNSUPPORTED = re.compile(r"Error:Unsupported component was found for this series device:"
-                          r"(\w+)\.(\w+)$")
-_OUT_OF_RANGE = re.compile(r"Error:(\w+)\.(\w+)\.(\w+)Out of range$")
-_TEMPORARY = re.compile(r"Error:Page:(\S+) The remaining memory is not enough to run the "
-                        r"temporary use of (.+?)\((-?\d+)\)")
-_SUCCEEDED = re.compile(r"Compile Successful!")
-_FAILED = re.compile(r"Error:Compile failed!")
 # The roundings a rule may have, and the most units its bytes may be spread
 # over: a waveform keeps 13 bytes for each 10 pixels of its width.
 ROUNDINGS = (1, 2, 4, 8)
@@ -61,42 +55,54 @@ class Compiled:
     succeeded: bool
 
 
-def read_compile(output: str) -> Compiled:
-    """Reads a compile's Output panel (the module's docstring). An error the
-    probe does not know is the refusal ("other", line)."""
+def read_compile(output: str, brand) -> Compiled:
+    """Reads a compile's Output panel (the module's docstring), as the editor
+    `brand` writes it (editor_brands.py). An error the probe does not know is
+    the refusal ("other", line)."""
     memory = global_memory = refusal = None
     pages = {}
     succeeded = False
     for line in (line.strip() for line in output.splitlines()):
-        if _MEMORY.match(line):
-            memory = int(_MEMORY.match(line)[1])
-        elif _GLOBAL.match(line):
-            global_memory = int(_GLOBAL.match(line)[1])
-        elif _PAGE.match(line):
-            pages[_PAGE.match(line)[1]] = int(_PAGE.match(line)[2])
-        elif _SUCCEEDED.match(line):
+        available = _matched(brand.available_memory_line, line)
+        global_line = _matched(brand.global_memory_line, line)
+        page = _matched(brand.page_memory_line, line)
+        if available:
+            memory = int(available[1])
+        elif global_line:
+            global_memory = int(global_line[1])
+        elif page:
+            pages[page[1]] = int(page[2])
+        elif line.startswith(brand.compile_succeeded):
             succeeded = True
-        elif _FAILED.match(line):
+        elif line.startswith(brand.compile_failed):
             pass
-        elif line.startswith("Error:") and refusal is None:
-            refusal = _refusal(line)
-            if _OVERFLOW.match(line):
+        elif line.startswith(brand.error_prefix) and refusal is None:
+            refusal = _refusal(line, brand)
+            overflow = _matched(brand.overflow_line, line)
+            if overflow:
                 # The page the compile stopped on: its own memory is given too.
-                pages[_OVERFLOW.match(line)[1]] = int(_OVERFLOW.match(line)[2])
+                pages[overflow[1]] = int(overflow[2])
     return Compiled(memory, global_memory, pages, refusal, succeeded)
 
 
-def _refusal(line: str) -> tuple:
-    overflow = _OVERFLOW.match(line)
+def _matched(pattern, line: str):
+    """The match of the regular expression `pattern` at the start of `line`,
+    or None. A `pattern` of None stands for a line whose form is not known,
+    and matches nothing."""
+    return None if pattern is None else re.match(pattern, line)
+
+
+def _refusal(line: str, brand) -> tuple:
+    overflow = _matched(brand.overflow_line, line)
     if overflow:
         return ("overflow", overflow[1])
-    unsupported = _UNSUPPORTED.match(line)
+    unsupported = _matched(brand.unsupported_line, line)
     if unsupported:
         return ("unsupported", unsupported[1], unsupported[2])
-    out_of_range = _OUT_OF_RANGE.match(line)
+    out_of_range = _matched(brand.out_of_range_line, line)
     if out_of_range:
         return ("out of range",) + out_of_range.groups()
-    temporary = _TEMPORARY.match(line)
+    temporary = _matched(brand.temporary_line, line)
     if temporary:
         # How much is missing, as a positive number of bytes.
         return ("temporary", temporary[1], temporary[2], -int(temporary[3]))

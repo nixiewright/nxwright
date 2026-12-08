@@ -1,5 +1,5 @@
 """The probes of a project's screen model (packaging.py and
-frame.py): each base folder moved to each other screen
+frame.py): each base folder moved to each other Nextion screen
 model of its series by nxwright's device command, which gives each page the
 model's screen size. On T and K, a component of each drawn type on a
 picture, laid out to fit the least of the models, 240 by 272; on P and E,
@@ -12,7 +12,7 @@ alone as its fixtures (component_probes.py gives both).
 from dataclasses import dataclass
 from pathlib import Path
 
-from nxwright.project.screen_models import MODELS
+from nxwright.project.screen_models import NEXTION, models_of
 from nxwright.source.device_change import change_device
 
 from tools.tft.probing import page_probes
@@ -78,7 +78,7 @@ def _probe(series: str, model: str, degrees: int = None) -> Probe:
                  editor_file, FIXTURES if keeps else None, user_code_kept if keeps else None)
 
 
-PROBES = ([_probe(model.series, model.name) for model in MODELS
+PROBES = ([_probe(model.series, model.name) for model in models_of(NEXTION)
            if model.series in _SERIES and model.name != BASE_MODELS[model.series]]
           + [_probe("T", "NX4827T043", 90), _probe("K", "NX3224K028", 270),
              _probe("P", "NX1060P101", 90), _probe("E", "NX4880E043", 90)])

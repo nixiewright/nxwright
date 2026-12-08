@@ -1,10 +1,16 @@
-"""Drives the dedicated Nextion Editor: the Editor this tool starts, apart
-from any the user has open, and reuses at each run (README.md). The
-environment variable NXWRIGHT_EDITOR_NAME names it, so that each agent
-drives an Editor of its own; with no name, it is the shared one. `status`,
-and a command that stops, say which.
+"""Drives the dedicated Editor: the Nextion Editor that this tool starts,
+apart from any the user has open, and reuses at each run (README.md). If
+NXWRIGHT_EDITOR gives the TJC Editor's program, the dedicated Editor is the
+TJC Editor instead. editor_brands.py tells the two apart, and gives the
+names and texts that differ between them.
+
+The environment variable NXWRIGHT_EDITOR_NAME names the dedicated Editor, so
+that each agent drives one of its own. Without a name, it is the shared
+one. `status`, and every command that stops, print which one they used.
 
     python tools/editor/editor.py open <project.HMI>
+    python tools/editor/editor.py new <file.HMI> --series <series> --tile <n> --rotation <degrees>
+    python tools/editor/editor.py change-model --series <series> --tile <n>
     python tools/editor/editor.py screenshot <file.png>
     python tools/editor/editor.py attributes <page> <component>
     python tools/editor/editor.py simulate <file.png> [--send <instruction>] [--touch <steps>]
@@ -19,18 +25,21 @@ and a command that stops, say which.
     python tools/editor/editor.py hold <name> [--minutes <n>]
     python tools/editor/editor.py release <name>
 
-Every command but `hold` and `release` takes `--as <name>`, its holder's.
-Run it with the tool's own Python (bootstrap.py makes it). Each command takes
-the lock on the dedicated Editor first (dedicated.py). While one holder holds
-the Editor across its commands, another's are refused, exiting with 3. Actions go through UI
-Automation. Where it cannot act, window messages go to the dedicated Editor's
-own controls: clicks and scrolls on the Page panel's list and the attribute
-grid's rows, the component list's own messages, characters typed in the
-simulator's instruction box, and presses on the simulator's screen. Either
-way the user's mouse and keyboard are not used, and the user's own Editors
-are never touched. A control not
-where the tool expects it, a question the Editor asks that this does not
-know, or the Editor's crash dialog stops the command, which says what it found.
+Run the tool with its own Python, which bootstrap.py sets up. Each command
+first takes the lock on the dedicated Editor (dedicated.py). `hold` reserves
+the dedicated Editor for one holder across several commands, and every
+command but `hold` and `release` can run as that holder with `--as <name>`.
+While a hold lasts, everyone else's commands are refused, and exit with 3.
+
+The tool acts through UI Automation. Where UI Automation cannot act, the
+tool sends window messages to the dedicated Editor's own controls: clicks
+and scrolls on the Page panel's list and the attribute grid's rows, the
+component list's own messages, characters typed in the simulator's
+instruction box, and presses on the simulator's screen. Either way, the
+tool does not use the user's mouse and keyboard, and never touches the
+user's own Editors. A command stops and reports what it found when it meets
+a control that is not where the tool expects it, a question from the Editor
+that the tool does not know, or the Editor's crash dialog.
 """
 import argparse
 import ctypes
@@ -43,7 +52,6 @@ import subprocess
 import sys
 import threading
 import time
-import winreg
 
 # Run as a script, so the folder above tools/ is put first on the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -75,6 +83,9 @@ from tools.editor.dedicated import (HOLD_MINUTES, MOST_HOLD_MINUTES, Busy,  # no
                                     records_folder, release_hold, renew_hold, runs_program,
                                     standing_hold, starting_placement, still_running,
                                     take_hold, write_placement, write_recorded, write_shown)
+from tools.editor.editor_brands import (EDITOR_PROGRAM, NEXTION_EDITOR,  # noqa: E402
+                                        brand_of_program, installed_program,
+                                        model_with_device_id)
 from tools.editor.editor_windows import (DIALOG_CLASS, MESSAGE_FORM,  # noqa: E402
                                          PROGRESS_FORM, TFT_OUTPUT_FORM, CompileWatch,
                                          NotAnswered, class_name, compiled_file_size,
@@ -87,7 +98,7 @@ from tools.editor.editor_windows import (DIALOG_CLASS, MESSAGE_FORM,  # noqa: E4
                                          windows_matching, windows_over_simulator)
 from tools.editor import watchdog  # noqa: E402
 from tools.editor.instructions import InstructionError, typed_lines  # noqa: E402
-from tools.editor.model_list import SERIES_BUTTONS, models_of  # noqa: E402
+from tools.editor.model_list import models_of, plain_text  # noqa: E402
 from tools.editor.touches import (Picture, Press, Release, StepError, Wait,  # noqa: E402
                                   parse_steps)
 
@@ -123,9 +134,15 @@ _PAGE_PANEL = ("dockSite2", "bar8", "panelDockContainer2", "pageadmin1")
 _DEVICE_TOOLBAR = ("dockSite7", "gongju3")
 # The automation IDs of the device settings' window, of its panel of series
 # buttons, of its panel of tiles for the series shown, and of its Cancel
-# button.
+# and OK buttons.
 _DEVICE_SETTINGS, _SERIES_PANEL, _TILE_PANEL = "appset", "itemPanel1", "itemPanel2"
-_DEVICE_SETTINGS_CANCEL = "buttonX1"
+_DEVICE_SETTINGS_CANCEL, _DEVICE_SETTINGS_OK = "buttonX1", "buttonX2"
+# The automation IDs, in the TJC Editor's device settings, of the control
+# that contains the tabs, and of the Display tab's panel of rotation tiles.
+# The strip of tabs itself is found by the tabs on it, because its
+# automation ID is its window handle, which changes each time the editor
+# starts.
+_SETTINGS_TABS, _ROTATION_PANEL = "superTabControl2", "itemPanel3"
 # How long a wait pauses between two looks, in seconds.
 _LOOK_PAUSE = 0.1
 # How long the crash check waits for a button to answer, in seconds. The
@@ -147,9 +164,6 @@ CLOSING_WAIT = 60
 # it takes nothing the user types.
 _QUIET_SHOW = {win32con.SW_SHOWMAXIMIZED: win32con.SW_SHOWMAXIMIZED,
                win32con.SW_SHOWMINIMIZED: win32con.SW_SHOWMINNOACTIVE}
-# The uninstall entries of the registry, where the Editor's installer records its folder.
-_UNINSTALL_KEYS = (r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
-                   r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
 # A window's picture drawn as the screen shows it, DirectComposition included.
 _PW_RENDERFULLCONTENT = 2
 # The control IDs of a Windows file dialog's file name box, its Open button,
@@ -158,11 +172,10 @@ _PW_RENDERFULLCONTENT = 2
 # button's.
 _FILE_NAME_BOX, _OPEN_BUTTON, _CANCEL_BUTTON = 1148, 1, 2
 _SAVE_AS_NAME_BOX = 1001
-# The File menu's item that writes the project's TFT file.
-_TFT_MENU_ITEM = "TFT file output"
-# In the window that item shows (editor_windows.TFT_OUTPUT_FORM): the box of
-# the folder to write in, the Output button, and the label giving the file's
-# name, the project's own, ending in .tft.
+# In the window that File > TFT file output shows
+# (editor_windows.TFT_OUTPUT_FORM): the box for the folder to write in, the
+# Output button, and the label that gives the file's name, which is the
+# project's name ending in .tft.
 _TFT_FOLDER_BOX = "1001"
 _TFT_OUTPUT_BUTTON = "buttonX2"
 _TFT_FILE_NAME = "label1"
@@ -172,8 +185,6 @@ _TFT_FILE_NAME = "label1"
 # for another reason (tools/tft/probing/probe_runner.py).
 COMPILE_FAILED = ("the compile did not succeed, so no TFT file was written. The Output panel "
                   "says:")
-# The File menu's item that saves the project as a new file.
-_SAVE_AS_MENU_ITEM = "Save as"
 # How long the window of a File menu item, such as the TFT output window,
 # may take to show once the item is pressed, in seconds, before the press is
 # taken for lost; how long the File menu may take to list the item once
@@ -258,6 +269,25 @@ def main(arguments=None) -> int:
                                  "through File > Save as, close the dedicated Editor, and copy "
                                  "the saved file to a file that does not exist yet")
     saving.add_argument("output", type=Path)
+    making = commands.add_parser("new", parents=[holding],
+                                 help="make a new project in the dedicated TJC Editor, for a "
+                                 "model and a rotation picked in the device settings, and copy "
+                                 "it to a file that does not exist yet")
+    making.add_argument("output", type=Path)
+    making.add_argument("--series", required=True,
+                        help="the series to pick in the device settings, such as X5")
+    making.add_argument("--tile", type=int, required=True,
+                        help="the number of the model's tile in the series, counting from 1")
+    making.add_argument("--rotation", type=int, required=True, choices=(0, 90, 180, 270),
+                        help="the display's rotation, in degrees")
+    changing = commands.add_parser("change-model", parents=[holding],
+                                   help="change the model of the project shown, a copy this "
+                                   "tool opened, to a model picked in the dedicated TJC "
+                                   "Editor's device settings, without saving the project")
+    changing.add_argument("--series", required=True,
+                          help="the series to pick in the device settings, such as X2")
+    changing.add_argument("--tile", type=int, required=True,
+                          help="the number of the model's tile in the series, counting from 1")
     commands.add_parser("add-page", parents=[holding],
                         help="add a page to the project shown, a copy this tool opened, with "
                         "the Page panel's Add button")
@@ -365,7 +395,7 @@ def _run_on_dedicated_editor(options, folder: Path):
     if options.command == "quit":
         print(quit_editor(folder))
         return
-    if options.command == "save":
+    if options.command in ("save", "new"):
         _refuse_existing_output(options.output)
     # Before attaching to the Editor, which a fresh one replaces. A path
     # that is no file is refused by open_project, before the Editor is
@@ -405,6 +435,20 @@ def _run_command(options, editor: "DedicatedEditor", folder: Path):
         return save_project(editor, folder, options.output)
     if options.command == "open":
         print("Opened %s" % open_project(editor, folder, options.project))
+    elif options.command == "new":
+        # The tile's text is in the editor's language, which Windows' console
+        # may not encode.
+        sys.stdout.reconfigure(encoding="utf-8")
+        model, tile = new_project(editor, folder, options.output, options.series, options.tile,
+                                  options.rotation)
+        print("Made %s for %s at %d degrees, from the tile %s"
+              % (options.output, model, options.rotation, tile))
+    elif options.command == "change-model":
+        # The tile's text is in the editor's language, which Windows' console
+        # may not encode.
+        sys.stdout.reconfigure(encoding="utf-8")
+        print("Changed the model to the one shown on the tile %s. Run save to keep the change."
+              % change_model(editor, folder, options.series, options.tile))
     elif options.command == "add-page":
         print("Added a page: the project now has %d pages" % add_page(editor, folder))
     elif options.command == "attributes":
@@ -429,7 +473,7 @@ def _run_command(options, editor: "DedicatedEditor", folder: Path):
     elif options.command == "compile":
         # Page names may be in any language, which Windows' console may not encode.
         sys.stdout.reconfigure(encoding="utf-8")
-        project = shown_project(editor.main_window().window_text())
+        project = shown_project(editor.main_window().window_text(), editor.brand)
         output = compile_shown(editor)
         print("Compiled %s" % project)
         print(output.replace("\r\n", "\n").rstrip("\n"))
@@ -450,10 +494,12 @@ def _run_command(options, editor: "DedicatedEditor", folder: Path):
 
 class DedicatedEditor:
     """The dedicated Editor, attached to through UI Automation. `fresh` is
-    whether this command started it."""
+    whether this command started it, and `brand` is which editor its
+    program is (editor_brands.py)."""
 
     def __init__(self, recorded: Recorded, fresh: bool = False):
         self.recorded, self.fresh = recorded, fresh
+        self.brand = _brand_of(recorded.program)
         self.app = Application(backend="uia").connect(process=recorded.pid)
         self.main_handle = None
         self._main_window = None
@@ -574,6 +620,7 @@ def quit_editor(folder: Path) -> str:
     recorded = read_recorded(folder)
     if recorded is None or not still_running(recorded):
         return "The dedicated Editor is not running."
+    brand = _brand_of(recorded.program)
     handle, unsaved = _quittable_main_window(recorded, folder)
     gc.collect()
     write_placement(folder, win32gui.GetWindowPlacement(handle))
@@ -587,7 +634,7 @@ def quit_editor(folder: Path) -> str:
         forms = list(windows_matching(owned_windows(recorded.pid, handle), _wrapped,
                                       lambda form: form.element_info.automation_id
                                       == MESSAGE_FORM))
-        answered = _answered_save_question(forms, unsaved, answered)
+        answered = _answered_save_question(forms, unsaved, answered, brand)
         del forms
         gc.collect()
         time.sleep(_LOOK_PAUSE)
@@ -604,8 +651,8 @@ def _quittable_main_window(recorded: Recorded, folder: Path) -> tuple:
     editor.stop_on_crash()
     main = editor.main_window()
     _stop_on_dialog(main, "before quitting")
-    unsaved = _toolbar_button(editor, "Save").is_enabled()
-    shown = shown_project(main.window_text())
+    unsaved = _toolbar_button(editor, editor.brand.save_button).is_enabled()
+    shown = shown_project(main.window_text(), editor.brand)
     if unsaved and not is_work_copy(shown, folder / "work"):
         raise EditorError("the project shown, %s, has changes not saved, and is not a copy "
                           "this tool opened: save or drop them in the Editor first"
@@ -619,7 +666,8 @@ def _closable_main_window(recorded: Recorded):
     over the main window is modal, so it disables the main window."""
     editor = DedicatedEditor(recorded)
     main = editor.main_window()
-    if not win32gui.IsWindowEnabled(main.handle) or _toolbar_button(editor, "Save").is_enabled():
+    if not win32gui.IsWindowEnabled(main.handle) \
+            or _toolbar_button(editor, editor.brand.save_button).is_enabled():
         return None
     return main.handle
 
@@ -665,7 +713,7 @@ def _refuse_another_program(recorded: Recorded):
         raise EditorError("the dedicated Editor runs %s, but %s %s; close it first with "
                           "`editor.py quit`"
                           % (recorded.program, "NXWRIGHT_EDITOR names"
-                             if os.environ.get("NXWRIGHT_EDITOR")
+                             if os.environ.get(EDITOR_PROGRAM)
                              else "the Nextion Editor installed is", program))
 
 
@@ -700,8 +748,10 @@ def give_back_placement(editor: DedicatedEditor, folder: Path):
 
 def _start_editor() -> Recorded:
     """Starts an Editor, asking Windows not to activate its window. The
-    Editor still takes the foreground when it starts, once."""
+    Editor still takes the foreground when it starts, once. A program of
+    neither brand is refused before it starts (_brand_of)."""
     program = editor_program()
+    _brand_of(program)
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = win32con.SW_SHOWNOACTIVATE
@@ -713,30 +763,27 @@ def _start_editor() -> Recorded:
 
 
 def editor_program() -> Path:
-    """Returns the Editor's program: NXWRIGHT_EDITOR's, or the one its
-    installer recorded in the registry."""
-    if os.environ.get("NXWRIGHT_EDITOR"):
-        program = Path(os.environ["NXWRIGHT_EDITOR"])
+    """Returns the Editor's program: NXWRIGHT_EDITOR's, or else the Nextion
+    Editor's, as its installer recorded it (installed_program)."""
+    if os.environ.get(EDITOR_PROGRAM):
+        program = Path(os.environ[EDITOR_PROGRAM])
         if not program.is_file():
             raise EditorError("NXWRIGHT_EDITOR names no file: %s" % program)
         return program
-    for key_path in _UNINSTALL_KEYS:
-        try:
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as key:
-                for index in range(winreg.QueryInfoKey(key)[0]):
-                    with winreg.OpenKey(key, winreg.EnumKey(key, index)) as entry:
-                        try:
-                            if winreg.QueryValueEx(entry, "DisplayName")[0] != "Nextion Editor":
-                                continue
-                            folder = winreg.QueryValueEx(entry, "InstallLocation")[0]
-                        except OSError:
-                            continue
-                        program = Path(folder) / "Nextion Editor.exe"
-                        if program.is_file():
-                            return program
-        except OSError:
-            continue
-    raise EditorError("the Nextion Editor is not installed; NXWRIGHT_EDITOR may name its program")
+    program = installed_program(NEXTION_EDITOR)
+    if program is None:
+        raise EditorError("the Nextion Editor is not installed; NXWRIGHT_EDITOR may name its "
+                          "program")
+    return program
+
+
+def _brand_of(program):
+    """Returns which editor the program `program` is (editor_brands.py).
+    Raises EditorError for a program of neither brand."""
+    try:
+        return brand_of_program(program)
+    except ValueError as error:
+        raise EditorError(str(error)) from None
 
 
 def open_project(editor: DedicatedEditor, folder: Path, project: Path) -> Path:
@@ -751,21 +798,12 @@ def open_project(editor: DedicatedEditor, folder: Path, project: Path) -> Path:
     editor.stop_on_crash()
     main = editor.main_window()
     _stop_on_dialog(main, "before pressing Open")
-    # Changes not saved make the Editor ask to save them before its file
-    # dialog shows (editor_windows.py). The tool saves only when `save`
-    # asks: here it drops changes to a copy of its own, and leaves anyone
-    # else's to them.
-    unsaved = _toolbar_button(editor, "Save").is_enabled()
-    shown = shown_project(main.window_text())
-    if unsaved and not is_work_copy(shown, work):
-        raise EditorError("the project shown, %s, has changes not saved, and is not a copy "
-                          "this tool opened: save or drop them in the Editor first"
-                          % (shown or "which the Editor's title does not name"))
+    unsaved = _changes_to_drop(editor, main, work)
     copy = _fresh_copy(project, work)
     # Read now: once the Editor shows the copy, it lets no one read it.
     screen = _screen_size(copy)
-    pressing_failed = _press_in_background(_toolbar_button(editor, "Open"))
-    dialog = _wait_for_file_dialog(main, unsaved, pressing_failed)
+    pressing_failed = _press_in_background(_toolbar_button(editor, editor.brand.open_button))
+    dialog = _wait_for_file_dialog(editor, main, unsaved, pressing_failed, "Open")
 
     def press_open():
         # A press the busy Editor answered with an error may still have
@@ -789,6 +827,22 @@ def open_project(editor: DedicatedEditor, folder: Path, project: Path) -> Path:
     write_shown(folder, Shown(str(copy), screen))
     _drop_other_copies(folder, copy)
     return copy
+
+
+def _changes_to_drop(editor: DedicatedEditor, main, work: Path) -> bool:
+    """Returns whether the project shown in the main window `main` has
+    unsaved changes. If it does, the Editor asks whether to save them before
+    Open or New shows its file dialog (editor_windows.py). The tool saves
+    only in `save`. It drops unsaved changes to one of its own copies, in
+    the work folder `work`, and raises EditorError for any other project, so
+    that its owner can decide."""
+    unsaved = _toolbar_button(editor, editor.brand.save_button).is_enabled()
+    shown = shown_project(main.window_text(), editor.brand)
+    if unsaved and not is_work_copy(shown, work):
+        raise EditorError("the project shown, %s, has changes not saved, and is not a copy "
+                          "this tool opened: save or drop them in the Editor first"
+                          % (shown or "which the Editor's title does not name"))
+    return unsaved
 
 
 def _drop_other_copies(folder: Path, keep: Path):
@@ -856,12 +910,14 @@ def _close_messages_over(dialog):
         time.sleep(_LOOK_PAUSE)
 
 
-def _wait_for_file_dialog(main, unsaved: bool, pressing_failed: list):
-    """Waits for the file dialog that pressing Open shows, and returns it.
-    When there were changes not saved, `unsaved`, the Editor's question to
-    save them, asked before the dialog shows, is answered No, once. Any
-    other message of the Editor's stops the command, quoting it,
-    unanswered. `pressing_failed` holds what went wrong pressing Open."""
+def _wait_for_file_dialog(editor: DedicatedEditor, main, unsaved: bool, pressing_failed: list,
+                          pressed: str):
+    """Waits for the file dialog that the toolbar's Open or New button
+    shows, and returns it. `pressed` is the button's name, for the error. If
+    `unsaved` is true, the Editor first asks whether to save the changes,
+    and the tool answers No, once. Any other message from the Editor stops
+    the command, which quotes it and leaves it unanswered. `pressing_failed`
+    contains what went wrong pressing the button."""
     answered = None
     deadline = time.monotonic() + DIALOG_WAIT
     while time.monotonic() < deadline:
@@ -869,20 +925,22 @@ def _wait_for_file_dialog(main, unsaved: bool, pressing_failed: list):
         file_dialogs = _dialogs(main, _is_file_dialog)
         if file_dialogs:
             return file_dialogs[0]
-        answered = _answered_save_question(_message_forms(main), unsaved, answered)
+        answered = _answered_save_question(_message_forms(main), unsaved, answered,
+                                           editor.brand)
         time.sleep(_LOOK_PAUSE)
     raise EditorError("waited %d s for the file dialog%s" % (
-        DIALOG_WAIT, "; pressing Open failed: %r" % pressing_failed[0]
+        DIALOG_WAIT, "; pressing %s failed: %r" % (pressed, pressing_failed[0])
         if pressing_failed else ""))
 
 
-def _answered_save_question(forms: list, unsaved: bool, answered):
+def _answered_save_question(forms: list, unsaved: bool, answered, brand):
     """Answers No to the Editor's question to save, among its message
     windows `forms`, once, when there were changes not saved, `unsaved`.
-    Returns the handle of the window it answered, or else `answered`, the
-    one answered before, if any. That window is passed over while it
-    closes. Raises EditorError, quoting it, for any other message, which
-    is left unanswered."""
+    `brand` is the editor (editor_brands.py), which gives the question's
+    title and buttons in its language. Returns the handle of the window it answered, or else
+    `answered`, the one answered before, if any. That window is passed over
+    while it closes. Raises EditorError, quoting it, for any other message,
+    which is left unanswered."""
     for form in forms:
         if form.handle == answered:
             continue            # still closing
@@ -890,10 +948,10 @@ def _answered_save_question(forms: list, unsaved: bool, answered):
                  if part.element_info.control_type in ("Pane", "Text")}
         buttons = {button.element_info.name: button
                    for button in form.descendants(control_type="Button")}
-        if unsaved and answered is None and is_save_question(names, set(buttons)):
+        if unsaved and answered is None and is_save_question(names, set(buttons), brand):
             # No may show a modal window, such as the file dialog: pressed
             # in the background, as Open is.
-            _press_in_background(buttons["No"])
+            _press_in_background(buttons[brand.no])
             answered = form.handle
         else:
             raise EditorError("the Editor asks %r: %s; it is left unanswered"
@@ -914,11 +972,12 @@ def _screen_size(project: Path):
 
 
 def _toolbar_button(editor: DedicatedEditor, name: str):
-    """The main toolbar's button named `name`: Open, Debug, and the others.
-    It is found by its whole path. Two buttons are named Open: the
-    toolbar's, and the component list's drop-down, which crashes the Editor
-    when no project is open. And once one is, the Event panel holds a
-    toolbar with the main toolbar's ID too, gongju0."""
+    """The main toolbar's button named `name`, such as
+    `editor.brand.open_button` (editor_brands.py). It is found by its whole
+    path. In the Nextion Editor, two buttons are named Open: the toolbar's,
+    and the component list's drop-down, which crashes the Nextion Editor
+    when no project is open. Once a project is open, the Event panel also
+    contains a toolbar with the main toolbar's ID, gongju0."""
     def button():
         try:
             toolbar = editor.control(_TOOLBAR, anywhere=False)
@@ -968,14 +1027,16 @@ def _fresh_copy(project: Path, work: Path) -> Path:
 
 def _opened(editor: DedicatedEditor, copy: Path) -> bool:
     """Whether the main window shows `copy` open, with no dialog left: the
-    title alone already names a copy opened again. The Editor asking to
-    save the project open before is answered No; any other question it
-    asks stops the command, quoting it, as does any message of its own."""
+    title alone already names a copy opened again. The Nextion Editor asking
+    to save the project open before is answered No; any other question it
+    asks stops the command, quoting it, as does any message of its own. The
+    TJC Editor was not seen to ask that question here, so any it asks stops
+    the command (editor_brands.py, save_dialog_word)."""
     editor.stop_on_crash()
     main = editor.main_window()
     dialogs = _dialogs(main)
     forms = _message_forms(main)
-    if not dialogs and not forms and shows_project(main.window_text(), copy):
+    if not dialogs and not forms and shows_project(main.window_text(), copy, editor.brand):
         return True
     for form in forms:
         raise EditorError("the Editor asks %r: %s; it is left unanswered"
@@ -988,7 +1049,8 @@ def _opened(editor: DedicatedEditor, copy: Path) -> bool:
         words = _words_of(dialog)
         buttons = {button.element_info.name: button for button in dialog.children()
                    if button.element_info.control_type == "Button"}
-        if "save" in words.lower() and "No" in buttons:
+        word = editor.brand.save_dialog_word
+        if word is not None and word in words.lower() and "No" in buttons:
             buttons["No"].invoke()
         else:
             raise EditorError("the Editor asks %r: %s; it is left unanswered"
@@ -1016,10 +1078,23 @@ def save_project(editor: DedicatedEditor, folder: Path, output: Path) -> Path:
     main = editor.main_window()
     _stop_on_dialog(main, "before saving")
     work = folder / "work"
-    saved = _saved_name(work, _shown_work_copy(main, work))
-    dialog = _open_file_menu_window(editor, _SAVE_AS_MENU_ITEM, _is_file_dialog,
+    saved = _saved_name(work, _shown_work_copy(editor, main, work))
+    dialog = _open_file_menu_window(editor, editor.brand.save_as_item, _is_file_dialog,
                                     "the Save As dialog")
+    try:
+        _save_as(dialog, saved)
+        _wait_for(lambda: _opened(editor, saved), OPENING_WAIT,
+                  "the project to be saved as %s" % saved)
+    except Exception:
+        _cancel_left_dialog(dialog)
+        raise
+    return saved
 
+
+def _save_as(dialog, path: Path):
+    """Gives `path` to the Save As dialog `dialog`, and presses its Save
+    button. The caller cancels the dialog if this raises
+    (_cancel_left_dialog)."""
     def press_save():
         # A press the busy Editor answered with an error may still have
         # taken: once the dialog has closed, Save is not pressed again.
@@ -1030,24 +1105,17 @@ def save_project(editor: DedicatedEditor, folder: Path, output: Path) -> Path:
         except ElementNotFoundError:
             if _is_file_dialog(dialog):
                 raise       # still up, without its Save button
-    try:
-        _retried_while_busy(lambda: _file_dialog_control(dialog, "Edit", _SAVE_AS_NAME_BOX)
-                            .set_edit_text(str(saved)))
-        _retried_while_busy(press_save)
-        _wait_for(lambda: _opened(editor, saved), OPENING_WAIT,
-                  "the project to be saved as %s" % saved)
-    except Exception:
-        _cancel_left_dialog(dialog)
-        raise
-    return saved
+    _retried_while_busy(lambda: _file_dialog_control(dialog, "Edit", _SAVE_AS_NAME_BOX)
+                        .set_edit_text(str(path)))
+    _retried_while_busy(press_save)
 
 
-def _shown_work_copy(main, work: Path) -> Path:
+def _shown_work_copy(editor: DedicatedEditor, main, work: Path) -> Path:
     """Returns the path of the project that the Editor's main window `main`
     shows. Raises EditorError unless that project is one of the tool's own
     copies, in the work folder `work`: save and add-page change the project
     shown, and must never change a project of the user's."""
-    shown = shown_project(main.window_text())
+    shown = shown_project(main.window_text(), editor.brand)
     if not is_work_copy(shown, work):
         raise EditorError("the project shown, %s, is not a copy this tool opened; open the "
                           "project first" % (shown or "none"))
@@ -1070,7 +1138,7 @@ def add_page(editor: DedicatedEditor, folder: Path) -> int:
     editor.stop_on_crash()
     main = editor.main_window()
     _stop_on_dialog(main, "before adding a page")
-    _shown_work_copy(main, folder / "work")
+    _shown_work_copy(editor, main, folder / "work")
     before = _page_count(editor)
     buttons = [item for item in _page_panel_bar(editor)
                if item.element_info.control_type == "Button"]
@@ -1360,7 +1428,9 @@ def attributes(editor: DedicatedEditor, page: str, component: str) -> dict:
     """Returns the attributes of `component` of `page` in the project the
     dedicated Editor shows, as its Attribute panel shows them: {"page",
     "component", "type", "attributes": [{"name", "value", "hint"}]}. The
-    page's own attributes come with `component` the page's name."""
+    page's own attributes come with `component` the page's name. It reads
+    only the Nextion Editor (_refuse_other_than_nextion)."""
+    _refuse_other_than_nextion(editor, "attributes")
     editor.stop_on_crash()
     main = editor.main_window()
     _stop_on_dialog(main, "before reading attributes")
@@ -1371,6 +1441,17 @@ def attributes(editor: DedicatedEditor, page: str, component: str) -> dict:
     kind = pick_component(editor, component)
     return {"page": page, "component": component, "type": kind,
             "attributes": _grid_rows(editor)}
+
+
+def _refuse_other_than_nextion(editor: DedicatedEditor, command: str):
+    """Raises EditorError when the dedicated Editor is not the Nextion
+    Editor. The component list and the attribute grid that `command` reads
+    give each type's name in the editor's language, such as "页面" for a
+    page in the TJC Editor, and the tool knows only the Nextion Editor's."""
+    if editor.brand is not NEXTION_EDITOR:
+        raise EditorError("%s works only with the Nextion Editor, but the dedicated Editor is "
+                          "%s"
+                          % (command, editor.brand.name))
 
 
 def show_page(editor: DedicatedEditor, page: str):
@@ -1550,7 +1631,9 @@ def catalog(editor: DedicatedEditor, variant: str, known: set) -> dict:
     `variant` (catalog.py), which also names the project's file, from the
     main window's title, and the Editor program's version
     (program_version). `known` holds (type name, attribute) pairs whose
-    hint is read already: their rows are not clicked."""
+    hint is read already: their rows are not clicked. It reads only the
+    Nextion Editor (_refuse_other_than_nextion)."""
+    _refuse_other_than_nextion(editor, "catalog")
     editor.stop_on_crash()
     main = editor.main_window()
     _stop_on_dialog(main, "before reading the catalog")
@@ -1765,41 +1848,110 @@ def screen_models(editor: DedicatedEditor) -> dict:
     _stop_on_dialog(main, "before opening the device settings")
     if "(" not in main.window_text():
         raise EditorError("no project is open; open one first")
-    device = _required(_only_match(editor.control(_DEVICE_TOOLBAR, anywhere=False), "children",
-                                   name="Device", control_type="Button"), name="Device")
-    pressing_failed = _press_in_background(device)
-
-    def shown():
-        info = window_with_id(shown_windows(editor.recorded.pid), _DEVICE_SETTINGS,
-                              UIAElementInfo)
-        return UIAWrapper(info) if info is not None else None
-    settings = _wait_for(shown, DIALOG_WAIT, "the device settings" + (
-        "; pressing Device failed: %r" % pressing_failed[0] if pressing_failed else ""))
+    settings = _open_device_settings(editor)
     try:
-        found = _models_shown(settings)
+        found = _models_shown(settings, editor.brand)
     finally:
         _cancel_device_settings(settings)
     _wait_for(lambda: not _shown(settings.handle), DIALOG_WAIT, "the device settings to close")
     return {"editor_version": program_version(editor.recorded.program), "models": found}
 
 
-def _models_shown(settings) -> list:
-    """Presses the button of each series in the device settings `settings`
-    in turn, and returns the models of the tiles shown
-    (model_list.models_of)."""
+def change_model(editor: DedicatedEditor, folder: Path, series: str, tile: int) -> str:
+    """Changes the screen model of the project shown to the model of tile
+    `tile` of `series` in the device settings, counted from 1, and returns
+    the tile's text. The project shown must be one of the tool's own
+    copies, in the work folder of the dedicated Editor whose records are in
+    `folder`. The change is kept only if `save` runs afterwards.
+
+    The toolbar's Device button opens the settings, and a click posted on OK
+    closes them. OK also sets the project's encoding to the one the
+    settings' Display tab shows, gb2312 by default, even if the project had
+    another. (Worked out from the TJC Editor 1.68.3, which asked nothing
+    when the model changed from X5 to X2.)
+
+    The tiles do not give the models' names, so a caller that needs the
+    model reads it from the saved project. Raises EditorError when the
+    editor is not the TJC Editor, for a series or a tile the device
+    settings do not have, when the project shown is not one of the tool's
+    copies, and for any question the Editor asks, which is left
+    unanswered."""
+    _check_tile_choice(editor, "change-model", series, tile)
+    editor.stop_on_crash()
+    main = editor.main_window()
+    _stop_on_dialog(main, "before opening the device settings")
+    _shown_work_copy(editor, main, folder / "work")
+    settings = _open_device_settings(editor)
+    try:
+        text = _pick_tile(settings, editor.brand, series, tile)
+        ok = _required(_only_match(settings, "descendants", automation_id=_DEVICE_SETTINGS_OK),
+                       auto_id=_DEVICE_SETTINGS_OK)
+        _post_click(ok.element_info.handle, *_client_centre(ok.element_info.handle))
+    except Exception:
+        _cancel_device_settings(settings)
+        raise
+
+    def closed():
+        editor.stop_on_crash()
+        _stop_on_dialog(main, "after changing the model")
+        return not _shown(settings.handle)
+    _wait_for(closed, OPENING_WAIT, "the device settings to close")
+    return text
+
+
+def _open_device_settings(editor: DedicatedEditor):
+    """Opens the device settings with the toolbar's Device button, and
+    returns their window. The button is greyed out while no project is
+    open."""
+    name = editor.brand.device_button
+    device = _required(_only_match(editor.control(_DEVICE_TOOLBAR, anywhere=False), "children",
+                                   name=name, control_type="Button"), name=name)
+    pressing_failed = _press_in_background(device)
+    return _wait_for_device_settings(editor, "; pressing %s failed: %r"
+                                     % (name, pressing_failed[0]) if pressing_failed else "")
+
+
+def _wait_for_device_settings(editor: DedicatedEditor, failed: str = ""):
+    """Waits for the device settings' window to show, and returns it. The
+    error of a wait that runs out ends with `failed`, which says what went
+    wrong pressing the button that shows them, if anything."""
+    def shown():
+        info = window_with_id(shown_windows(editor.recorded.pid), _DEVICE_SETTINGS,
+                              UIAElementInfo)
+        return UIAWrapper(info) if info is not None else None
+    return _wait_for(shown, DIALOG_WAIT, "the device settings" + failed)
+
+
+def _series_buttons(settings, brand) -> list:
+    """The device settings' buttons of the series, in the order of
+    `brand.series` (editor_brands.py). Raises EditorError when the settings
+    show another number of series than the brand's."""
     buttons = _required(_only_match(settings, "descendants", automation_id=_SERIES_PANEL),
                         auto_id=_SERIES_PANEL).children()
-    if len(buttons) != len(SERIES_BUTTONS):
+    if len(buttons) != len(brand.series):
         raise EditorError("the device settings show %d series, where the tool knows %d: %s"
-                          % (len(buttons), len(SERIES_BUTTONS), ", ".join(SERIES_BUTTONS)))
+                          % (len(buttons), len(brand.series), ", ".join(brand.series)))
+    return buttons
+
+
+def _tile_texts(tiles) -> list:
+    """The texts of the tiles in the panel of tiles `tiles`, with their markup."""
+    return [tile.element_info.name for tile in tiles.descendants(control_type="Button")]
+
+
+def _models_shown(settings, brand) -> list:
+    """Presses the button of each series in the device settings `settings`
+    in turn, and returns the models of the tiles shown
+    (model_list.models_of), in the series of the editor `brand`."""
+    buttons = _series_buttons(settings, brand)
     tiles = _required(_only_match(settings, "descendants", automation_id=_TILE_PANEL),
                       auto_id=_TILE_PANEL)
 
     def read():
-        return [tile.element_info.name for tile in tiles.descendants(control_type="Button")]
+        return _tile_texts(tiles)
     shown = []
     texts = read()
-    for series, button in zip(SERIES_BUTTONS, buttons):
+    for series, button in zip(brand.series, buttons):
         button.invoke()
         # Pressing the button of the series already shown does not change
         # the tiles, so the wait runs to its end.
@@ -1809,6 +1961,220 @@ def _models_shown(settings) -> list:
         return models_of(shown)
     except ValueError as error:
         raise EditorError(str(error)) from None
+
+
+def new_project(editor: DedicatedEditor, folder: Path, output: Path, series: str, tile: int,
+                rotation: int) -> tuple:
+    """Makes a new project in the dedicated Editor for the model of tile
+    `tile` of `series` in the device settings, counted from 1, at `rotation`
+    degrees, and copies it to `output`. Returns (the model's name, the
+    tile's text).
+
+    The toolbar's New button first shows the Save As dialog. The tool gives
+    the dialog a free name in the work folder of the dedicated Editor whose
+    records are in `folder`, and the device settings then show. The tool
+    presses the series' button, the tile, and the rotation's tile through UI
+    Automation. The Display tab does not respond to UI Automation, so the
+    tool posts a click on the tab, and another on OK. The Editor then shows
+    the new project, and keeps it locked against reading, so the tool closes
+    it with File > Close project before reading it. (Worked out from the TJC
+    Editor 1.68.3.)
+
+    The tiles do not give the models' names, so the tool reads the model
+    from the project's manifest, which must give a model of the series and
+    the rotation (editor_brands.model_with_device_id). The project is then
+    copied to `output`, and deleted from the work folder.
+
+    Raises EditorError when the tool does not know the editor's device
+    settings (editor_brands.py, new_project), for a series or a tile the
+    device settings do not have, when the project shown has unsaved changes
+    and is not one of the tool's copies, when `output` exists, and when the
+    project made does not give a model of the series at the rotation."""
+    names = _check_tile_choice(editor, "new", series, tile)
+    _refuse_existing_output(output)
+    editor.stop_on_crash()
+    main = editor.main_window()
+    _stop_on_dialog(main, "before pressing New")
+    work = folder / "work"
+    unsaved = _changes_to_drop(editor, main, work)
+    made = _free_name(work, output.name)
+    pressing_failed = _press_in_background(_toolbar_button(editor, editor.brand.new_button))
+    dialog = _wait_for_file_dialog(editor, main, unsaved, pressing_failed, "New")
+    try:
+        _save_as(dialog, made)
+        settings = _wait_for_device_settings(editor)
+    except Exception:
+        _cancel_left_dialog(dialog)
+        raise
+    try:
+        text = _pick_tile(settings, editor.brand, series, tile)
+        _pick_rotation(settings, names.display_tab, rotation)
+        ok = _required(_only_match(settings, "descendants", automation_id=_DEVICE_SETTINGS_OK),
+                       auto_id=_DEVICE_SETTINGS_OK)
+        _post_click(ok.element_info.handle, *_client_centre(ok.element_info.handle))
+    except Exception:
+        _cancel_device_settings(settings)
+        raise
+    _wait_for(lambda: _opened(editor, made), OPENING_WAIT, "the new project to open")
+    _close_project(editor, names.close_project_item)
+    model = _made_model(made, names.models[series], series, tile, rotation)
+    _copy_saved(made, output)
+    _delete_from_work(work, made)
+    return model, text
+
+
+def _check_tile_choice(editor: DedicatedEditor, command: str, series: str, tile: int):
+    """Checks the `series` and `tile` that `command` was given, and returns
+    the dedicated Editor's NewProjectNames (editor_brands.py). Raises
+    EditorError when the tool does not know the editor's device settings,
+    for a series the editor does not have, and for a tile below 1."""
+    names = editor.brand.new_project
+    if names is None:
+        raise EditorError("%s works only with the TJC Editor, but the dedicated Editor is %s"
+                          % (command, editor.brand.name))
+    if series not in names.models:
+        raise EditorError("invalid series for %s: %s. Valid values: %s"
+                          % (editor.brand.name, series, ", ".join(editor.brand.series)))
+    if tile < 1:
+        raise EditorError("--tile must be at least 1, because the tiles are counted from 1")
+    return names
+
+
+def _pick_tile(settings, brand, series: str, tile: int) -> str:
+    """Presses the button of `series` in the device settings `settings`, then
+    presses tile `tile` of that series, counted from 1. Returns the tile's
+    text, without its markup.
+
+    Pressing the series' button changes the tiles, unless that series is
+    shown already. Each series shows one tile for each of its models
+    (editor_brands.py, new_project). If the panel already shows that many
+    tiles, the series may be shown already, so the tool waits only briefly
+    for the tiles to change. Otherwise it waits longer. If the press
+    registers only after the brief wait, the tool presses a tile of another
+    series. new_project's check of the model catches this, and change_model
+    leaves that check to its caller."""
+    count = len(brand.new_project.models[series])
+    tiles = _required(_only_match(settings, "descendants", automation_id=_TILE_PANEL),
+                      auto_id=_TILE_PANEL)
+    before = _tile_texts(tiles)
+    _series_buttons(settings, brand)[brand.series.index(series)].invoke()
+    _wait_for_change(lambda: _tile_texts(tiles), before,
+                     _SHOW_WAIT if len(before) == count else DIALOG_WAIT)
+    shown = tiles.descendants(control_type="Button")
+    if len(shown) != count:
+        raise EditorError("the device settings show %d tiles for the %s series, but the tool "
+                          "knows %d models in that series" % (len(shown), series, count))
+    if tile > count:
+        raise EditorError("the %s series has %d tiles, so it has no tile %d"
+                          % (series, count, tile))
+    picked = shown[tile - 1]
+    text = plain_text(picked.element_info.name)
+    picked.invoke()
+    return text
+
+
+def _pick_rotation(settings, tab_name: str, rotation: int):
+    """Shows the tab `tab_name` of the device settings `settings`, and
+    presses the tile of `rotation`, in degrees. The tab is a part of the
+    strip of tabs, which is a window of its own, so a click is posted on
+    the strip at the tab's centre."""
+    tabs = _required(_only_match(settings, "descendants", automation_id=_SETTINGS_TABS),
+                     auto_id=_SETTINGS_TABS)
+    # The tab's parent, as UI Automation gives it, has no window, so the
+    # strip is found among the children of the control that contains the tabs.
+    found = next(((strip, button) for strip in tabs.children() for button in strip.children()
+                  if button.element_info.name == tab_name), None)
+    if found is None:
+        raise EditorError("the device settings have no %s tab" % tab_name)
+    strip, tab = found[0].element_info.handle, found[1]
+    _post_click(strip, *_centre_in(strip, tab))
+    panel = _wait_for(lambda: _only_match(settings, "descendants",
+                                          automation_id=_ROTATION_PANEL),
+                      DIALOG_WAIT, "the %s tab to show the rotations" % tab_name)
+    rotations = {plain_text(button.element_info.name): button
+                 for button in panel.descendants(control_type="Button")}
+    if str(rotation) not in rotations:
+        raise EditorError("the %s tab shows the rotations %s, and not %d"
+                          % (tab_name, ", ".join(rotations), rotation))
+    rotations[str(rotation)].invoke()
+
+
+def _client_centre(handle: int) -> tuple:
+    """The centre of a window's client area, in its own coordinates."""
+    _, _, width, height = win32gui.GetClientRect(handle)
+    return width // 2, height // 2
+
+
+def _close_project(editor: DedicatedEditor, item: str):
+    """Closes the project shown through the File menu's `item`, and waits
+    until the main window's title gives no project. If the Editor loses a
+    press of File, the tool presses File again, up to _FILE_ITEM_PRESSES
+    times in all. A question or a message that the Editor shows meanwhile
+    stops the command, and is left unanswered."""
+    file_menu = _file_menu(editor)
+    for _ in range(_FILE_ITEM_PRESSES):
+        if _press_file_item(file_menu, item) is not None:
+            break
+    else:
+        raise EditorError("pressed File %d times, and its menu did not list %s"
+                          % (_FILE_ITEM_PRESSES, item))
+
+    def closed():
+        editor.stop_on_crash()
+        main = editor.main_window()
+        _stop_on_dialog(main, "while closing the project")
+        return shown_project(main.window_text(), editor.brand) is None
+    _wait_for(closed, DIALOG_WAIT, "the project to close")
+
+
+def _made_model(made: Path, models: tuple, series: str, tile: int, rotation: int) -> str:
+    """Checks that the manifest of the project `made` gives one of `models`
+    and `rotation`, and returns that model's name. Raises EditorError if it
+    does not. A model that is not among `models` means that tile `tile` was pressed while a series
+    other than `series` was shown, for example because the press of the
+    series' button registered late."""
+    try:
+        manifest = HmiContainer.from_file(made).blocks.get("main.HMI", b"")
+    except (OSError, NxwrightError) as error:
+        raise EditorError("failed to read the new project %s: %s" % (made, error)) from None
+    if len(manifest) < HEADER_SIZE:
+        raise EditorError("the new project %s has no manifest" % made)
+    model = model_with_device_id(models, manifest[16:20])
+    if model is None:
+        raise EditorError("the new project %s, made from tile %d of the %s series, has the "
+                          "device ID %s, which matches none of the series' models. The project "
+                          "is left in the work folder."
+                          % (made, tile, series, manifest[16:20].hex(" ")))
+    if manifest[12] * 90 != rotation:
+        raise EditorError("the new project %s gives the rotation %d, not %d. The project is "
+                          "left in the work folder." % (made, manifest[12] * 90, rotation))
+    return model
+
+
+def _free_name(work: Path, name: str) -> Path:
+    """Returns a path in the work folder `work` where no file exists yet:
+    `name`, or else "<stem> (2).HMI", "<stem> (3).HMI", and so on. Creates
+    `work` if it is missing. A free name keeps the Save As dialog from
+    asking whether to replace a file."""
+    work.mkdir(exist_ok=True)
+    stem, suffix = Path(name).stem, Path(name).suffix
+    for number in range(1, 100):
+        path = work / (name if number == 1 else "%s (%d)%s" % (stem, number, suffix))
+        if not path.exists():
+            return path
+    raise EditorError("no name is free in %s for %s" % (work, name))
+
+
+def _delete_from_work(work: Path, path: Path):
+    """Deletes `path` when it is a file directly in the work folder `work`,
+    and not a link. Anything else is left. A file that the Editor still has
+    locked is left too, for a later `open` to delete (_drop_other_copies)."""
+    try:
+        if path.is_symlink() or not path.is_file() or path.resolve().parent != work.resolve():
+            return
+        path.unlink()
+    except OSError:
+        return
 
 
 def _cancel_device_settings(settings):
@@ -1851,7 +2217,7 @@ def simulate(editor: DedicatedEditor, folder: Path, file: Path, instruction: str
             raise EditorError("--send: %s" % error) from None
     screen_size = steps = None
     if touches:
-        screen_size = _shown_screen_size(folder, main)
+        screen_size = _shown_screen_size(editor, folder, main)
         try:
             steps = parse_steps(touches, screen_size)
         except StepError as error:
@@ -1860,7 +2226,7 @@ def simulate(editor: DedicatedEditor, folder: Path, file: Path, instruction: str
         raise EditorError("a simulator is open already; it is left as it is: the "
                           "close-simulator command closes it")
     shown_before = frozenset(shown_windows(editor.recorded.pid))
-    pressing_failed = _press_in_background(_toolbar_button(editor, "Debug"))
+    pressing_failed = _press_in_background(_toolbar_button(editor, editor.brand.debug_button))
 
     def shown():
         simulator = _simulator(editor)
@@ -1888,8 +2254,9 @@ def simulate(editor: DedicatedEditor, folder: Path, file: Path, instruction: str
         _wait_for(lambda: _child(simulator, "bar1"), DIALOG_WAIT, "the simulator to start",
                   watch)
         if instruction:
-            _send(simulator, instruction, hex_mode, stop=watch)
-        saved = _touch(simulator, _screen_control(simulator, screen_size), steps, watch) \
+            _send(simulator, editor.brand, instruction, hex_mode, stop=watch)
+        saved = _touch(simulator, editor.brand, _screen_control(simulator, screen_size),
+                       steps, watch) \
             if steps else []
         watch()
         screenshot(simulator, file)
@@ -1922,7 +2289,8 @@ def compile_shown(editor: DedicatedEditor) -> str:
     output = editor.control(_OUTPUT_PANEL).handle
     try:
         empty_control(output, DIALOG_WAIT)
-        pressing_failed = _press_in_background(_toolbar_button(editor, "Compile"))
+        pressing_failed = _press_in_background(_toolbar_button(editor,
+                                                               editor.brand.compile_button))
         return _compile_output(editor, main, output, "Compile", pressing_failed)
     except NotAnswered as error:
         raise EditorError("the Editor did not answer a window message: %s" % error) from None
@@ -1937,7 +2305,7 @@ def _compile_output(editor: DedicatedEditor, main, output: int, pressed: str,
     what the Output panel last showed, if anything: a wait that runs out may
     be a compile stopped on an error the watch does not know as an end. It
     then says what went wrong pressing the button, `pressing_failed`."""
-    watch = CompileWatch()
+    watch = CompileWatch(editor.brand)
     seen = [""]
 
     def ended():
@@ -1991,7 +2359,7 @@ def write_tft(editor: DedicatedEditor, folder: Path) -> tuple:
             pressing_failed = _press_in_background(_control(form, "Button",
                                                             _TFT_OUTPUT_BUTTON))
             text = _compile_output(editor, main, output, "Output", pressing_failed)
-            size = compiled_file_size(text)
+            size = compiled_file_size(text, editor.brand)
             if size is None:
                 raise EditorError("%s\n%s" % (COMPILE_FAILED,
                                                text.replace("\r\n", "\n").rstrip("\n")))
@@ -2007,8 +2375,9 @@ def write_tft(editor: DedicatedEditor, folder: Path) -> tuple:
     except NotAnswered as error:
         raise EditorError("the Editor did not answer a window message: %s" % error) from None
     if not _close_explorer_on(folder, explorers_before):
-        print("The Explorer window the Nextion Editor opens on %s did not show within %d s: "
-              "close it if it shows" % (folder, _EXPLORER_WAIT), file=sys.stderr)
+        print("The Explorer window %s opens on %s did not show within %d s: "
+              "close it if it shows" % (editor.brand.name, folder, _EXPLORER_WAIT),
+              file=sys.stderr)
     return file, text
 
 
@@ -2016,7 +2385,7 @@ def _open_tft_output(editor: DedicatedEditor, main):
     """Shows the window of File > TFT file output, and returns it
     (_open_file_menu_window)."""
     return _open_file_menu_window(
-        editor, _TFT_MENU_ITEM,
+        editor, editor.brand.tft_output_item,
         lambda window: window.element_info.automation_id == TFT_OUTPUT_FORM,
         "the TFT output window")
 
@@ -2035,9 +2404,7 @@ def _open_file_menu_window(editor: DedicatedEditor, item: str, matches, what: st
     within _PRESS_SHOWS while the main window stays enabled, as no window
     of the Editor's is up, File and its item are pressed again,
     _FILE_ITEM_PRESSES times in all."""
-    file_menu = _required(_retried_while_busy(lambda: _only_match(
-        editor.control(_MENU_BAR), "children", name="File", control_type="MenuItem")),
-                          title="File", control_type="MenuItem")
+    file_menu = _file_menu(editor)
     shown_before = set(shown_windows(editor.recorded.pid))
 
     def form():
@@ -2067,6 +2434,15 @@ def _open_file_menu_window(editor: DedicatedEditor, item: str, matches, what: st
             raise EditorError("%s; pressing %s failed: %r"
                               % (error, item, pressing_failed[0])) from None
         raise
+
+
+def _file_menu(editor: DedicatedEditor):
+    """The menu bar's File menu, by its name in the editor's brand
+    (editor_brands.py)."""
+    name = editor.brand.file_menu
+    return _required(_retried_while_busy(lambda: _only_match(
+        editor.control(_MENU_BAR), "children", name=name, control_type="MenuItem")),
+                     title=name, control_type="MenuItem")
 
 
 def _press_file_item(file_menu, name: str):
@@ -2175,13 +2551,13 @@ def _close_explorer_on(folder: Path, before: set) -> bool:
     return False
 
 
-def _shown_screen_size(folder: Path, main) -> tuple:
+def _shown_screen_size(editor: DedicatedEditor, folder: Path, main) -> tuple:
     """The (width, height) of the screen of the project the main window
     shows, as `open` recorded it. Raises EditorError when the project shown
     is not the one recorded, or its size could not be read."""
     shown = read_shown(folder)
     # The title names the project shown, as _opened reads it.
-    if shown is None or not shows_project(main.window_text(), shown.project):
+    if shown is None or not shows_project(main.window_text(), shown.project, editor.brand):
         raise EditorError("--touch needs the screen's size of the project shown, which the "
                           "tool reads as its open command opens a project: open it again "
                           "with the open command")
@@ -2210,7 +2586,7 @@ def _screen_control(simulator, screen_size: tuple) -> int:
     return handle
 
 
-def _touch(simulator, handle: int, steps: list, stop) -> list:
+def _touch(simulator, brand, handle: int, steps: list, stop) -> list:
     """Presses and releases on the simulator's screen, the control `handle`,
     as `steps` says, and saves the pictures they ask for, once the simulator
     has run what the touches before them started. A press is a mouse move
@@ -2233,10 +2609,10 @@ def _touch(simulator, handle: int, steps: list, stop) -> list:
         elif isinstance(step, Wait):
             time.sleep(step.milliseconds / 1000)
         elif isinstance(step, Picture):
-            _send(simulator, "", stop=stop)
+            _send(simulator, brand, "", stop=stop)
             screenshot(simulator, step.file)
             saved.append(step.file)
-    _send(simulator, "", stop=stop)
+    _send(simulator, brand, "", stop=stop)
     return saved
 
 
@@ -2257,7 +2633,7 @@ def _child(window, automation_id: str):
                  and win32gui.IsWindowVisible(child.element_info.handle)), None)
 
 
-def _send(simulator, instruction: str, hex_mode: bool = False, *, stop):
+def _send(simulator, brand, instruction: str, hex_mode: bool = False, *, stop):
     """Types `instruction` in the simulator's instruction box, line by line,
     runs it, and waits until the simulator has run it. The box is set to
     take the lines as text, or as hexadecimal bytes with `hex_mode`
@@ -2269,7 +2645,9 @@ def _send(simulator, instruction: str, hex_mode: bool = False, *, stop):
     them, then Escape, which closes the box's word list if it opened, and
     Enter. All are posted, so they arrive in order. When the box's tick box
     says so, Enter runs each line as it is typed; otherwise Enter only starts
-    a new line, and a click posted on Run all commands runs them all.
+    a new line, and a click posted on Run all commands runs them all. The
+    tick box and the button are found by their names in the editor `brand`
+    (editor_brands.py).
 
     The simulator answers instructions in order. So a last line, DONE_MARKER
     (instructions.py), is answered once the instruction before it has run,
@@ -2289,7 +2667,7 @@ def _send(simulator, instruction: str, hex_mode: bool = False, *, stop):
         raise EditorError("the simulator's instruction box holds no text area")
     area = max(panes, key=lambda pane: pane.element_info.rectangle.width()).element_info.handle
     tick = _child(simulator, "checkBox1")
-    if tick is None or tick.element_info.name != "Press Enter to run the last command":
+    if tick is None or tick.element_info.name != brand.enter_tick:
         raise EditorError("the simulator's tick box for Enter was not found")
     runs_on_enter = tick.get_toggle_state() == 1
     returned = _child(simulator, "datalabelList0")
@@ -2308,7 +2686,7 @@ def _send(simulator, instruction: str, hex_mode: bool = False, *, stop):
             win32gui.PostMessage(area, win32con.WM_KEYUP, key, 0xC0000001)
     if not runs_on_enter:
         run = _child(simulator, "button1")
-        if run is None or run.element_info.name != "Run all commands":
+        if run is None or run.element_info.name != brand.run_all_button:
             raise EditorError("the simulator's Run all commands button was not found")
         # Pressed through UI Automation, the button ran nothing on the VM. A
         # click posted on it runs the box's instructions.
@@ -2470,9 +2848,11 @@ def status(folder: Path, name) -> str:
 def _program_words(program: str) -> str:
     """Names the Editor program `program` with its version, as its file
     gives it, such as "the Nextion Editor 1.68.2.3035 at C:\\...\\Nextion
-    Editor.exe"; without one when the file gives none."""
+    Editor.exe" or "the TJC Editor 1.68.3.3039 at C:\\...\\USART HMI.exe";
+    without one when the file gives none."""
     version = program_version(program)
-    return "the Nextion Editor %sat %s" % ("" if version is None else version + " ", program)
+    return "%s %sat %s" % (_brand_of(program).name, "" if version is None else version + " ",
+                           program)
 
 
 def program_version(program: str):

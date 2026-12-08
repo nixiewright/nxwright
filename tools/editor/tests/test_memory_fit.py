@@ -3,6 +3,7 @@
 import unittest
 
 from nxwright.project.memory_table import Part, SeriesCosts, Steps, TypeCosts, read_memory_table
+from tools.editor.editor_brands import NEXTION_EDITOR, TJC_EDITOR
 from tools.editor.memory_fit import fit_objects, fit_part, fit_times, read_compile, table_text
 
 
@@ -12,7 +13,8 @@ class ReadCompileTest(unittest.TestCase):
         compiled = read_compile(
             "Available Memory:3584\r\nGlobal Memory:16\r\nTotal size of font:8,029\r\n"
             "Page:page0 Memory Occupied:16+20=36\r\nPage:p01 Memory Occupied:16+40=56\r\n"
-            "File Check Finish\r\nCompile Successful! 0 Errors, 0 Warnings,File Size:368,840\r\n")
+            "File Check Finish\r\nCompile Successful! 0 Errors, 0 Warnings,File Size:368,840\r\n",
+            NEXTION_EDITOR)
         self.assertEqual((compiled.memory, compiled.global_memory, compiled.pages),
                          (3584, 16, {"page0": 20, "p01": 40}))
         self.assertTrue(compiled.succeeded)
@@ -31,13 +33,38 @@ class ReadCompileTest(unittest.TestCase):
                  "the memory.", ("temporary", "p013", "QR code", 443)),
                 ("Error:Too many pages.", ("other", "Error:Too many pages."))]:
             with self.subTest(refusal=refusal):
-                compiled = read_compile(output + "\r\nError:Compile failed! 1 Errors, 0 Warnings,")
+                compiled = read_compile(output + "\r\nError:Compile failed! 1 Errors, 0 Warnings,",
+                                        NEXTION_EDITOR)
                 self.assertEqual(compiled.refusal, refusal)
                 self.assertFalse(compiled.succeeded)
         self.assertEqual(read_compile("Available Memory:3584\r\nGlobal Memory:16\r\n"
                                       "Page:page0 Memory Occupied:16+20=36\r\n"
-                                      "Error:Page:p26 Error! Memory overflow:16+4072=4088")
+                                      "Error:Page:p26 Error! Memory overflow:16+4072=4088",
+                                      NEXTION_EDITOR)
                          .pages, {"page0": 20, "p26": 4072})
+
+    def test_a_tjc_compile_that_succeeded(self):
+        # As the TJC Editor 1.68.3 wrote it for a blank project.
+        compiled = read_compile("总可用内存:3584\r\n全局内存占用:16\r\n"
+                                "页面:page0 占用内存:16+20=36\r\nFile Check Finish\r\n"
+                                "编译成功! 0个错误, 0个警告,文件大小:263,688\r\n", TJC_EDITOR)
+        self.assertEqual((compiled.memory, compiled.global_memory, compiled.pages),
+                         (3584, 16, {"page0": 20}))
+        self.assertTrue(compiled.succeeded)
+        self.assertIsNone(compiled.refusal)
+
+    def test_a_tjc_refusal_is_one_the_probe_does_not_know(self):
+        # The TJC Editor's wording of the refusals that the probe measures
+        # with is not known yet. So the probe reads such a refusal as an
+        # unknown one, and stops.
+        line = "错误:当前配置的硬件系列不支持此变量:audio0(双击此处定位代码)"
+        compiled = read_compile("总可用内存:3584\r\n全局内存占用:16\r\n%s\r\n"
+                                "错误:编译失败! 1个错误, 0个警告" % line, TJC_EDITOR)
+        self.assertEqual(compiled.refusal, ("other", line))
+        self.assertFalse(compiled.succeeded)
+        # The Nextion Editor's words are not the TJC Editor's.
+        self.assertEqual(read_compile("Available Memory:3584\r\nError:p09.c0.staOut of range",
+                                      TJC_EDITOR).memory, None)
 
 
 class FitPartTest(unittest.TestCase):

@@ -21,6 +21,7 @@ from tools.editor.editor_windows import (DIALOG_CLASS, PROGRESS_FORM, CompileWat
                                          shows_project, sole_window_with_id, where_raised,
                                          window_with_id,
                                          windows_matching, windows_over_simulator)
+from tools.editor.editor_brands import NEXTION_EDITOR, TJC_EDITOR
 
 # The COMError a window being made or torn down gave when its automation ID
 # was read, as the tool's simulate stopped with it.
@@ -324,13 +325,29 @@ class CompileEndedTest(unittest.TestCase):
         self.assertTrue(compile_ended("Available Memory:3584\r\nGlobal Memory:16\r\n"
                                       "Page:page0 Memory Occupied:16+20=36\r\nFile Check Finish"
                                       "\r\nCompile Successful! 0 Errors, 0 Warnings,File Size:"
-                                      "368,840\r\n"))
+                                      "368,840\r\n", NEXTION_EDITOR))
         self.assertTrue(compile_ended("Error:p09.c0.staOut of range\r\n"
-                                      "Error:Compile failed! 1 Errors, 0 Warnings,"))
+                                      "Error:Compile failed! 1 Errors, 0 Warnings,",
+                                      NEXTION_EDITOR))
 
     def test_not_yet(self):
-        self.assertFalse(compile_ended(""))
-        self.assertFalse(compile_ended("Available Memory:3584\r\nGlobal Memory:16\r\n"))
+        self.assertFalse(compile_ended("", NEXTION_EDITOR))
+        self.assertFalse(compile_ended("Available Memory:3584\r\nGlobal Memory:16\r\n",
+                                       NEXTION_EDITOR))
+
+    def test_the_tjc_editors_words(self):
+        # As the TJC Editor 1.68.3 wrote them, after a compile that
+        # succeeded, and after one that failed, which ends without a comma.
+        self.assertTrue(compile_ended("总可用内存:3584\r\n全局内存占用:16\r\n"
+                                      "页面:page0 占用内存:16+20=36\r\nFile Check Finish\r\n"
+                                      "编译成功! 0个错误, 0个警告,文件大小:263,688\r\n", TJC_EDITOR))
+        self.assertTrue(compile_ended("总可用内存:3584\r\n全局内存占用:16\r\n"
+                                      "错误:变量名称无效:zzqq(双击此处定位代码)\r\n"
+                                      "错误:编译失败! 1个错误, 0个警告", TJC_EDITOR))
+        self.assertFalse(compile_ended("总可用内存:3584\r\n全局内存占用:16\r\n", TJC_EDITOR))
+        # One editor's last line does not end the other editor's compile.
+        self.assertFalse(compile_ended("Compile Successful! 0 Errors, 0 Warnings,", TJC_EDITOR))
+        self.assertFalse(compile_ended("编译成功! 0个错误, 0个警告,文件大小:263,688", NEXTION_EDITOR))
 
 
 class CompiledFileSizeTest(unittest.TestCase):
@@ -341,15 +358,26 @@ class CompiledFileSizeTest(unittest.TestCase):
     def test_the_size_of_a_compile_that_succeeded(self):
         self.assertEqual(compiled_file_size(
             "Page:settings Memory Occupied:968+5236=6204\r\nFile Check Finish\r\n"
-            "Compile Successful! 0 Errors, 11 Warnings,File Size:1,637,140\r\n"), 1637140)
+            "Compile Successful! 0 Errors, 11 Warnings,File Size:1,637,140\r\n",
+            NEXTION_EDITOR), 1637140)
 
     def test_none_otherwise(self):
-        self.assertIsNone(compiled_file_size(""))
+        self.assertIsNone(compiled_file_size("", NEXTION_EDITOR))
         self.assertIsNone(compiled_file_size("Error:p09.c0.staOut of range\r\n"
-                                             "Error:Compile failed! 1 Errors, 0 Warnings,"))
+                                             "Error:Compile failed! 1 Errors, 0 Warnings,",
+                                             NEXTION_EDITOR))
         # The size of an earlier line counts for nothing.
         self.assertIsNone(compiled_file_size("Compile Successful! 0 Errors, 0 Warnings,"
-                                             "File Size:368,840\r\nError:Compile failed!"))
+                                             "File Size:368,840\r\nError:Compile failed!",
+                                             NEXTION_EDITOR))
+
+    def test_the_size_in_the_tjc_editors_words(self):
+        # As the TJC Editor 1.68.3 wrote it after Compile, and after its TFT
+        # file output, whose file had that size.
+        self.assertEqual(compiled_file_size("File Check Finish\r\n"
+                                            "编译成功! 0个错误, 0个警告,文件大小:263,688\r\n",
+                                            TJC_EDITOR), 263688)
+        self.assertIsNone(compiled_file_size("错误:编译失败! 1个错误, 0个警告", TJC_EDITOR))
 
 
 class ExplorerWindowsOnTest(unittest.TestCase):
@@ -378,10 +406,10 @@ class CompileWatchTest(unittest.TestCase):
                         "Error:Destination array was not long enough.")
 
     def test_its_last_line(self):
-        self.assertTrue(CompileWatch().look("Compile Successful! 0 Errors", True, 0))
+        self.assertTrue(CompileWatch(NEXTION_EDITOR).look("Compile Successful! 0 Errors", True, 0))
 
     def test_its_progress_window_gone_and_the_text_settled(self):
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look("", False, 0))                    # not begun
         self.assertFalse(watch.look("Available Memory:3584", True, 1))
         self.assertFalse(watch.look(self.ENDED_ON_ITS_OWN, False, 2))  # just changed
@@ -392,7 +420,7 @@ class CompileWatchTest(unittest.TestCase):
         # Neither its progress window nor the Editor's own error: only the
         # last line ends the wait.
         begun = "Available Memory:3584\r\nGlobal Memory:1624"
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(begun, False, 0))
         self.assertFalse(watch.look(begun, False, 5))
 
@@ -405,7 +433,7 @@ class CompileWatchTest(unittest.TestCase):
                    "memory is not enough to run the temporary use of QR code(-851),please "
                    "decrease the value of txt_maxl to reduce the comsuption of the memory.\r\n"
                    "Error:Destination array was not long enough.")
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -417,7 +445,7 @@ class CompileWatchTest(unittest.TestCase):
                    "Error:Do not support such variable for this series device:rtc0\r\n"
                    "Error:Destination array was not long enough. Check destIndex and length, "
                    "and the array's lower bounds.")
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -427,7 +455,7 @@ class CompileWatchTest(unittest.TestCase):
         # alone, and no last line.
         refused = ("Error:Video ID0The direction of the file is inconsistent with the current "
                    "engineering display direction")
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -436,7 +464,7 @@ class CompileWatchTest(unittest.TestCase):
         # sample, as the Editor 1.68.2 showed it: that line alone, and no
         # last line. One of 8 bits at 22050 samples a second ends the same.
         refused = "Error:Audio ID:0 Data bits exceed the valid range (only 16 bits are supported)"
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -444,7 +472,7 @@ class CompileWatchTest(unittest.TestCase):
         # The same compile refusing a sound of 3 or 4 channels at 22050
         # samples a second, as the Editor 1.68.2 showed it.
         refused = "Error:Audio ID:0 Vocal Track Number Out of Effective Range (1/2)"
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -456,7 +484,7 @@ class CompileWatchTest(unittest.TestCase):
                    "Error:The instructions are too long:i t0.txt,\"aaa\",1,0"
                    "( Double click to jump to code)\r\n"
                    "Error:Index was outside the bounds of the array.")
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -466,7 +494,7 @@ class CompileWatchTest(unittest.TestCase):
         refused = ("Error:The instructions are too long:i t0.txt,\"aaa\",6,0"
                    "( Double click to jump to code)\r\n"
                    "Error:Arithmetic operation resulted in an overflow.")
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -477,7 +505,7 @@ class CompileWatchTest(unittest.TestCase):
                    "( Double click to jump to code)\r\n"
                    "Error:Index was out of range. Must be non-negative and less than the size "
                    "of the collection.")
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
         self.assertTrue(watch.look(refused, False, 1))
 
@@ -486,8 +514,24 @@ class CompileWatchTest(unittest.TestCase):
         # showed it on every series: this line alone, and no last line. The
         # tool did not always see the compile's progress window come and go.
         refused = "Error:Too many pages."
-        watch = CompileWatch(settled=1)
+        watch = CompileWatch(NEXTION_EDITOR, settled=1)
         self.assertFalse(watch.look(refused, False, 0))
+        self.assertTrue(watch.look(refused, False, 1))
+
+    def test_the_tjc_editors_last_line(self):
+        self.assertTrue(CompileWatch(TJC_EDITOR).look("编译成功! 0个错误, 0个警告,文件大小:263,688",
+                                               False, 0))
+
+    def test_no_stop_error_known_for_the_tjc_editor(self):
+        # The TJC Editor's errors that stop a compile are not known, so only
+        # its progress window shows that a compile without a last line ran.
+        refused = "Error:Destination array was not long enough."
+        watch = CompileWatch(TJC_EDITOR, settled=1)
+        self.assertFalse(watch.look(refused, False, 0))
+        self.assertFalse(watch.look(refused, False, 5))
+        watch = CompileWatch(TJC_EDITOR, settled=1)
+        self.assertFalse(watch.look(refused, True, 0))
+        self.assertFalse(watch.look(refused, False, 0.5))
         self.assertTrue(watch.look(refused, False, 1))
 
 
@@ -498,19 +542,27 @@ class SaveQuestionTest(unittest.TestCase):
     WORK = Path(r"C:\Users\dev\AppData\Local\nxwright\editor\work")
 
     def test_the_project_the_main_window_names(self):
-        self.assertEqual(shown_project(r"Nextion Editor(C:\work\demo (2).HMI)"),
+        self.assertEqual(shown_project(r"Nextion Editor(C:\work\demo (2).HMI)", NEXTION_EDITOR),
                          r"C:\work\demo (2).HMI")
-        self.assertIsNone(shown_project("Nextion Editor"))
+        self.assertIsNone(shown_project("Nextion Editor", NEXTION_EDITOR))
+
+    def test_the_project_the_tjc_editors_main_window_names(self):
+        self.assertEqual(shown_project(r"USART HMI(C:\work\demo (2).HMI)", TJC_EDITOR),
+                         r"C:\work\demo (2).HMI")
+        self.assertIsNone(shown_project("USART HMI", TJC_EDITOR))
+        # Each editor's title is its own.
+        self.assertIsNone(shown_project(r"Nextion Editor(C:\work\demo.HMI)", TJC_EDITOR))
+        self.assertIsNone(shown_project(r"USART HMI(C:\work\demo.HMI)", NEXTION_EDITOR))
 
     def test_the_title_shows_a_project_in_any_case(self):
         # Windows kept an older copy's name, k.HMI, for a copy written as K.HMI.
         title = r"Nextion Editor(%s)" % (self.WORK / "k.HMI")
-        self.assertTrue(shows_project(title, self.WORK / "K.HMI"))
-        self.assertTrue(shows_project(title, str(self.WORK / "k.HMI")))
+        self.assertTrue(shows_project(title, self.WORK / "K.HMI", NEXTION_EDITOR))
+        self.assertTrue(shows_project(title, str(self.WORK / "k.HMI"), NEXTION_EDITOR))
         for title, project in ((title, self.WORK / "kk.HMI"), (title, self.WORK / "k"),
                                ("Nextion Editor", self.WORK / "k.HMI")):
             with self.subTest(title=title, project=project):
-                self.assertFalse(shows_project(title, project))
+                self.assertFalse(shows_project(title, project, NEXTION_EDITOR))
 
     def test_a_copy_in_the_tools_work_folder_is_its_own(self):
         self.assertTrue(is_work_copy(str(self.WORK / "demo (2).HMI"), self.WORK))
@@ -523,13 +575,20 @@ class SaveQuestionTest(unittest.TestCase):
 
     def test_the_question_to_save(self):
         # Its question itself is not exposed: its title and buttons are.
-        self.assertTrue(is_save_question({"Confirm", "X"}, {"Yes", "No", "Cancel"}))
+        self.assertTrue(is_save_question({"Confirm", "X"}, {"Yes", "No", "Cancel"}, NEXTION_EDITOR))
         for names, buttons in (({"Confirm", "X"}, {"Yes", "No"}),
                                ({"Confirm", "X"}, {"Yes", "No", "Cancel", "Help"}),
                                ({"Nextion Editor", "X"}, {"Yes", "No", "Cancel"}),
                                ({"Nextion Editor", "X"}, {"OK"})):
             with self.subTest(names=names, buttons=buttons):
-                self.assertFalse(is_save_question(names, buttons))
+                self.assertFalse(is_save_question(names, buttons, NEXTION_EDITOR))
+
+    def test_the_tjc_editors_question_to_save(self):
+        # As the TJC Editor 1.68.3 asked it when Open was pressed with
+        # unsaved changes: its panes and texts, and its buttons.
+        self.assertTrue(is_save_question({"确认", "X"}, {"是", "否", "取消"}, TJC_EDITOR))
+        self.assertFalse(is_save_question({"确认", "X"}, {"是", "否", "取消"}, NEXTION_EDITOR))
+        self.assertFalse(is_save_question({"Confirm", "X"}, {"Yes", "No", "Cancel"}, TJC_EDITOR))
 
     def test_the_page_the_component_list_lists(self):
         self.assertEqual(listed_page(["home(Page)", "t0(Text)", ""]), "home")

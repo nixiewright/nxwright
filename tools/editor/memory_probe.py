@@ -68,9 +68,10 @@ from nxwright.project.memory_table import (TABLE_FILE, Part, SeriesCosts,  # noq
                                            TypeCosts, memory_table)
 from nxwright.project.page_block import parse_page  # noqa: E402
 from nxwright.project.page_memory import Unmeasured, global_memory, page_memory  # noqa: E402
-from nxwright.project.screen_models import MODELS, model_named  # noqa: E402
+from nxwright.project.screen_models import NEXTION, model_named, models_of  # noqa: E402
 from tools.editor.memory_cases import (SCOPE, Case, Component, Project,  # noqa: E402
                                        build_project, defaults)
+from tools.editor.editor_brands import NEXTION_EDITOR, brand_driven  # noqa: E402
 from tools.editor.memory_fit import read_compile, table_text  # noqa: E402
 from tools.editor.memory_global_rounds import (measure_global_scope,  # noqa: E402
                                                measure_reserve_parts, measure_reserves)
@@ -106,10 +107,11 @@ class EditorRunner:
     compile in its folder, where a later run finds it. Used as a context, it
     holds the dedicated Editor for the run (editor.py hold), so that no one
     else's command lands between its open and compile, and gives it back
-    after."""
+    after. `brand` is the editor the tool drives (editor_brands.py), whose
+    Output panel read_compile reads."""
 
-    def __init__(self, folder: Path):
-        self.folder = folder
+    def __init__(self, folder: Path, brand):
+        self.folder, self.brand = folder, brand
         self.restarts = []
 
     def __enter__(self):
@@ -135,7 +137,7 @@ class EditorRunner:
         pages = [parse_page(block) for block in
                  HmiContainer.from_file(built).blocks_with_extension("pa").values()]
         if kept.exists():
-            return read_compile(kept.read_text(encoding="utf-8")), pages
+            return read_compile(kept.read_text(encoding="utf-8"), self.brand), pages
         opened = self._command("open", str(built))
         if "Closed the dedicated Editor" in opened:
             self.restarts.append(opened.splitlines()[0])
@@ -145,7 +147,7 @@ class EditorRunner:
             # The hold keeps anyone else's open out, so this is not expected.
             raise ProbeStopped("the compile of %s named another project: %s" % (built, first))
         kept.write_text(output, encoding="utf-8")
-        return read_compile(output), pages
+        return read_compile(output, self.brand), pages
 
     def _command(self, *command, held: bool = True) -> str:
         """Runs one command of editor.py, as the hold's holder unless
@@ -385,9 +387,10 @@ def _disagreements(costs: SeriesCosts, compiled: CompiledProject) -> list:
 
 
 def models_memory(runner, letters: list, notes: list) -> dict:
-    """Each model's memory, of the series measured, from an empty project."""
+    """Each Nextion model's memory, of the series measured, from an empty
+    project."""
     memory = {}
-    for model in MODELS:
+    for model in models_of(NEXTION):
         if model.series in letters:
             probe = SeriesProbe(runner, model.name)
             compiled = probe.compile(())
@@ -409,7 +412,17 @@ def main(arguments: list) -> int:
     if any(letter not in MEASURED_ON for letter in letters):
         parser.error("--series takes %s" % ", ".join(MEASURED_ON))
     try:
-        with EditorRunner(options.folder.resolve()) as runner:
+        brand = brand_driven()
+    except ValueError as error:
+        print("Stopped: %s" % error, file=sys.stderr)
+        return 1
+    if brand is not NEXTION_EDITOR:
+        # The probe's models, and the table it writes, are the Nextion Editor's.
+        print("Stopped: the memory probe works only with the Nextion Editor, but "
+              "NXWRIGHT_EDITOR gives the program of %s" % brand.name, file=sys.stderr)
+        return 1
+    try:
+        with EditorRunner(options.folder.resolve(), brand) as runner:
             series, memory, notes = probe_all(runner, letters)
     except ProbeStopped as error:
         print("Stopped: %s" % error, file=sys.stderr)

@@ -2,7 +2,7 @@
 
 The Editor tool is an optional script for contributors who have the Nextion Editor. It opens projects, compiles them, writes their TFT files, takes screenshots, and reports what the Nextion Editor shows, so you can see how the Nextion Editor behaves without clicking through it by hand. nxwright and its tests never run the tool.
 
-You need Windows and the Nextion Editor 1.68.2, the version nxwright is tested with.
+You need Windows and the Nextion Editor 1.68.2, the version nxwright is tested with. The tool can also drive the TJC Editor (see [The TJC Editor](#the-tjc-editor)).
 
 ## The tool's rules
 
@@ -66,6 +66,24 @@ python -m pip install -r tools/editor/requirements.txt
 
 The tool looks for the Nextion Editor at the path in the environment variable `NXWRIGHT_EDITOR`, if set, and otherwise where the Nextion Editor's installer recorded it. To use an older release, unpack it from its zip and set `NXWRIGHT_EDITOR` to its program, such as `NextionEditor.exe` in the folder unpacked from `nextion-setup-v1-63-3.zip`. Give each release its own `NXWRIGHT_EDITOR_NAME`, because `open` and the other commands that would reuse a dedicated Editor stop if it is already running another program.
 
+## The TJC Editor
+
+The TJC Editor is the program TJC makes for its screens: the Nextion Editor with a Chinese interface and TJC's screen models. To drive it, set `NXWRIGHT_EDITOR` to its program, and give it an `NXWRIGHT_EDITOR_NAME` of its own:
+
+```
+NXWRIGHT_EDITOR="C:\Program Files (x86)\TJC Editor\USART HMI.exe" NXWRIGHT_EDITOR_NAME=agent-c-tjc python tools/editor/editor.py open demo.HMI
+```
+
+The tool tells the two editors apart by the program's file name: `Nextion Editor.exe`, or `NextionEditor.exe` in older zips, is the Nextion Editor, and `USART HMI.exe` is the TJC Editor. The tool does not start a program with any other name.
+
+The tool was tried with the TJC Editor 1.68.3. All commands work the same in both editors, with these differences:
+
+- `attributes`, `catalog`, and the memory probe work only with the Nextion Editor. The first two read the names of the component types, which the TJC Editor gives in Chinese.
+- `new` and `change-model` work only with the TJC Editor, because the tool knows only the TJC Editor's device settings.
+- The TJC Editor saves the project each time it compiles it, whether the compile succeeds or fails.
+- Some errors stop the TJC Editor's compile before it writes its last line, the one that says whether the compile succeeded. The tool does not recognize those errors yet, so `compile` and `tft` may wait their full 120 seconds on one, then stop and quote the Output panel.
+- The TJC Editor keeps its settings, SD cards, and EEPROM in `%APPDATA%\USART HMI\`, separate from the Nextion Editor's.
+
 ## The tool's commands
 
 Run the commands with the tool's Python, from nxwright's folder:
@@ -82,6 +100,8 @@ python tools/editor/editor.py compile
 python tools/editor/editor.py tft tools/editor/build/tft
 python tools/editor/editor.py add-page
 python tools/editor/editor.py save tools/editor/build/saved.HMI
+python tools/editor/editor.py new tools/editor/build/x5.HMI --series X5 --tile 2 --rotation 90
+python tools/editor/editor.py change-model --series X2 --tile 9
 python tools/editor/editor.py quit
 python tools/editor/editor.py status
 python tools/editor/editor.py close-simulator
@@ -153,11 +173,11 @@ For example, `"press 200,150; picture held.png; release; wait 500"` takes a pict
 
 ### `models <file.json>`
 
-`models` reads the screen models that the Nextion Editor's device settings offer, and writes them as JSON: `{"editor_version", "models": [{"series", "inch", "width", "height", "flash", "ram", "frequency"}]}`. The command opens the settings with the toolbar's Device button, and cancels them once it has read them, so the project keeps its model.
+`models` reads the screen models that the dedicated Editor's device settings offer, and writes them as JSON: `{"editor_version", "models": [{"series", "inch", "width", "height", "flash", "ram", "frequency"}]}`. The command opens the settings with the toolbar's Device button, and cancels them once it has read them, so the project keeps its model.
 
 - A project must be open, since the Device button is greyed out otherwise.
 - UI Automation does not give a model's name, only the text of its tile. So each model is given by its series, its diagonal in inches, and its size in pixels, along with its memory and frequency. The Nextion Editor 1.68.2 lists NX3224T024 as series `T`, 2.4 inches, 240 by 320.
-- The settings' series buttons show only pictures, so the command takes the series from their order: Basic (T), Discovery (F), Enhanced (K), Intelligent (P), and Edge (E). If the settings show another number of series, or a tile whose text is not in the form the tool expects, the command stops, and its error gives that number or text.
+- The settings' series buttons show only pictures, so the command takes the series from their order: Basic (T), Discovery (F), Enhanced (K), Intelligent (P), and Edge (E). In the TJC Editor, the series are T0, T1, K0, X2, X3, X5, and X7, in that order. If the settings show another number of series, or a tile whose text is not in the form the tool expects, the command stops, and its error gives that number or text.
 - From the second series on, the command stops if pressing a series' button leaves the previous series' tiles on screen, which happens when the press does not register.
 - The device settings of the Nextion Editor 1.63.3 are laid out differently, and the command stops on them.
 
@@ -191,6 +211,21 @@ For example, `"press 200,150; picture held.png; release; wait 500"` takes a pict
 - The command refuses a file that already exists, before it touches the Nextion Editor.
 - The Nextion Editor saves into the work folder, under the copy's name with " (saved)" added.
 - The dedicated Editor has to close first, because the Nextion Editor keeps the file it shows locked against reading until it closes.
+
+### `new <file.HMI> --series <series> --tile <n> --rotation <degrees>`
+
+`new` makes a new project in the dedicated TJC Editor, closes it, and copies it to the file given. `--series` and `--tile` pick the project's model in the device settings: the series, such as `X5`, and the model's tile in that series, counted from 1. `--rotation` is 0, 90, 180, or 270.
+
+- The tiles do not give the models' names, so the command reads the model from the new project's file, and prints it with the tile's text: `Made tools\editor\build\x5.HMI for TJC4827X543 at 90 degrees, from the tile inch:4.3(480X272) Flash:128M RAM:524288B Frequency:200M`.
+- If the project's model is not one of the series' models, or its rotation is not the one given, the command stops and leaves the project in the work folder.
+- The command refuses a file that already exists, before it touches the TJC Editor.
+
+### `change-model --series <series> --tile <n>`
+
+`change-model` changes the screen model of the project shown in the dedicated TJC Editor. `--series` and `--tile` pick the new model, the same way as for `new`. The project must be a copy that `open` made, and the change is kept only if you then run `save`.
+
+- The command cannot tell which model it set, because the tiles do not give the models' names. To check the model, read it from the saved project.
+- The command also sets the project's encoding to the one the device settings show, gb2312 by default, even if the project had another.
 
 ### `quit`
 

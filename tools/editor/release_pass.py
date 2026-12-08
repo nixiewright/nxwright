@@ -75,7 +75,7 @@ from nxwright.project.byte_differences import CHANGED, Difference, compare_by_na
 from nxwright.project.container import HmiContainer  # noqa: E402
 from nxwright.project.device_settings import DeviceSettings  # noqa: E402
 from nxwright.project.new_project import write_new_project  # noqa: E402
-from nxwright.project.screen_models import MODELS, model_named  # noqa: E402
+from nxwright.project.screen_models import NEXTION, model_named, models_of  # noqa: E402
 from nxwright.project.truetype import NOTO_SANS  # noqa: E402
 from nxwright.source.project_files import build, extract  # noqa: E402
 from nxwright.source.report import write_report  # noqa: E402
@@ -564,9 +564,10 @@ def _difference_lines(found: list) -> list:
 MODEL_ADDED, MODEL_REMOVED, MODEL_RESIZED = "model added", "model removed", "model resized"
 
 
-def compare_models(listed: list, table=MODELS) -> list:
+def compare_models(listed: list, table=models_of(NEXTION)) -> list:
     """Returns the ListedDifferences of the screen models `listed` from
-    nxwright's table of screen models, `table`. `listed` is in the form that
+    nxwright's table of screen models, `table`, by default its Nextion
+    models, which the Nextion Editor lists. `listed` is in the form that
     `editor.py models` writes (model_list.py). The list does not give the
     names of its models, so each model is matched by its series, inches,
     width, and height. A model of the table may be missing from the list

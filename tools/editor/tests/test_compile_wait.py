@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from tools.editor import editor
+from tools.editor.editor_brands import NEXTION_EDITOR
 
 
 class CompileWaitTest(unittest.TestCase):
@@ -13,8 +14,8 @@ class CompileWaitTest(unittest.TestCase):
     def stopped(self, panel: str, pressing_failed: list) -> str:
         """Returns the error of a wait that runs out, the Output panel showing
         `panel`, and pressing the button having failed with `pressing_failed`."""
-        dedicated = SimpleNamespace(main_handle=1, recorded=SimpleNamespace(pid=1),
-                                    stop_on_crash=lambda: None)
+        dedicated = SimpleNamespace(brand=NEXTION_EDITOR, main_handle=1,
+                                    recorded=SimpleNamespace(pid=1), stop_on_crash=lambda: None)
 
         def wait_for(found, seconds, what, stop=None):
             found()
