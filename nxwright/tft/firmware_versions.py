@@ -72,6 +72,12 @@ TJC_VERSIONS = {
 # The versions the compile takes that the probes have not matched yet. A
 # compile with one of them warns that it is experimental.
 NOT_YET_PROBED = {(TJC, (1, 68, 3))}
+# Maps each TJC Editor version the compile takes to a Nextion Editor version.
+# The TFT files of the two lay out the user code and number the commands the
+# same way, apart from the table of sines (frame.SINE_TABLE). The decompiler
+# therefore reads a TJC Editor's file the same way as a file of that Nextion
+# Editor version.
+TJC_FILES_LIKE_NEXTION = {(1, 68, 3): (1, 68, 2)}
 
 
 def versions_of(brand: Brand) -> dict:

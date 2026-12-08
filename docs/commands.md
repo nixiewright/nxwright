@@ -234,8 +234,8 @@ nxwright decompile thermostat.tft app
 `decompile` turns a TFT file back into a source folder. Use it to recover a project when you still have its TFT file but have lost the project.
 
 - The folder to write must be new or empty.
-- The command reads a file made by versions 1.60.1 to 1.68.2 of the Nextion Editor, and fails on any other, such as a TFT file for a TJC screen.
-- For a file made by 1.68.2, the command first checks its work, by compiling the new folder with the file's own firmware and comparing the result with your file. A file made by an older version is decompiled without this check.
+- The command reads a file made by versions 1.60.1 to 1.68.2 of the Nextion Editor, or by the TJC Editor 1.68.3, and fails on any other.
+- For a file made by the Nextion Editor 1.68.2 or the TJC Editor 1.68.3, the command first checks its work, by compiling the new folder with the file's own firmware and comparing the result with your file. A file made by an older version of the Nextion Editor is decompiled without this check.
   - If the result differs from your file, or the folder cannot be compiled again, the command prompts you before writing anything. In a script, with no terminal to answer the prompt, the command exits with 3 and does not write anything. `--continue-unconfirmed` writes the folder without the prompt.
 - A TFT file does not keep the names of pages, components, int variables, and macros, only a checksum of each. The command works out the names it can from those checksums, and replaces any other with a readable one, such as `text3` for the text component of ID 3.
 
@@ -247,7 +247,7 @@ nxwright tft-listing thermostat.tft
 nxwright tft-compare old.tft new.tft
 ```
 
-`tft-read`, `tft-listing`, and `tft-compare` show what is inside a TFT file, whether nxwright or the Nextion Editor made it. `tft-read` and `tft-compare` also read a TFT file for a TJC screen, made by nxwright or by the TJC Editor 1.68.3, but `tft-listing` does not yet.
+`tft-read`, `tft-listing`, and `tft-compare` show what is inside a TFT file, whether nxwright, the Nextion Editor, or the TJC Editor 1.68.3 made it.
 
 - `tft-read` prints the file's series of screens, the Nextion Editor version it records, its table of sections, and the parts and pages of its app. It then checks the file's checksums, sizes, and places, prints each one that is wrong, and exits with 1 if it found one.
 - `tft-listing` prints what the app in the file contains: its settings, its int variables, `program.s`, its macros, each page with its components and their code, and the pictures and fonts.

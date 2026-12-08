@@ -45,7 +45,8 @@ from nxwright.source.keyboards import CHINESE_INPUT, KEYBOARD_PAGES, keyboard
 
 from nxwright.tft import component_types, frame, label_numbers
 from nxwright.tft.decompiling import DecodeError, numbers
-from nxwright.tft.firmware_versions import MATCHED_VERSIONS, version_text
+from nxwright.tft.firmware_versions import (MATCHED_VERSIONS, TJC_FILES_LIKE_NEXTION,
+                                            version_text)
 from nxwright.tft.packaging import (FONT_HEADER, FONT_PLACE_FIELD, LARGE_SECTIONS, MEDIA_HEADER,
                              MEDIA_PLACE_FIELD, MEMORY_FILE_SERIES, MEMORY_FILE_STORAGE_PLACE,
                              ONE_TIME_UPDATE_PLACE, PICTURE_HEADER, PICTURE_PLACE_FIELD,
@@ -214,9 +215,11 @@ class DecodedFile:
       slots. On P of the Nextion Editor 1.63.3, and of those before 1.63,
       which write no such table, the decoded file's own names of their 108
       or 98 slots, None for a slot it does not name. None on T, K, and F;
-    - `version`, header 1's version of the Nextion Editor that wrote the
-      file, such as (1, 68, 2), which picks how its code is numbered
-      (numbers.py)."""
+    - `version`, the version of the Nextion Editor that wrote the file,
+      such as (1, 68, 2), read from header 1. The version decides how the
+      file's code is numbered (numbers.py). For a file for a TJC screen,
+      `version` is the Nextion Editor version whose files are decoded the
+      same way (read_decoded)."""
     series: str
     model: str
     rotation: int
@@ -352,18 +355,27 @@ _SERIES_OF_MEDIA = LARGE_SECTIONS
 def read_decoded(tft: TftFile) -> DecodedFile:
     """Returns the decoded file of `tft`, a file the compile's reader read:
     its settings and resources, from its headers and its section, and the
-    rest, from its user code (decoded_user_code). Raises DecodeError as
-    decoded_user_code does, and for a file whose user code the reader could
-    not split, whose model or encoding nxwright does not know, or whose
-    model's brand nxwright cannot decode yet: any brand but Nextion."""
+    rest, from its user code (decoded_user_code). Raises DecodeError when
+    decoded_user_code raises it, and for a file whose user code the reader
+    could not split, or whose model or encoding nxwright does not know.
+
+    A file for a TJC screen records a TJC Editor version.
+    firmware_versions.TJC_FILES_LIKE_NEXTION maps that version to the
+    Nextion Editor version whose files are laid out the same way, and the
+    file is decoded as a file of that Nextion Editor version. The decoded
+    file's `version` is then that Nextion Editor version."""
     model = model_with_id(tft.device_id)
     if model is None:
         raise DecodeError("no model nxwright knows has this device ID", 0, tft.device_id)
+    version = tft.version
     if model.brand != NEXTION:
-        # The file is decoded by the Nextion Editor's rules, which are not
-        # checked against the files of another brand's editor.
-        raise DecodeError("the file is for the %s, and nxwright cannot decode %s files yet"
-                          % (model.name, model.brand.name))
+        version = TJC_FILES_LIKE_NEXTION.get(version)
+        # read_tft already fails on a TJC file whose version is not in
+        # firmware_versions.TJC_VERSIONS. This check matters only if a
+        # version is added to TJC_VERSIONS but not to TJC_FILES_LIKE_NEXTION.
+        if version is None:
+            raise DecodeError("the file was made by %s %s, whose files nxwright cannot decode"
+                              % (model.brand.editor, version_text(tft.version)))
     encoding = ENCODINGS.get(tft.header_2_value(_ENCODING))
     if encoding is None:
         raise DecodeError("header 2 gives an encoding nxwright does not know", 0,
@@ -372,7 +384,7 @@ def read_decoded(tft: TftFile) -> DecodedFile:
         raise DecodeError("the reader could not split the user code: %s"
                           % "; ".join(tft.problems))
     decoded = decoded_user_code(tft.user_code, tft.series, model.name,
-                                tft.data[ROTATION_PLACE] * 90, encoding, tft.version)
+                                tft.data[ROTATION_PLACE] * 90, encoding, version)
     decoded.one_time_update = bool(tft.data[ONE_TIME_UPDATE_PLACE])
     if tft.series in MEMORY_FILE_SERIES:
         decoded.memory_file_storage_size = struct.unpack_from(

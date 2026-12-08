@@ -8,9 +8,11 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 from nxwright import NxwrightError
 from nxwright.project.container import HmiContainer
@@ -22,15 +24,19 @@ from nxwright.source.project_files import build, extract
 from nxwright.source.source_folder import new_source_folder
 from nxwright.source.unknown_content import unknown_in_project_file
 from nxwright.tft.commands import compile as compile_command
+from nxwright.tft.commands import listing as listing_command
 from nxwright.tft.commands import upload as upload_command
 from nxwright.tft.commands.rescue import compile_rescue
-from nxwright.tft.decompiling import DecodeError
+from nxwright.tft.decompiling import DecodeError, decoded_file
 from nxwright.tft.decompiling.decoded_file import read_decoded
+from nxwright.tft.decompiling.round_trip import round_trip
 from nxwright.tft.frame import SINE_TABLE
 from nxwright.tft.tft_file import TftFileError, read_tft
-from tests.tft.made_tft import made_tft
 from tests.tft.stand_in_firmware import stand_in_firmware, write_editor_folder
 from tests.tft.upload_stand_in import StandInScreen
+
+# The demo's source folder, for a Nextion screen of the P series.
+_DEMO = Path(__file__).resolve().parents[1] / "examples" / "thermostat" / "app"
 
 
 class TjcProjectTest(unittest.TestCase):
@@ -195,13 +201,48 @@ class TjcProjectTest(unittest.TestCase):
         self.assertEqual(found["warnings"], ["uploading to TJC screens is experimental: nxwright "
                                              "has not been tested with a real TJC screen yet"])
 
-    def test_the_decoder_refuses_a_tjc_file(self):
-        # A Nextion file given a TJC device ID. tft-listing reads files
-        # without checking their checksums, so the ID is all that tells.
-        data = bytearray(made_tft("T"))
-        data[0x2E:0x32] = model_named("TJC3224T024").device_id
-        with self.assertRaisesRegex(DecodeError, "nxwright cannot decode TJC files yet"):
-            read_decoded(read_tft(bytes(data), "the file", check=False))
+    def test_a_tjc_file_of_each_series_is_decompiled_and_compiled_again(self):
+        for model in ("TJC3224T024", "TJC3224K024", "TJC3224T124", "TJC8048X543"):
+            # Each model starts in a new, empty folder.
+            self.tearDown()
+            self.setUp()
+            with self.subTest(model=model):
+                data = self.compiled(model).data
+                result = round_trip(data, "app.tft", self.folder / "out")
+                self.assertEqual((result.mismatches, result.unchecked_reason, result.warning),
+                                 ([], None, None))
+                self.assertIn('screen = "%s"' % model,
+                              (self.folder / "out" / "app.toml").read_text(encoding="utf-8"))
+                # The page file has no header_21, because its page header is the one
+                # the build writes for a TJC screen.
+                self.assertNotIn("header_21", (self.folder / "out" / "pages"
+                                               / "page0.page.toml").read_text(encoding="utf-8"))
+                # The TJC file is decoded the same way as a Nextion Editor 1.68.2
+                # file, so the decoded file gives that version.
+                self.assertEqual(read_decoded(read_tft(data, "app.tft")).version, (1, 68, 2))
+
+    def test_the_demo_moved_to_a_tjc_screen_is_decompiled_and_compiled_again(self):
+        shutil.copytree(_DEMO, self.source)
+        change_device(self.source, screen="TJC8048X550")
+        with stand_in_firmware(tjc_installed=write_editor_folder(self.folder / "tjc", tjc=True)):
+            data = compile_command.compile_folder(self.source, self.folder / "app.tft").data
+            result = round_trip(data, "app.tft", self.folder / "out")
+        self.assertEqual((result.mismatches, result.unchecked_reason), ([], None))
+
+    def test_tft_listing_lists_a_tjc_file(self):
+        file = self.folder / "app.tft"
+        file.write_bytes(self.compiled().data)
+        printed = io.StringIO()
+        with redirect_stdout(printed), redirect_stderr(io.StringIO()):
+            self.assertEqual(listing_command.main([str(file)]), 0)
+        self.assertIn("page0", printed.getvalue())
+
+    def test_a_tjc_version_without_its_nextion_rules_is_not_decoded(self):
+        tft = read_tft(self.compiled().data, "app.tft")
+        with mock.patch.object(decoded_file, "TJC_FILES_LIKE_NEXTION", {}), \
+                self.assertRaisesRegex(DecodeError, "the file was made by the TJC Editor 1.68.3, "
+                                       "whose files nxwright cannot decode"):
+            read_decoded(tft)
 
 
 if __name__ == "__main__":

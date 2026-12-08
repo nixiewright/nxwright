@@ -23,6 +23,7 @@ from nxwright.project.page_block import (HEADER_SIZE, Attribute, Event, Marker, 
                                          PageObject)
 from nxwright.project.page_header import SYSTEM_PAGES, PageHeader, header_16, header_40
 from nxwright.project.page_text import expected_width, is_string_attribute
+from nxwright.project.screen_models import model_named
 from nxwright.source.page_source import page_to_source
 
 from nxwright.tft.component_types import KEYBOARD_PAGES
@@ -62,10 +63,13 @@ def page_files(decoded_page: DecodedPage, decoded_file: DecodedFile, names) -> t
         objects.append(page_block_object(decoded_object, object_values.attributes, lines,
                                          defaults[decoded_object.type_number]))
     name = decoded_page.objects[0].name.text
+    # The page gets the page header that the build writes for the model's
+    # brand, so its page file needs no keys for the header's bytes.
+    brand = model_named(decoded_file.model).brand
     header = PageHeader(system_page=_SYSTEM_PAGES.get(name))
-    page = PageBlock(name, HEADER_SIZE, header_16(header),
-                     header_40(encoding_code(decoded_file.encoding)), objects)
-    source = page_to_source(page, names, defaults, decoded_file.encoding)
+    page = PageBlock(name, HEADER_SIZE, header_16(header, brand),
+                     header_40(encoding_code(decoded_file.encoding), brand), objects)
+    source = page_to_source(page, names, defaults, decoded_file.encoding, brand=brand)
     return source.toml, source.events
 
 

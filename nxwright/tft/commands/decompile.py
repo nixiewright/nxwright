@@ -2,62 +2,68 @@
 
   nxwright decompile <file.tft> <folder> [--continue-unconfirmed]
 
-Writes the source folder of the TFT file into <folder>, which must not
-exist yet or be empty. The command first writes the folder in a scratch
-place. For a file made by the Nextion Editor 1.68.2, it then runs the
-round trip check. The check compiles the folder again with the file's own
-firmware, and compares the two files. It compares their pages,
-components, int variables, macros, and code, their pictures' pixels,
-their fonts' characters, and every other byte outside the names. When the
-two give the same, the round trip confirms the folder, and the command
-writes it.
+Writes the source folder of the TFT file into <folder>, which must be new
+or empty.
 
-The round trip may not confirm the folder: it finds differences, or it
-cannot compile the folder again, as for a line of code nxwright has no rule
-for. The folder is still what the command read, so the command warns, and
-prints each difference, or why the folder could not be compiled again.
-Then it prompts "Go on anyway? [y/N]" before writing anything:
+For a file made by the Nextion Editor 1.68.2 or the TJC Editor 1.68.3, the
+command checks the folder before it writes anything into <folder>. This
+round trip check compiles the folder back into a TFT file, with the
+original file's own firmware, and compares the two files: their pages,
+components, int variables, macros, and code, the pixels of their pictures,
+the characters of their fonts, and every other byte outside the names. If
+the two files match, the check confirms the folder, and the command writes
+it.
+
+The check does not confirm the folder if the two files differ, or if the
+folder cannot be compiled, for example because it has a line of code that
+nxwright has no rule for. The folder still contains what the command read
+from the file, so the command does not fail. It prints a warning, with
+each difference or the reason the folder could not be compiled, then
+prompts "Go on anyway? [y/N]" before it writes anything:
 
   - y writes the folder, and exits with 0;
   - n, or an empty answer, writes nothing, and exits with 1;
-  - with no terminal to prompt at, as in a script, or when the input
-    ends at the prompt, it writes nothing, and exits with 3.
+  - if there is no terminal to prompt at, for example in a script, or if
+    the input ends at the prompt, the command writes nothing, and exits
+    with 3.
 
---continue-unconfirmed writes such a folder without prompting.
+--continue-unconfirmed writes an unconfirmed folder without prompting.
 
-A picture is compared by its pixels, not its bytes: nxwright may compress
-a picture into other bytes than the Nextion Editor did, which the screen
-shows the same. A font is compared by its characters, as nxwright may code
-their glyphs in other bytes too. So a folder the round trip confirms
-compiles into a file that shows the same, though its pictures' and fonts'
-bytes may differ.
+Pictures are compared by their pixels, and fonts by their characters,
+because nxwright may compress a picture, or encode a font's glyphs, into
+different bytes than the original file has. A folder that the check
+confirms therefore compiles into a file that the screen shows the same
+way, although the bytes of its pictures and fonts may differ.
 
 The file does not keep the names of its pages, components, int variables,
-and macros, only a checksum of each. Each name is the one the Nextion
-Editor or nxwright gives, or one the file's code keeps as text, as
-`page settings` does, where its checksum matches. Any other gets a
-readable name, such as text3 for the text of ID 3, which the command lists
-with what it names. Such a name's checksum differs in the file compiled
-again, so names are compared by their text, and the file's checksum, which
-covers them, is not compared.
+and macros, only a checksum of each. The command recovers a name when it
+finds a candidate with the same checksum: a default name that the Nextion
+Editor or nxwright gives, or text in the file's code, such as the page's
+name in `page settings`. Everything else gets a readable name, such as
+text3 for the text component of ID 3, and the command lists these names
+with what each one belongs to. A readable name does not have the
+original's checksum, so the check compares names by their text, and does
+not compare the file's checksum, which covers the names.
 
-A file made by an older Nextion Editor, such as 1.65.1, is decompiled too
-when nxwright can read how that version lays out its files. Such a file's
-folder is not compiled again, as nxwright compiles only with the firmware of
-the Nextion Editor 1.68.2. The command writes the folder, with a warning
-that the round trip check is disabled. nxwright reads how each version from
-1.60.1 on lays out its files, and refuses a file made by an older one.
+nxwright also knows how the Nextion Editor versions from 1.60.1 on lay out
+their files, so a file made by one of them is decompiled too. Its folder
+is not compiled, because nxwright compiles for Nextion screens only with
+the firmware of the Nextion Editor 1.68.2, and the command writes the
+folder with a warning that the round trip check is disabled.
 
-A file made by a Nextion Editor later than 1.68.2 is refused. A later
-version may number its commands differently, and the round trip check
-would not catch that. Code read with the wrong numbers compiles back into
+The command fails on a file made by a Nextion Editor older than 1.60.1 or
+later than 1.68.2, or by a TJC Editor other than 1.68.3. A later version
+may number its commands differently, and the round trip check would not
+catch that, because code read with the wrong numbers compiles back into
 the same bytes.
 
-Exits with 1 when the file cannot be read or decompiled, the folder
-cannot be written, or the answer at the prompt is no; with 2 when <folder>
-is a file or contains files; and with 3 when a folder the round trip did
-not confirm is not written, as there was no terminal to prompt at, or the
-input ended at the prompt.
+The command exits with:
+
+  - 1 when the file cannot be read or decompiled, the folder cannot be
+    written, or the answer at the prompt is no.
+  - 2 when <folder> is a file, or contains files.
+  - 3 when the check did not confirm the folder, and the command could not
+    prompt: there was no terminal, or the input ended at the prompt.
 """
 import argparse
 from pathlib import Path

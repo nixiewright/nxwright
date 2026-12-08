@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.8] - 2026-12-07
+
+- `nxwright decompile` and `tft-listing` now read the TFT files of the TJC Editor 1.68.3, for the series T0, K0, T1, and X5.
+
 ### [0.6.7] - 2026-12-07
 
 - nxwright now extracts and builds projects for all 80 TJC screens that the TJC Editor 1.68.3 lists. It still compiles only for the series T0, K0, T1, and X5.
