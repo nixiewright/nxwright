@@ -30,7 +30,8 @@ from tests.tft.unit_inputs import decoded_file_of, piece, probe_project, user_co
 # The module of the probes of each TJC Editor release, oldest first.
 _MODULES = sorted((importlib.import_module("tools.tft.probing." + module.name)
                    for module in pkgutil.iter_modules(probing.__path__)
-                   if module.name.startswith("tjc_editor_")), key=lambda module: module.VERSION)
+                   if module.name.startswith("tjc_editor_") and "component" not in module.name),
+                  key=lambda module: module.VERSION)
 
 
 class RulesTest(unittest.TestCase):
@@ -55,7 +56,9 @@ class RulesTest(unittest.TestCase):
         self.assertEqual((TJC_RELEASES_PROBED[0], TJC_RELEASES_PROBED[-1]),
                          ((1, 60, 2), (1, 68, 3)))
         self.assertIsNone(nextion_rules_of(TJC, (1, 60, 1), "T"))
-        self.assertIsNone(nextion_rules_of(TJC, (1, 68, 4), "T"))
+        # A later version follows the newest rules, the same as a later version
+        # of the Nextion Editor. read_decoded still fails on its files.
+        self.assertEqual(nextion_rules_of(TJC, (1, 68, 4), "T"), (1, 68, 2))
         self.assertEqual(nextion_rules_of(NEXTION, (1, 60, 1), "T"), (1, 60, 1))
 
 

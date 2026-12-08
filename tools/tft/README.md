@@ -112,8 +112,6 @@ The older releases come only as setup programs. To unpack one without installing
 1. Run the setup program with `/extract:<folder>`. This writes an MSI file next to the setup program.
 2. Run `msiexec /a <the MSI file> /qn TARGETDIR=<folder>`.
 
-When one of these releases starts, it shows an Update window. Close that window so that `keep` can drive the release.
-
 ## Areas
 
 An area is a subject that the probes cover. All the modules below are in `tools/tft/probing/`.

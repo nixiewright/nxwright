@@ -103,17 +103,21 @@ _TJC_AHEAD = (("F", (1, 65, 5), (1, 67, 1)), ("F", (1, 67, 2), (1, 68, 1)),
 
 def nextion_rules_of(brand: Brand, version: tuple, series: str = None):
     """Returns the Nextion Editor version whose rules apply to the TFT files
-    that `brand`'s editor writes at `version`, for `series` if given. For the
-    Nextion Editor, that is `version` itself. For the TJC Editor, it is the
-    Nextion Editor version of the same number, or the later one that
-    _TJC_AHEAD gives for the series. It is never newer than the newest
-    matched Nextion Editor version, so the TJC Editor 1.68.3 follows the
-    Nextion Editor 1.68.2. Returns None for a TJC Editor version outside the
-    releases probed (TJC_RELEASES_PROBED)."""
+    that `brand`'s editor writes in `version`, for `series` if given, or None
+    for a TJC Editor version older than the releases probed
+    (TJC_RELEASES_PROBED).
+
+    For the Nextion Editor, that is `version` itself. For the TJC Editor, it
+    is the Nextion Editor version of the same number, or the later one that
+    _TJC_AHEAD gives for the series, but never one newer than the newest
+    matched Nextion Editor version. The TJC Editor 1.68.3 and every later
+    version therefore follow the Nextion Editor 1.68.2, and
+    tft_file.layout_of reads the files of a later TJC Editor version with
+    the newest layout."""
     version = tuple(version)
     if brand == NEXTION:
         return version
-    if not TJC_RELEASES_PROBED[0] <= version <= TJC_RELEASES_PROBED[-1]:
+    if version < TJC_RELEASES_PROBED[0]:
         return None
     for ahead_series, start, nextion in _TJC_AHEAD:
         if ahead_series in (None, series) and start <= version < nextion:

@@ -9,7 +9,7 @@ from nxwright.project.device_settings import DeviceSettings, manifest_header
 from nxwright.project.device_settings import TextCodec
 from nxwright.project.page_block import Attribute, Event, Marker, PageObject
 from nxwright.project.resources import ImageSource, encode_image_source, parse_manifest
-from nxwright.project.screen_models import model_named
+from nxwright.project.screen_models import TJC, model_named
 from nxwright.source.unknown_content import (CANNOT_BE_KEPT, KEPT, MAY_BE_LOST,
                                              WRITTEN_OTHERWISE, UnknownContent, checked,
                                              unknown_in_blocks, unknown_in_manifest_entries,
@@ -25,6 +25,13 @@ HEADER = manifest_header(DeviceSettings(model_named("NX4832T035"), 0, "iso-8859-
 # manifest header.
 RELEASE_FORMS = ((60, 1, 0), (60, 2, 0), (61, 1, 0), (61, 2, 0), (63, 1, 0), (63, 2, 0),
                  (63, 3, 0), (65, 0, 0), (65, 1, 0), (67, 1, 2), (68, 1, 2), (68, 2, 3))
+# The same for each release of the TJC Editor from 1.60.2 to 1.68.2, as
+# seen in a project for TJC4832T035 that each release saved, with a page it
+# wrote. The TJC Editor writes the encoding's number in byte 43 of a page's
+# header from 1.68.1 on, one release earlier than the Nextion Editor.
+TJC_RELEASE_FORMS = ((60, 2, 0), (61, 7, 0), (64, 1, 0), (65, 5, 2), (66, 1, 2), (66, 2, 2),
+                     (66, 3, 2), (67, 1, 2), (67, 2, 2), (67, 6, 2), (68, 1, 3), (68, 2, 3))
+TJC_HEADER = manifest_header(DeviceSettings(model_named("TJC4832T035"), 0, "iso-8859-1"))
 
 
 def with_bytes(header: bytes, **places) -> bytes:
@@ -71,6 +78,18 @@ class ManifestTest(unittest.TestCase):
             with self.subTest(release="1.%d.%d" % (second, third)):
                 header = with_bytes(HEADER, b9=second, b36=third, b65=byte_65)
                 self.assertEqual(unknown_in_manifest_header(header), [])
+
+    def test_the_form_of_each_tjc_release_from_1_60_2_is_known(self):
+        self.assertEqual(unknown_in_manifest_header(TJC_HEADER), [])
+        for second, third, byte_65 in TJC_RELEASE_FORMS:
+            with self.subTest(release="1.%d.%d" % (second, third)):
+                header = with_bytes(TJC_HEADER, b9=second, b36=third, b65=byte_65)
+                self.assertEqual(unknown_in_manifest_header(header), [])
+
+    def test_a_tjc_version_before_1_60_2_may_be_lost(self):
+        self.assertEqual(sorts(unknown_in_manifest_header(with_bytes(TJC_HEADER, b9=60, b36=1))),
+                         [("manifest header, byte 9", MAY_BE_LOST),
+                          ("manifest header, byte 36", MAY_BE_LOST)])
 
     def test_a_version_between_two_releases_is_known_too(self):
         # No release has this version. A release that can no longer be
@@ -199,6 +218,20 @@ class PagesTest(unittest.TestCase):
             with self.subTest(encoding=encoding):
                 header_40 = bytes([1, 68, 2, encoding]) + bytes(12)
                 self.assertEqual(unknown_in_pages({"block 0.pa": page(header_40=header_40)}), [])
+
+    def test_the_header_form_of_each_tjc_release_is_known(self):
+        tjc_page = dict(header_16=bytes.fromhex("0000000000552100"))
+        for second, third, _ in TJC_RELEASE_FORMS:
+            ending = 2 if (second, third) >= (68, 1) else 0
+            with self.subTest(release="1.%d.%d" % (second, third)):
+                header_40 = bytes([1, second, third, ending]) + bytes(12)
+                self.assertEqual(unknown_in_pages({"block 0.pa": page(header_40=header_40,
+                                                                      **tjc_page)},
+                                                  brand=TJC), [])
+        # The Nextion Editor 1.68.1 still ends its form with 0.
+        header_40 = bytes.fromhex("01440102") + bytes(12)
+        self.assertEqual(sorts(unknown_in_pages({"block 0.pa": page(header_40=header_40)})),
+                         [("block 0.pa, page header bytes 40 to 43", WRITTEN_OTHERWISE)])
 
     def test_a_header_form_not_seen_is_written_otherwise(self):
         # The build writes the current form, as the Nextion Editor does. The

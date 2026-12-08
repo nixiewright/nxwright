@@ -73,7 +73,7 @@ class Brand:
 
 
 NEXTION = Brand("Nextion", "Nextion Editor", ord("O"), (60, 1), (68, 2), ord("N"), False)
-TJC = Brand("TJC", "TJC Editor", ord("U"), (68, 3), (68, 3), ord("T"), True)
+TJC = Brand("TJC", "TJC Editor", ord("U"), (60, 2), (68, 3), ord("T"), True)
 BRANDS = (NEXTION, TJC)
 # Maps each TJC series, by the name the TJC Editor gives it, to the Nextion
 # series that its models behave like. X5 has the same series code as P, but

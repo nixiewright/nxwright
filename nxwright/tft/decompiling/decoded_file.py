@@ -45,7 +45,8 @@ from nxwright.source.keyboards import CHINESE_INPUT, KEYBOARD_PAGES, keyboard
 
 from nxwright.tft import component_types, frame, label_numbers
 from nxwright.tft.decompiling import DecodeError, numbers
-from nxwright.tft.firmware_versions import MATCHED_VERSIONS, nextion_rules_of, version_text
+from nxwright.tft.firmware_versions import (MATCHED_VERSIONS, TJC_RELEASES_PROBED,
+                                            nextion_rules_of, version_text)
 from nxwright.tft.packaging import (FONT_HEADER, FONT_PLACE_FIELD, LARGE_SECTIONS, MEDIA_HEADER,
                              MEDIA_PLACE_FIELD, MEMORY_FILE_SERIES, MEMORY_FILE_STORAGE_PLACE,
                              ONE_TIME_UPDATE_PLACE, PICTURE_HEADER, PICTURE_PLACE_FIELD,
@@ -365,11 +366,19 @@ def read_decoded(tft: TftFile) -> DecodedFile:
     model = model_with_id(tft.device_id)
     if model is None:
         raise DecodeError("no model nxwright knows has this device ID", 0, tft.device_id)
+    # This checks only files of the TJC Editor, because decoded_user_code
+    # makes the same check on files of the Nextion Editor.
+    newest = TJC_RELEASES_PROBED[-1]
+    if model.brand != NEXTION and tft.version > newest:
+        raise DecodeError("the file was made by %s %s, but nxwright decompiles only files made "
+                          "by %s %s or older. A later version may number its commands "
+                          "differently" % (model.brand.editor, version_text(tft.version),
+                                           model.brand.editor, version_text(newest)))
     version = nextion_rules_of(model.brand, tft.version, tft.series)
-    # read_tft already fails on a TJC file of a version nxwright does not
-    # read. This check matters only when the file's model is of another brand
-    # than its brand letter, such as a TJC model in a file with the Nextion
-    # Editor's letter.
+    # read_tft already fails on a file of a TJC Editor release older than the
+    # oldest that nxwright reads. This check matters only when the file's model
+    # and its brand letter are of different brands, such as a TJC model in a
+    # file with the Nextion Editor's letter.
     if version is None:
         raise DecodeError("the file was made by %s %s, whose files nxwright cannot decode"
                           % (model.brand.editor, version_text(tft.version)))

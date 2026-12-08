@@ -2,7 +2,7 @@
 
 What is known about the project file (`.HMI`) of the Nextion Editor, the vendor's Windows program for designing Nextion screens. The vendor does not document it. The facts here were checked against Nextion Editor 1.68.2.
 
-The TJC Editor, TJC's editor for its own screens, writes project files of the same form, apart from a letter of its own and its version, which this page notes where they appear. Its facts were checked against the TJC Editor 1.68.3.
+The TJC Editor, TJC's editor for its own screens, writes project files of the same form, apart from its own brand letter and its version. The facts about the TJC Editor were checked against its release 1.68.3, and the bytes that give its version were also checked against its releases from 1.60.2 to 1.68.2.
 
 The full byte-by-byte layouts are in the modules that read and write each part, so that the code and its description cannot drift apart. This page explains how the parts fit together.
 
@@ -65,7 +65,8 @@ The page header:
   - A lock may have a password. Bytes 16 to 19 contain the password's hash, calculated like the project password's (`password_hash` in `project/device_settings.py`), and are zero when the lock has no password.
 - **Bytes 21 and 22** are `4f 21` on every page seen, and `55 21` on every page the TJC Editor wrote.
 - **Bytes 40 to 43 give the version of the Nextion Editor that last wrote the page, and the project's character encoding.** Byte 40 is 1, bytes 41 and 42 are the second and third numbers of the version, and byte 43 is the encoding's number. The Nextion Editor 1.68.2 writes `01 44 02 03` in a project in iso-8859-1: 0x44 is 68, and iso-8859-1 is encoding 3. The TJC Editor 1.68.3 writes `01 44 03 03`.
-  - The releases from 1.60.1 to 1.68.1 write 0 in byte 43, and do not record the encoding: `01 3d 02 00` for 1.61.2, `01 43 01 00` for 1.67.1, `01 44 01 00` for 1.68.1. The form of 1.68.2, with the encoding, is called the newer form below.
+  - The Nextion Editor's releases from 1.60.1 to 1.68.1 write 0 in byte 43, and do not record the encoding: `01 3d 02 00` for 1.61.2, `01 43 01 00` for 1.67.1, `01 44 01 00` for 1.68.1. The form of 1.68.2, with the encoding, is called the newer form below.
+  - The TJC Editor writes the newer form from 1.68.1 on, one release earlier than the Nextion Editor. In a project in gb2312, which is encoding 2, the TJC Editor 1.68.1 writes `01 44 01 02`.
   - The Nextion Editor writes these bytes only when it writes the page, so a project can have pages in several forms. One project had the form of 1.68.1 on 32 of its 38 pages, and the form of 1.68.2 on the rest.
   - Changing the encoding rewrites every page.
   - The build writes the newer form into every page. `project/page_header.py` gives the forms.
@@ -117,7 +118,7 @@ The header also gives the manifest's stamp (bytes 0 to 3), its own size (bytes 4
 
 - Bytes 8, 10, and 14 are `0x01`, `0x21`, and `0x4f`. The TJC Editor writes `0x55` in byte 14.
 - Bytes 9 and 36 are the second and third numbers of the version of the Nextion Editor that last saved the project: `0x44` and 2 for 1.68.2, `0x3d` and 2 for 1.61.2, and `0x44` and 3 for the TJC Editor 1.68.3.
-- Byte 65 is 3 in a project saved by 1.68.2, 2 in one saved by 1.67.1 or 1.68.1, and 0 in one saved by 1.60.1 to 1.65.1.
+- Byte 65 is 0 in a project saved by 1.60.1 to 1.65.1, 2 in one saved by 1.67.1 or 1.68.1, and 3 in one saved by 1.68.2. The TJC Editor writes 0 up to 1.64.1, 2 from 1.65.5, and 3 from 1.68.1.
 - Byte 37, bytes 40 to 64, and bytes 66 to 95 are 0.
 
 ### Fonts

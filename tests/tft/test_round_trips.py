@@ -32,10 +32,13 @@ from nxwright.tft.decompiling.decoded_file import FONT_ROW, decoded_user_code, r
 from nxwright.tft.decompiling.folder import folder_files, written_folder
 from nxwright.tft.decompiling.resources import stored_font_blocks
 from nxwright.tft import frame
+from nxwright.tft.firmware_versions import nextion_rules_of
 from nxwright.tft.packaging import FONT_HEADER, Firmware, package
 from tools.tft.probing import (compile_probes, e_probes, editor_1_60_1_p_probes,
                            editor_1_60_1_probes, f_probes, k_probes,
-                           older_editor_probes, p_probes, release_probes)
+                           older_editor_probes, p_probes, release_probes,
+                           tjc_editor_1_60_2_component_probes,
+                           tjc_editor_1_64_1_component_probes)
 from tools.tft.probing.probe_runner import _built
 from nxwright.tft.project import Project
 from nxwright.tft.tft_file import firmware_names, read_tft
@@ -337,6 +340,21 @@ class OlderEditorFilesTest(unittest.TestCase):
             with self.subTest(probe.name):
                 self.assert_gives_the_folder_of_1_68_2(probe, fixtures, version,
                                                        _disup_of(probe, fixtures))
+
+    def test_each_probe_of_the_tjc_editor_s_components_gives_the_folder_of_1_68_2(self):
+        # The probes of the TJC Editor 1.60.2 and 1.64.1 keep the same projects
+        # as the probes above of the Nextion Editor 1.60.1 and 1.63.3, and a
+        # project of pictures and fonts on each series. Each is decoded by the
+        # rules of the Nextion Editor version that its TJC Editor version
+        # follows, and with the Nextion model of nxwright's compile for 1.68.2,
+        # because the TJC model appears only in the file's headers.
+        for module in (tjc_editor_1_60_2_component_probes, tjc_editor_1_64_1_component_probes):
+            fixtures = release_probes.fixtures_of(module.VERSION, tjc=True)
+            for probe in module.PROBES:
+                with self.subTest(probe.name):
+                    self.assert_gives_the_folder_of_1_68_2(
+                        probe, fixtures, nextion_rules_of(TJC, module.VERSION, probe.base),
+                        _disup_of(probe, fixtures))
 
     def assert_gives_the_folder_of_1_68_2(self, probe, fixtures: str, version: tuple,
                                           disup: int = None):

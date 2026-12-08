@@ -247,7 +247,7 @@ nxwright tft-listing thermostat.tft
 nxwright tft-compare old.tft new.tft
 ```
 
-`tft-read`, `tft-listing`, and `tft-compare` show what is inside a TFT file made by nxwright, the Nextion Editor, or the TJC Editor. They read the same versions as [decompile](#decompile).
+`tft-read`, `tft-listing`, and `tft-compare` show what is inside a TFT file made by nxwright, the Nextion Editor, or the TJC Editor. They read every file that [decompile](#decompile) reads, and also files made by later versions of either editor.
 
 - `tft-read` prints which series of screens the file is for, which editor made it and in which version, its table of sections, and the parts and pages of its app. It then checks the file's checksums, sizes, and places, prints each one that is wrong, and exits with 1 if it found one.
 - `tft-listing` prints what the app in the file contains: its settings, its int variables, `program.s`, its macros, each page with its components and their code, and the pictures and fonts.

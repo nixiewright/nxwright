@@ -10,7 +10,9 @@ change of numbers or layout begins. The TJC Editor's probes cover its
 releases from 1.60.2 to 1.68.2, on T0, K0, T1, and X5, with fixtures of
 their own (fixtures_of). Each release has a module of its own, such as
 editor_1_61_1_probes.py or tjc_editor_1_65_5_probes.py, because `probe keep`
-keeps every probe of the module it is given.
+keeps every probe of the module it is given. The TJC Editor 1.60.2 and 1.64.1
+also have a module of probes that compile components, pictures, and fonts,
+such as tjc_editor_1_64_1_component_probes.py (tjc_probes_like).
 
 Each release has one probe of program.s for each series. It uses the
 commands and system variables whose numbers change across the releases, and
@@ -24,7 +26,8 @@ add it to the project nxwright built (with_disup).
 from pathlib import Path
 import re
 
-from tools.tft.probing import frame_probes, statement_probes
+from tools.tft.probing import (compile_probes, f_probes, frame_probes, k_probes, p_probes,
+                                statement_probes)
 from tools.tft.probing.probe_runner import Probe, change_built_pages
 
 # The lines of each series' probe of program.s, on T and K, on P and E, and
@@ -103,6 +106,24 @@ def layout_probes(version: tuple, projects: dict) -> list:
     `projects`, {series: [probe of that series to take the project of]}."""
     return [_kept(version, probe.name, series, probe.change)
             for series, probes in projects.items() for probe in probes]
+
+
+def tjc_probes_like(version: tuple, probes: list, nextion_version: tuple) -> list:
+    """Returns probes of the TJC Editor `version` that keep the same projects
+    as `probes`, which are probes of the Nextion Editor `nextion_version`.
+    Each new probe has the name of its Nextion probe, without the folder
+    name it starts with, such as editor-1-63-3 (fixtures_of)."""
+    prefix = fixtures_of(nextion_version) + "-"
+    return [_kept(version, probe.name[len(prefix):], probe.base, probe.change, tjc=True)
+            for probe in probes]
+
+
+def tjc_pictures_and_fonts_probes(version: tuple) -> list:
+    """Returns probes of the TJC Editor `version` that keep a project of
+    forty pictures and eight fonts on each of T0, K0, T1, and X5."""
+    return [_kept(version, probe.name, probe.base, probe.change, tjc=True)
+            for module in (compile_probes, k_probes, f_probes, p_probes) for probe in module.PROBES
+            if probe.name.endswith("compile-T-forty-pictures-and-eight-fonts")]
 
 
 def with_disup(project: Path):

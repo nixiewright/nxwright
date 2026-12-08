@@ -575,7 +575,7 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
       - a Nextion Editor older than OLDEST_VERSION_READ made the file;
       - no brand has the letter that header 1 gives;
       - the editor of a brand other than Nextion made the file, in a version
-        outside the releases probed (firmware_versions.nextion_rules_of);
+        older than the releases probed (firmware_versions.nextion_rules_of);
       - the editor of a brand other than Nextion made the file for a series
         with a series code of its own, such as TJC's X2, in a release older
         than the ones nxwright compiles with (firmware_versions.versions_of);
@@ -610,13 +610,10 @@ def read_tft(data: bytes, where: str, check: bool = True) -> TftFile:
         raise TftFileError("%s: unknown brand letter 0x%02x in header 1"
                            % (where, data[_BRAND_LETTER]))
     if brand != NEXTION and nextion_rules_of(brand, _version_of(data)) is None:
-        # nxwright reads only the versions from the oldest to the newest
-        # release whose files the probes compared with the Nextion Editor's.
-        # A version outside that range may lay out its files differently.
-        raise TftFileError("%s was made by %s %s, but nxwright reads only the files of %s %s "
-                           "to %s" % (where, brand.editor, version_text(_version_of(data)),
-                                      brand.editor, version_text(TJC_RELEASES_PROBED[0]),
-                                      version_text(TJC_RELEASES_PROBED[-1])))
+        oldest = version_text(TJC_RELEASES_PROBED[0])
+        raise TftFileError("%s was made by %s %s, but nxwright reads only files made by %s %s "
+                           "or later" % (where, brand.editor, version_text(_version_of(data)),
+                                         brand.editor, oldest))
     if (brand != NEXTION and SERIES.get(data[_SERIES_CODE]) is None
             and _version_of(data) not in versions_of(brand)):
         # No probe checked the files that older releases write for TJC's X2,

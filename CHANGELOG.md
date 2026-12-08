@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.19] - 2026-12-07
+
+- Projects saved by the TJC Editor 1.60.2 to 1.68.2 now have the same basic support as those of older releases of the Nextion Editor. `nxwright extract` no longer warns that their version bytes may be lost, or about the page headers that the TJC Editor 1.68.1 and 1.68.2 write.
+- `nxwright tft-read`, `tft-listing`, and `tft-compare` now read TFT files made by a TJC Editor later than 1.68.3. `nxwright decompile` still fails on these files, because a later version may number its commands differently.
+
 ### [0.6.18] - 2026-12-07
 
 - `nxwright tft-read`, `tft-listing`, `tft-compare`, and `decompile` now read the TFT files of the TJC Editor from 1.60.2 to 1.68.3, where they used to read only those of 1.68.3. For the TJC series X2, X3, and X7, they still read only the files of 1.68.3.

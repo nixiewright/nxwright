@@ -17,12 +17,14 @@ user locked and unlocked in the Editor:
   +40..43  01 44 02 and the project's character encoding, as the Nextion
            Editor 1.68.2 writes them whenever it writes a page. The 44 and
            the 02 are the second and third numbers of its version
-           (editor_version.py), and the TJC Editor 1.68.3 writes 44 03.
-           An older Editor wrote 01, the two numbers of its own version,
-           and 00: 01 3d 02 00 for 1.61.2. A page keeps the form of the
-           Editor that last wrote it. In one project for an NSPanel screen,
-           32 of the 38 pages had 01 44 01 00, the form of 1.68.1, and the
-           other 6 had the current form.
+           (editor_version.py). An older Nextion Editor wrote 01, the two
+           numbers of its own version, and 00: 01 3d 02 00 for 1.61.2. The
+           TJC Editor writes the encoding from its 1.68.1 on
+           (_ENCODING_IN_BYTE_43_SINCE), and its 1.68.3 writes 44 03. A
+           page keeps the form of the Editor that last wrote it. In one
+           project for an NSPanel screen, 32 of the 38 pages had
+           01 44 01 00, the form of 1.68.1, and the other 6 had the
+           current form.
   +44..55  zero on every page
 
 When bytes 16 to 23 have a value that was not seen in those files, nxwright
@@ -37,7 +39,7 @@ from dataclasses import dataclass, replace
 
 from nxwright.project.editor_version import is_checked_version
 from nxwright.project.page_block import PageBlock
-from nxwright.project.screen_models import NEXTION, Brand
+from nxwright.project.screen_models import NEXTION, TJC, Brand
 
 # Byte 23 of the system pages, by the name a page file gives them: the stock
 # keyboards the Editor adds for a component's `key`, whose value is the same
@@ -47,6 +49,9 @@ SYSTEM_PAGES = {"keyboard": 1, "keypad": 2, "speed-dial": 3, "chinese-input": 4}
 # Bytes 16 to 19 of a page whose lock has no password.
 NO_LOCK_PASSWORD = bytes(4)
 _HEADER_40_END = bytes(12)
+# The first version of each brand's editor that writes the encoding's number
+# in byte 43 of a page's header. Older versions write 0 in that byte.
+_ENCODING_IN_BYTE_43_SINCE = {NEXTION: (68, 2), TJC: (68, 1)}
 
 
 def default_header_21(brand: Brand) -> bytes:
@@ -96,12 +101,15 @@ def header_40(encoding_code: int, brand: Brand = NEXTION) -> bytes:
 def header_40_form_known(field_40: bytes, brand: Brand = NEXTION) -> bool:
     """Returns whether a page's header bytes 40 to 43, the start of
     `field_40`, are in a form that `brand`'s editor writes, from its oldest
-    version to its current one (editor_version.py). The current form ends
-    with the encoding's number, and an older form ends with 0."""
+    version to its current one (editor_version.py). Byte 43 is the
+    encoding's number from the version that _ENCODING_IN_BYTE_43_SINCE gives
+    for `brand` on, and 0 in older versions."""
     if field_40[:3] == _header_40_start(brand):
         return True
-    return field_40[0] == 0x01 and is_checked_version(field_40[1], field_40[2], brand) \
-        and field_40[3] == 0
+    version = (field_40[1], field_40[2])
+    if field_40[0] != 0x01 or not is_checked_version(*version, brand):
+        return False
+    return version >= _ENCODING_IN_BYTE_43_SINCE[brand] or field_40[3] == 0
 
 
 def header_44_known(field_40: bytes) -> bool:

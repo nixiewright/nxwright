@@ -36,8 +36,8 @@ from nxwright.tft.decompiling.round_trip import round_trip
 from nxwright.tft.frame import SINE_TABLE
 from nxwright.tft.matching import project_needs, refuse_unmatched
 from nxwright.tft.project import Project
-from nxwright.tft.tft_file import TftFileError, read_tft
-from tests.tft.made_tft import made_tft
+from nxwright.tft.tft_file import TftFileError, layout_of, read_tft
+from tests.tft.made_tft import made_tft, made_user_code
 from tests.tft.stand_in_firmware import stand_in_firmware, write_editor_folder
 from tests.tft.upload_stand_in import StandInScreen
 
@@ -165,12 +165,18 @@ class TjcProjectTest(unittest.TestCase):
         self.assertEqual([json.loads(line) for line in printed.getvalue().splitlines()],
                          [{"event": "firmware-missing", "version": "1.68.3", "brand": "TJC"}])
 
-    def test_a_tjc_file_of_a_later_version_is_refused(self):
+    def test_a_tjc_file_of_a_later_version_is_read_but_not_decoded(self):
+        # A later version's file is read with the newest layout, the same as a
+        # later Nextion Editor's, but it is not decoded, because a later version
+        # may number its commands differently.
         data = bytearray(self.compiled().data)
         data[0x17] = 4
-        with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.68.4, but nxwright "
-                                    "reads only the files of the TJC Editor 1.60.2 to 1.68.3"):
-            read_tft(bytes(data), "app.tft", check=False)
+        tft = read_tft(bytes(data), "app.tft", check=False)
+        self.assertEqual((tft.version, tft.layout), ((1, 68, 4), layout_of((1, 68, 2))))
+        with self.assertRaisesRegex(DecodeError, "made by the TJC Editor 1.68.4, but nxwright "
+                                    "decompiles only files made by the TJC Editor 1.68.3 or "
+                                    "older"):
+            read_decoded(tft)
 
     def test_a_project_of_the_series_x3_is_built(self):
         self.make("TJC8048X343")
@@ -392,11 +398,12 @@ class TjcProjectTest(unittest.TestCase):
 
     def test_a_tjc_model_in_a_file_of_a_version_tjc_never_wrote_is_not_decoded(self):
         # The file has the Nextion Editor's brand letter, so read_tft reads it
-        # at 1.68.4. Its model is a TJC model, though, and the TJC Editor's
-        # rules end at 1.68.3.
-        data = made_tft("T", version=(1, 68, 4),
+        # at 1.60.1. Its model is a TJC model, though, and the TJC Editor's
+        # rules begin at 1.60.2.
+        code = made_user_code(first_blocks=[bytes(16), b"page 0"], index_entry=12)
+        data = made_tft("T", code, version=(1, 60, 1), macros_unset=True, first_blocks=2,
                         device_id=model_named("TJC4832T035").device_id)
-        with self.assertRaisesRegex(DecodeError, "the file was made by the TJC Editor 1.68.4, "
+        with self.assertRaisesRegex(DecodeError, "the file was made by the TJC Editor 1.60.1, "
                                     "whose files nxwright cannot decode"):
             read_decoded(read_tft(data, "app.tft"))
 

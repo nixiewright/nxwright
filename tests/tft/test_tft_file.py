@@ -60,7 +60,7 @@ class ReadTest(unittest.TestCase):
 
     def test_a_tjc_file_older_than_every_release_probed_is_refused(self):
         with self.assertRaisesRegex(TftFileError, "made by the TJC Editor 1.60.1, but nxwright "
-                                    "reads only the files of the TJC Editor 1.60.2 to 1.68.3"):
+                                    "reads only files made by the TJC Editor 1.60.2 or later"):
             read_tft(made_tft("T", version=(1, 60, 1), brand=TJC, macros_unset=True,
                               first_blocks=2), "old.tft")
 
