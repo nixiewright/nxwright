@@ -266,6 +266,7 @@ pco = "#ffffff"
   - An older nxwright stops at such a value, and its error gives the attribute's name.
 - A text whose bytes are not text in the project's encoding is also kept as its bytes in hexadecimal: `txt = { bytes = "636166e9" }`.
 - An attribute named like a key of the page file, such as `events`, is kept under `kept_attributes`, as its bytes in hexadecimal: `kept_attributes = { events = { bytes = "05" } }`. If an object has two such attributes with others between them, the build writes the two together, at the first one's place.
+- A component that `nxwright decompile` kept without knowing its type has `undecoded = true`. Its `type` is the type's number, and its attributes are as the TFT file stores them. The build, `nxwright check`, and `nxwright device --brand` fail on the folder until you remove the component or replace it with one nxwright knows.
 - An event whose code a `.nx` file cannot contain, such as a line with a control character, or one not valid in the project's encoding, is kept under `kept_events`, as its lines in hexadecimal: `kept_events = { load = { lines = ["610d62"] } }`. Its code has no heading in the `.nx` file, so it cannot be edited there, and the build writes its lines back as they are.
 
 The `[page]` table may also contain:

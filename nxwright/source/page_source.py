@@ -93,10 +93,13 @@ _REFERENCE_KINDS["font"] = FONT
 # A `vid` holds the ID of what its component plays, written by name too.
 _PLAYED_KINDS = {TYPES_BY_NAME["gmov"]: ANIMATION, TYPES_BY_NAME["video"]: VIDEO,
                  TYPES_BY_NAME["audio"]: SOUND}
+# Marks the table of a component that the decompile kept without knowing
+# its type (page_to_source). The build fails on such a component.
+UNDECODED_KEY = "undecoded"
 # Keys of a <page>.page.toml table that are not attributes.
 _TABLE_KEYS = ("name", "type", "defaults", "events", "kept_events", "kept_attributes",
                "system_page", "locked",
-               "lock_password_hash", "header_21", MCU_NAME_KEY)
+               "lock_password_hash", "header_21", MCU_NAME_KEY, UNDECODED_KEY)
 # The keys of the [page] table that give the page header (page_header.py).
 _HEADER_KEYS = ("system_page", "locked", "lock_password_hash", "header_21")
 # Attributes the build derives (see _derived_values). A table gives one only
@@ -139,11 +142,22 @@ class PageSource:
     included: tuple = ()
 
 
+def undecoded_refusal(name: str, object_type) -> NxwrightError:
+    """Returns the error for the undecoded component `name` (UNDECODED_KEY)
+    of type `object_type`."""
+    return NxwrightError("component `%s` is of type %s, which nxwright does not know, so it "
+                         "cannot be built. Remove it, or replace it with a component nxwright "
+                         "knows." % (name, object_type))
+
+
 def page_to_source(page: PageBlock, names: ResourceNames, defaults: dict,
                    encoding: str = DEFAULT_ENCODING,
                    keep_locks_without_password: bool = True,
-                   brand: Brand = NEXTION) -> PageSource:
-    """Returns the source files of `page`, of a project of `brand`.
+                   brand: Brand = NEXTION, undecoded: set = frozenset()) -> PageSource:
+    """Returns the source files of `page`, of a project of `brand`. Each object
+    whose index is in `undecoded` is a component that the decompile kept
+    without knowing its type. Its table gets undecoded = true, so that the
+    build fails on it (_table_header).
     `defaults` ({type number: TypeDefaults}) gives what can be left out. Its
     texts and code are in `encoding`, the project's character encoding. Its
     warnings name each event whose blank lines were dropped (_event_to_text).
@@ -192,6 +206,8 @@ def page_to_source(page: PageBlock, names: ResourceNames, defaults: dict,
         event_names = [event.name for event in content.events]
         if not shortened:
             table["defaults"] = False
+        if index in undecoded:
+            table[UNDECODED_KEY] = True
         if not shortened or event_names != type_defaults.events:
             table["events"] = event_names
         for attribute in content.attributes:
@@ -418,12 +434,17 @@ def _page_from_source(source: PageSource, page_name: str, names: ResourceNames, 
     codec = TextCodec(encoding)
     tables = [page_table] + components
     page_file_tables = len(tables)
-    # The code is compiled against the tables' names, so a name that is no
-    # name, as a table being typed may hold, is refused first, as below.
+    # The code is compiled against the tables' names, so a table whose name is
+    # not a string, such as one the user is still typing, fails here first.
+    # So does an undecoded component (UNDECODED_KEY), so that its error says
+    # what to do. Otherwise its code would fail first, on attributes that
+    # nxwright cannot check for a type it does not know.
     for index, table in enumerate(tables):
-        if isinstance(table, dict) and not isinstance(table.get("name"), (str, type(None))):
+        if isinstance(table, dict) and (not isinstance(table.get("name"), (str, type(None)))
+                                        or UNDECODED_KEY in table):
+            name = table.get("name")
             try:
-                _table_header(table, "object %d" % index)
+                _table_header(table, name if isinstance(name, str) else "object %d" % index)
             except NxwrightError as error:
                 error.table = index
                 raise
@@ -1449,6 +1470,10 @@ def _table_header(table: dict, where: str) -> tuple:
     # Not "in (True, False)": 0 and 1 equal False and True in Python.
     if not isinstance(table.get("defaults", True), bool):
         raise NxwrightError("%s: defaults must be true or false" % where)
+    if UNDECODED_KEY in table:
+        # The decompile kept this component from a TFT file without knowing its
+        # type, so its attributes are not those a project file stores.
+        raise undecoded_refusal(name, object_type)
     return name, object_type, events, table.get("defaults", True) is False
 
 

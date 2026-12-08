@@ -32,7 +32,7 @@ from nxwright.tft.component_types import (ENTRY, KEYBOARD_PAGES, OWN_ENTRIES_STA
                                    code_entry, key_lines, object_module, p_texts)
 from nxwright.tft.decompiling import DecodeError, numbers
 from nxwright.tft.decompiling.decoded_file import (DRAWN, NO_SLOT, RECORD_HEAD, CodeRun, DecodedFile,
-                                            DecodedObject, DecodedPage, slot_names)
+                                            DecodedObject, DecodedPage, is_undecoded, slot_names)
 from nxwright.tft.frame import P_MOVES_PLACE
 from nxwright.tft.instructions.undocumented_commands import init_block
 from nxwright.tft.statements import page_code_entry
@@ -96,10 +96,16 @@ class ObjectValues:
 def decoded_values(decoded_object: DecodedObject, decoded_page: DecodedPage,
                    decoded_file: DecodedFile) -> ObjectValues:
     """Returns the ObjectValues of `decoded_object`, a component of
-    `decoded_page`, from its type's decoder. Raises DecodeError for a type
-    with no decoder, and for what that decoder cannot read."""
+    `decoded_page`, from its type's decoder. An undecoded component, whose
+    type nxwright does not know, has no decoder, so its values are those of
+    its named entries (p_values). Raises DecodeError for any other type with
+    no decoder, and for what a decoder cannot read."""
     # A dash in a type's name, as in "scrolling-text", is an underscore in
     # its module's, as the compile's component_types.type_module finds it.
+    if is_undecoded(decoded_object):
+        # A undecoded component's values are those its named entries give, read as
+        # any type's are on P.
+        return ObjectValues(p_values(decoded_object, decoded_page, decoded_file))
     name = decoded_object.type_name.replace("-", "_")
     module = "%s.component_types.%s" % (__package__, name)
     if not name.isidentifier() or importlib.util.find_spec(module) is None:
@@ -256,10 +262,18 @@ def attribute_of_entry(decoded_file: DecodedFile, number: int) -> tuple:
 
     The names tried are those code may give after the object: its type's
     attributes, as nxwright's component defaults list them, and _FIXED.
-    Each is numbered as the statement encoder numbers it."""
+    Each is numbered as the statement encoder numbers it. A undecoded component,
+    of a type nxwright does not know, names its entries by its record's
+    slots (named_entries)."""
     # The page's decoder imports this module, so it is imported here.
     from nxwright.tft.decompiling.page import decoded_page_values
     page, decoded_object = decoded_file.entry_owner(number)
+    if is_undecoded(decoded_object):
+        # A undecoded component's record names each of its entries.
+        for name, own in named_entries(decoded_object, decoded_file).items():
+            if own == number - decoded_object.first_entry:
+                return page, decoded_object, name
+        raise KeyError("no slot of %s gives entry %d" % (decoded_object.name.text, number))
     if decoded_object.object_id == 0:
         candidate = candidate_object(decoded_object.type_number,
                                  decoded_page_values(page, decoded_file).attributes)

@@ -59,7 +59,7 @@ from nxwright.project.zi_font import turned_font
 from nxwright.tft import frame
 from nxwright.tft.commands.compile import project_of_folder
 from nxwright.tft.decompiling.compared import compared_mismatches, read_for_comparison
-from nxwright.tft.decompiling.decoded_file import FONT_ROW, PICTURE_ROW, resource_count
+from nxwright.tft.decompiling.decoded_file import FONT_ROW, PICTURE_ROW, is_undecoded, resource_count
 from nxwright.tft.decompiling.folder import written_folder
 from nxwright.tft.decompiling.resources import picture_blocks, stored_font_blocks
 from nxwright.tft.firmware import firmware_from_tft
@@ -80,14 +80,18 @@ class RoundTrip(NamedTuple):
     name no guess matched, as (what it names, its decoded_file.Name), as
     folder.unmatched_names gives them; `warning`, which says that the file
     was made by a Nextion Editor older than any nxwright was tested with, or
-    None; and `unchecked_reason`, the refusal that kept the folder from
-    being compiled again and read (the module's docstring), or None."""
+    None; `unchecked_reason`, the refusal that kept the folder from being
+    compiled again and read (the module's docstring), or None; and `undecoded`,
+    each component that the folder keeps without nxwright knowing its type,
+    as (its page's name, its name, its type's number). A folder with such a
+    component is not compiled again, because the build refuses it."""
     original: TftFile
     again: Optional[TftFile]
     mismatches: list
     names: list
     warning: Optional[str] = None
     unchecked_reason: Optional[str] = None
+    undecoded: tuple = ()
 
 
 class FilesResources(NamedTuple):
@@ -100,9 +104,10 @@ class FilesResources(NamedTuple):
 
 def round_trip(tft_bytes: bytes, where: str, folder: Path) -> RoundTrip:
     """Writes the source folder of the TFT file `tft_bytes`, which messages
-    call `where`, into `folder`, which must not exist or be empty. Then, but
-    for a file of an older Nextion Editor, compiles that folder again around
-    the file's own firmware. Returns the RoundTrip, whose unchecked_reason
+    call `where`, into `folder`, which must not exist or be empty. Then it
+    compiles that folder again around the file's own firmware, unless the
+    file was made by an older Nextion Editor or has a component of a type
+    nxwright does not know. Returns the RoundTrip, whose unchecked_reason
     gives the refusal when nxwright's build or the compile refuses the
     folder, or the file compiled again cannot be read. Raises TftFileError
     for a file the compile's reader cannot read, DecodeError for what the
@@ -112,8 +117,10 @@ def round_trip(tft_bytes: bytes, where: str, folder: Path) -> RoundTrip:
     written = written_folder(original, folder)
     names = written.names
     warning = _older_editor_warning(original.version, original.brand)
-    if warning is not None:
-        return RoundTrip(original, None, [], names, warning)
+    undecoded = [(page.objects[0].name.text, each.name.text, each.type_number)
+            for page in written.decoded.pages for each in page.objects if is_undecoded(each)]
+    if warning is not None or undecoded:
+        return RoundTrip(original, None, [], names, warning, undecoded=tuple(undecoded))
     firmware = firmware_from_tft(tft_bytes, where, original.series, original.series_code)
     # Every read of the file given comes first, so that a failure there is
     # still refused, and not taken for the folder's. The file given is

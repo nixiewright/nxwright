@@ -93,7 +93,7 @@ nxwright decompile thermostat.tft app
 
 In VS Code, the command "Decompile a TFT file into a new source folder" does the same.
 
-The decompile reads files made by versions 1.60.1 to 1.68.2 of the Nextion Editor, and 1.60.2 to 1.68.3 of the TJC Editor. For a file made by the Nextion Editor 1.68.2 or the TJC Editor 1.68.3, it checks its work by compiling the folder again and comparing the result with your file. It cannot check a file made by an older version of either editor, because nxwright compiles only with the firmware of those two versions. See [decompile](commands.md#decompile) for what happens if the check fails.
+The decompile reads files made by versions 1.60.1 to 1.68.2 of the Nextion Editor, and 1.60.2 to 1.68.3 of the TJC Editor. For a file made by the Nextion Editor 1.68.2 or the TJC Editor 1.68.3, it checks its work by compiling the folder again and comparing the result with your file. It cannot check a file made by an older version of either editor, because nxwright compiles only with the firmware of those two versions. See [decompile](commands.md#decompile) for what happens if the check fails, or if the file has a component of a type nxwright does not know.
 
 The folder contains everything the screen needs, but a TFT file keeps less than a project:
 

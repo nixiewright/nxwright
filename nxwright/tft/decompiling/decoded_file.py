@@ -94,7 +94,9 @@ class DecodedObject:
 
     - `object_id`, its ID on its page, 0 for the page itself;
     - `type_number`, its type as its record's first byte gives it, and
-      `type_name`, nxwright's name for that type, such as "text";
+      `type_name`, nxwright's name for that type, such as "text". For an
+      undecoded component, whose type nxwright does not know, `type_name` is
+      a name such as "type 70" (unknown_type_name, is_undecoded);
     - `name`, its Name;
     - `is_global`, whether its record marks it as global;
     - `first_entry`, the number of its first entry, counted across the
@@ -251,6 +253,8 @@ class DecodedFile:
 # whose first block has a table of attribute names, those written as P.
 _SERIES_READ = ("T", "K", "F", "P", "E")
 _SERIES_OF_NAMES = component_types.SERIES_WRITTEN_AS_P
+# The start of the type_name of an undecoded component (unknown_type_name).
+_UNKNOWN_TYPE = "type "
 # An entry's size, and a record's on T, K, and F: its head, then its slots
 # (frame._record). On P, a record has a 2-byte slot for each attribute name.
 _ENTRY_SIZE = 24
@@ -545,7 +549,7 @@ def _decoded(code: UserCode, series: str, model: str, rotation: int, encoding: s
         page = _page(page_id, page_crcs.get(page_id), entry.table_place, page_records, blocks,
                      starts[page_id + 1], data, first_entry, memory_start,
                      DeviceSettings(model_named(model), rotation, encoding).page_size, names,
-                     words)
+                     words, keeps_unknown=names is not None and first_blocks == 1)
         first_entry += len(data) // _ENTRY_SIZE
         pages.append(page)
     for page, name in zip(pages, _unique([page.objects[0].name for page in pages])):
@@ -743,7 +747,7 @@ def _program(blocks: _Blocks, start: int, end: int, series: str, version: tuple)
 
 def _page(page_id: int, page_crc, table_place: int, records: list, blocks: _Blocks, end: int,
           data: bytes, first_entry: int, memory_start: int, page_size: tuple,
-          names: list = None, words: dict = None) -> DecodedPage:
+          names: list = None, words: dict = None, keeps_unknown: bool = False) -> DecodedPage:
     """Returns the page `page_id`, whose name's CRC the page list gives as
     `page_crc`, whose objects' table lies at `table_place`, and whose
     blocks end before the block `end`. `data` is its entries, the first of
@@ -752,7 +756,10 @@ def _page(page_id: int, page_crc, table_place: int, records: list, blocks: _Bloc
     the attribute names its records' slots follow. `words` are the user
     code's words that could be names, by their CRCs (_words_by_crc). Its
     own name is made unlike the other pages' once every page is read
-    (decoded_user_code)."""
+    (decoded_user_code). `keeps_unknown` is true when `names` come from the
+    file's own table of attribute names. In that case, a component of a type
+    nxwright does not know is kept as an undecoded component (is_undecoded).
+    Otherwise such a component raises DecodeError."""
     table = blocks.number_at(table_place)
     if not table + 1 < end or blocks.blocks[end - 1]:
         raise DecodeError("a page's blocks do not end with its objects' table, its memory, and "
@@ -772,6 +779,11 @@ def _page(page_id: int, page_crc, table_place: int, records: list, blocks: _Bloc
     objects, keyboard_names = [], ()
     for object_id, (record, head) in enumerate(zip(records, heads)):
         type_name = TYPE_NAMES.get(head[_TYPE])
+        if type_name is None and object_id > 0 and keeps_unknown:
+            type_name = unknown_type_name(head[_TYPE])
+        elif type_name is None and object_id > 0:
+            raise DecodeError("component %d of page %d is of type %d, which nxwright does not "
+                              "know" % (object_id, page_id, head[_TYPE]), 0, record[:4])
         if (type_name is None or head[_ID] != object_id
                 or not firsts[object_id] < firsts[object_id + 1]):
             raise DecodeError("a record's type, ID, or first entry is not one the frame writes "
@@ -797,6 +809,50 @@ def _page(page_id: int, page_crc, table_place: int, records: list, blocks: _Bloc
                        blocks.run(table + 2, end - 1))
 
 
+def unknown_type_name(type_number: int) -> str:
+    """Returns the type_name of an undecoded component of type `type_number`,
+    such as "type 70" for type 70."""
+    return "%s%d" % (_UNKNOWN_TYPE, type_number)
+
+
+def is_undecoded(decoded_object: DecodedObject) -> bool:
+    """Returns whether `decoded_object` is an undecoded component, that is,
+    one whose type nxwright does not know (unknown_type_name)."""
+    return decoded_object.type_number not in TYPE_NAMES
+
+
+def _undecoded_events(blocks: _Blocks, at: int, end: int) -> dict:
+    """Returns {event's name: its CodeRun} of an undecoded component, whose
+    events are in the blocks from `at` up to `end`. Each event is a block with
+    its name, then its code, then a 0 word, the same layout the frame uses for
+    the events of a known type. An event's name can be the name of any event
+    of a type nxwright knows (_all_events). Raises DecodeError if the blocks
+    are not laid out this way."""
+    events = {}
+    while at < end:
+        name = blocks.blocks[at].decode("latin-1")
+        if name not in _all_events():
+            raise DecodeError("a component of a type nxwright does not know has a block where "
+                              "an event's name should be", blocks.places[at], blocks.blocks[at])
+        code_end = next((place for place in range(at + 1, end) if not blocks.blocks[place]
+                         and (place == end - 1 or blocks.blocks[place + 1].decode("latin-1")
+                              in _all_events())), None)
+        if code_end is None:
+            raise DecodeError("the %s event of a component of a type nxwright does not know has "
+                              "no 0 word to end it" % name, blocks.places[at], blocks.blocks[at])
+        events[name] = blocks.run(at + 1, code_end)
+        at = code_end + 1
+    return events
+
+
+@lru_cache(maxsize=None)
+def _all_events() -> frozenset:
+    """Returns the names of the events of every type nxwright knows."""
+    return frozenset(name for type_name in TYPE_NAMES.values()
+                     for module in [component_types.type_module(type_name)]
+                     if module is not None for name in module.EVENTS)
+
+
 def _object_name(crc, type_number: int, type_name: str, object_id: int, page_id: int,
                  more: tuple = (), words: dict = None) -> Name:
     """Returns the Name of the object `object_id` of the page `page_id`,
@@ -810,7 +866,10 @@ def _object_name(crc, type_number: int, type_name: str, object_id: int, page_id:
     else:
         prefix = NAME_PREFIXES.get(type_number)
         number = "%d" % object_id
-        readable = type_name.replace("-", "_")[:NAME_LIMIT - len(number)] + number
+        # A undecoded component's type_name, such as "type 70", gives type70_.
+        base = (type_name.replace(" ", "") + "_" if type_name.startswith(_UNKNOWN_TYPE)
+                else type_name.replace("-", "_"))
+        readable = base[:NAME_LIMIT - len(number)] + number
     if crc is None:
         return Name(readable, 0, False)
     guesses = () if prefix is None else _numbered(prefix)
@@ -873,6 +932,8 @@ def _object_blocks(blocks: _Blocks, start: int, end: int, type_name: str, drawn:
         fill, at = blocks.blocks[at:fill_end], fill_end + 1
     if is_page:
         names = frame.NAMED_EVENTS
+    elif type_name.startswith(_UNKNOWN_TYPE):
+        return drawing, fill, _undecoded_events(blocks, at, end)
     else:
         module = component_types.type_module(type_name)
         if module is None:

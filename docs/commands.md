@@ -238,6 +238,8 @@ nxwright decompile thermostat.tft app
 - For a file made by the Nextion Editor 1.68.2 or the TJC Editor 1.68.3, the command first checks its work, by compiling the new folder with the file's own firmware and comparing the result with your file. A file made by an older version of either editor is decompiled without this check.
   - If the result differs from your file, or the folder cannot be compiled again, the command prompts you before writing anything. In a script, with no terminal to answer the prompt, the command exits with 3 and does not write anything. `--continue-unconfirmed` writes the folder without the prompt.
 - A TFT file does not keep the names of pages, components, int variables, and macros, only a checksum of each. The command works out the names it can from those checksums, and replaces any other with a readable one, such as `text3` for the text component of ID 3.
+- If a component is of a type nxwright does not know, such as one that a special build of the TJC Editor adds, the command warns about it, and keeps it in its page file as the TFT file stores it, marked `undecoded = true` ([source-folder.md](source-folder.md#page-files)). The component's code is decompiled with the rest. nxwright cannot build the component, so the command writes the folder without the round trip check. Before you can build the folder, you must remove the component or replace it with one nxwright knows.
+  - The command can keep such a component only in files of the P and E series made by release 1.65 or later of either editor, because these files list the attributes of each component by name. On other series, and in older files, the command fails on such a component.
 
 ## tft-read, tft-listing, and tft-compare
 
@@ -783,6 +785,7 @@ In a folder for a Nextion screen, `--brand TJC` lists the TJC screens that have 
 - If the other brand has no screen of the same size, `device` offers those of the closest bigger size. If none is as big as yours, it offers the biggest ones.
 - Before writing anything, `device` lists the errors the build would report on the screen you chose, and the components that would reach past its edges. Only some series report a component past the edge as an error ([What a series refuses](build-rules.md#what-a-series-refuses)), so on the other series, the list of those components is the only warning you get.
 - If `device` cannot switch to the screen you chose, for example because a picture is partly transparent and the new screen cannot store transparency, you can choose another.
+- `decompile` marks a component `undecoded = true` when nxwright does not know its type, and `device` fails on a folder with such a component. Remove the component, or replace it with one nxwright knows, before you switch.
 
 Without a terminal, such as in a script, `device --brand` writes nothing, and lists the screens to choose from. Pass one of them with `--screen`.
 

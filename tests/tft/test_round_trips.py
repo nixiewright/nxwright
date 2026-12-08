@@ -14,6 +14,7 @@ import io
 from pathlib import Path
 import struct
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -24,6 +25,8 @@ from nxwright.project.screen_copy import (FORMAT_COMPRESSED, OPAQUE, ScreenPixel
 from nxwright.project.screen_models import TJC
 from nxwright.project.zi_font import turned_font
 from nxwright.cli import main
+from nxwright.source.device_change import change_device
+from nxwright.source.project_files import build
 from nxwright.tft.commands.compile import compile_project
 from nxwright.tft.decompiling import DecodeError
 from nxwright.tft.decompiling.compared import mismatches
@@ -39,6 +42,7 @@ from tools.tft.probing import (compile_probes, e_probes, editor_1_60_1_p_probes,
                            older_editor_probes, p_probes, release_probes,
                            tjc_editor_1_60_2_component_probes,
                            tjc_editor_1_64_1_component_probes)
+from tools.tft.probing import research
 from tools.tft.probing.probe_runner import _built
 from nxwright.tft.project import Project
 from nxwright.tft.tft_file import firmware_names, read_tft
@@ -397,6 +401,63 @@ def _disup_of(probe, fixtures: str):
     if name in older_editor_probes.P_DRAGGED:
         return 0
     return 1 if name in older_editor_probes.P_DISUP else None
+
+
+def _with_unknown_type(series: str, work: Path) -> bytes:
+    """Returns the TFT file of a project of `series` that has a text
+    component t0, and a line of page0's code that sets its txt
+    (research.research_probe). The record of t0 is changed to type 70, which
+    nxwright does not know. The file's checksums no longer match, so it must
+    be read without them."""
+    data = bytearray(_compiled(series, research.research_probe(series, ['t0.txt="hi"']), work))
+    page = read_decoded(read_tft(bytes(data), "unknown.tft")).pages[0]
+    record = next(each.record for each in page.objects if each.name.text == "t0")
+    place = bytes(data).find(record)
+    data[place] = 70
+    return bytes(data)
+
+
+class UnknownTypeTest(unittest.TestCase):
+    """A component of a type nxwright does not know, in a file that names its
+    records' slots, is kept, and the build refuses it."""
+
+    def test_its_page_file_keeps_it_and_the_build_refuses_it(self):
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            tft = read_tft(_with_unknown_type("P", work), "unknown.tft", check=False)
+            folder = work / "folder"
+            written_folder(tft, folder)
+            page = tomllib.loads((folder / "pages" / "page0.page.toml").read_text(encoding="utf-8"))
+            kept = [table for table in page["component"] if table.get("type") == 70]
+            self.assertEqual(len(kept), 1)
+            self.assertTrue(kept[0]["undecoded"])
+            self.assertFalse(kept[0]["defaults"])
+            self.assertTrue(kept[0]["name"].startswith("type70_"))
+            # Its txt is the text t0 starts with. The page file writes any
+            # attribute named txt as text.
+            self.assertIsInstance(kept[0]["txt"], str)
+            self.assertIn('%s.txt="hi"' % kept[0]["name"],
+                          (folder / "pages" / "page0.nx").read_text(encoding="utf-8"))
+            with self.assertRaisesRegex(NxwrightError, "is of type 70, which nxwright does not "
+                                        "know, so it cannot be built. Remove it, or replace it "
+                                        "with a component nxwright knows"):
+                build(folder, work / "again.HMI")
+            with self.assertRaisesRegex(NxwrightError, "page0.page.toml: component `type70_"):
+                change_device(folder, screen="TJC8048X550")
+            printed = io.StringIO()
+            with mock.patch("sys.stderr", printed), redirect_stdout(printed):
+                self.assertNotEqual(main(["check", str(folder)]), 0)
+            self.assertIn("is of type 70, which nxwright does not know, so it cannot be built",
+                          printed.getvalue())
+
+    def test_on_t_it_stops_the_decompile(self):
+        # A record on T does not name its slots, so the component cannot be
+        # kept.
+        with tempfile.TemporaryDirectory() as work:
+            tft = read_tft(_with_unknown_type("T", Path(work)), "unknown.tft", check=False)
+            with self.assertRaisesRegex(DecodeError, "component 1 of page 0 is of type 70, "
+                                        "which nxwright does not know"):
+                read_decoded(tft)
 
 
 class OlderFirmwareTest(unittest.TestCase):

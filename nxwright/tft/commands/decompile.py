@@ -52,6 +52,14 @@ Nextion Editor 1.68.2 and the TJC Editor 1.68.3, so the command cannot check
 the folder of such a file, and writes it with a warning that the round trip
 check is disabled.
 
+If the file has a component of a type nxwright does not know, the command
+keeps it in its page file as the TFT file stores it, marked
+`undecoded = true`, and warns about it. It can do this only in files of the
+P and E series made by release 1.65 or later of either editor, and fails on
+such a component in any other file. nxwright cannot build the component, so
+the command writes the folder without the round trip check, and you must
+remove or replace the component before you build the folder.
+
 The command fails on a file made by a Nextion Editor older than 1.60.1 or
 later than 1.68.2, or by a TJC Editor older than 1.60.2 or later than
 1.68.3. A later version may number its commands differently, and the round
@@ -112,6 +120,13 @@ def main(arguments: list) -> int:
             return _FAILED
         if result.warning:
             print("nxwright decompile: warning: %s" % result.warning, file=sys.stderr)
+        for page, name, type_number in result.undecoded:
+            print("nxwright decompile: warning: component `%s.%s` is of type %d, which nxwright "
+                  "does not know. Remove it, or replace it with a component nxwright knows, "
+                  "before you build the folder." % (page, name, type_number), file=sys.stderr)
+        if result.undecoded:
+            print("nxwright decompile: warning: the round trip check is disabled, because the "
+                  "folder has components of a type nxwright does not know", file=sys.stderr)
         _print_names(result.names)
         confirmed = result.unchecked_reason is None and not result.mismatches
         if not confirmed:

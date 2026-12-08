@@ -41,6 +41,7 @@ user confirms the switch (brand_switch.py).
 from dataclasses import dataclass, replace
 from pathlib import Path
 import re
+import tomllib
 
 from nxwright import NxwrightError
 from nxwright.source.folder_index import APP_FILE, FolderIndex, text_on_disk
@@ -54,7 +55,8 @@ from nxwright.project.screen_models import model_named
 from nxwright.project.zi_font import converted_font, font_facts
 from nxwright.source.device_keys import settings_from_keys
 from nxwright.source.folder_check import check_folder
-from nxwright.source.page_source import RAW_KEY, page_toml_path
+from nxwright.source.page_source import (RAW_KEY, UNDECODED_KEY, page_toml_path,
+                                         undecoded_refusal)
 from nxwright.source.source_folder import (app_text_in, folder_byte_reader, folder_lister,
                                            folder_reader, kept_picture_paths, read_app,
                                            read_bytes, read_folder_source, resource_paths,
@@ -221,6 +223,8 @@ def device_change_files(source_folder: Path, screen: str = None, rotation: int =
     if new == old:
         return {}, []
     told = told or (lambda line: None)
+    if new.model.brand != old.model.brand:
+        _refuse_undecoded(source_folder, app)
     files = _page_files(source_folder, app, new.page_size, told)
     if new.model.brand != old.model.brand:
         files.update(_pages_of_new_brand(source_folder, app, old.model.brand, new.model.brand,
@@ -243,6 +247,25 @@ def device_change_files(source_folder: Path, screen: str = None, rotation: int =
                                                       rotation=new.rotation,
                                                       encoding=new.encoding)).encode("utf-8")
     return files, notes
+
+
+def _refuse_undecoded(source_folder: Path, app: dict):
+    """Raises NxwrightError for the first component in the folder's pages
+    that the decompile kept without knowing its type
+    (page_source.UNDECODED_KEY). Such a component cannot move to a screen of the other
+    brand, whose editor may not have its type."""
+    read = folder_reader(source_folder)
+    for page in app["pages"]:
+        path = page_toml_path(page)
+        try:
+            tables = tomllib.loads(read(path)).get("component", [])
+        except tomllib.TOMLDecodeError:
+            # The folder's check reports a page file that is not TOML.
+            continue
+        for table in tables:
+            if isinstance(table, dict) and UNDECODED_KEY in table:
+                error = undecoded_refusal(table.get("name"), table.get("type"))
+                raise NxwrightError("%s: %s" % (path, error))
 
 
 def _page_files(source_folder: Path, app: dict, page_size: tuple, told) -> dict:

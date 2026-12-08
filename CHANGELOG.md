@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.20] - 2026-12-07
+
+- `nxwright decompile` now decompiles a file of the P or E series that has components of a type nxwright does not know, where it used to fail on the whole file. It keeps each such component in its page file, marked `undecoded = true`, and warns about it. The build, `nxwright check`, and `nxwright device --brand` fail on the folder until you remove or replace those components.
+
 ### [0.6.19] - 2026-12-07
 
 - Projects saved by the TJC Editor 1.60.2 to 1.68.2 now have the same basic support as those of older releases of the Nextion Editor. `nxwright extract` no longer warns that their version bytes may be lost, or about the page headers that the TJC Editor 1.68.1 and 1.68.2 write.

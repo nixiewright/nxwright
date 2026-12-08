@@ -29,11 +29,16 @@ from nxwright.source.page_source import page_to_source
 from nxwright.tft.component_types import KEYBOARD_PAGES
 from nxwright.tft.decompiling import DecodeError
 from nxwright.tft.decompiling.code import decoded_lines
-from nxwright.tft.decompiling.decoded_file import CodeRun, DecodedFile, DecodedObject, DecodedPage
+from nxwright.tft.decompiling.decoded_file import (CodeRun, DecodedFile, DecodedObject, DecodedPage,
+                                            is_undecoded)
 from nxwright.tft.decompiling.objects import decoded_values, record_head
 from nxwright.tft.decompiling.page import decoded_page_values, page_load_runs
 from nxwright.tft.frame import DISUP
 
+# The size in bytes of an undecoded component's number attribute when
+# nxwright's tables give that attribute no width, or one too small for its
+# value.
+_NUMBER_SIZE = 4
 # The page's events in its load section, and the one components add to at
 # its end.
 _LOAD, _LOADEND, _UNLOAD = "load", "loadend", "unload"
@@ -60,8 +65,11 @@ def page_files(decoded_page: DecodedPage, decoded_file: DecodedFile, names) -> t
                                                                      event))
                          for line in decoded_lines(run, decoded_page.page_id, decoded_file)]
                  for event, run in runs[decoded_object.object_id].items()}
-        objects.append(page_block_object(decoded_object, object_values.attributes, lines,
-                                         defaults[decoded_object.type_number]))
+        if is_undecoded(decoded_object):
+            objects.append(undecoded_page_object(decoded_object, object_values.attributes, lines))
+        else:
+            objects.append(page_block_object(decoded_object, object_values.attributes, lines,
+                                             defaults[decoded_object.type_number]))
     name = decoded_page.objects[0].name.text
     # The page gets the page header that the build writes for the model's
     # brand, so its page file needs no keys for the header's bytes.
@@ -69,7 +77,9 @@ def page_files(decoded_page: DecodedPage, decoded_file: DecodedFile, names) -> t
     header = PageHeader(system_page=_SYSTEM_PAGES.get(name))
     page = PageBlock(name, HEADER_SIZE, header_16(header, brand),
                      header_40(encoding_code(decoded_file.encoding), brand), objects)
-    source = page_to_source(page, names, defaults, decoded_file.encoding, brand=brand)
+    undecoded = {each.object_id for each in decoded_page.objects if is_undecoded(each)}
+    source = page_to_source(page, names, defaults, decoded_file.encoding, brand=brand,
+                            undecoded=undecoded)
     return source.toml, source.events
 
 
@@ -105,6 +115,32 @@ def _without(run: CodeRun, start: int, end: int) -> CodeRun:
     place = places[start] if start < len(places) else run.place + sum(
         4 + len(block) for block in run.blocks)
     return CodeRun(place, kept)
+
+
+def undecoded_page_object(decoded_object: DecodedObject, attributes: dict, lines: dict) -> PageObject:
+    """Returns the page block's object of `decoded_object`, an undecoded
+    component (is_undecoded). The object has the
+    component's type, ID, and name, then `attributes` in the order of their
+    slots, then its events, with the lines of code that `lines` gives for
+    each, as bytes. A text attribute is stored as its bytes. A number is
+    stored at the width that nxwright's tables give an attribute of that name
+    (page_text.expected_width), so that the page file writes it as a number.
+    If the tables give no width, or the number does not fit, it is stored in
+    four bytes, little-endian. The build fails on the component
+    (page_source.UNDECODED_KEY)."""
+    stored = [Attribute("type", bytes([decoded_object.type_number])),
+              Attribute("id", bytes([decoded_object.object_id])),
+              Attribute("objname", decoded_object.name.text.encode("latin-1"))]
+    for name, value in attributes.items():
+        if isinstance(value, bytes):
+            stored.append(Attribute(name, value))
+            continue
+        width = expected_width(decoded_object.type_number, name)
+        if width is None or not -(1 << 8 * width - 1) <= value < 1 << 8 * width:
+            width = _NUMBER_SIZE
+        stored.append(Attribute(name, value.to_bytes(width, "little", signed=value < 0)))
+    events = [Event(event, lines.get(event, [])) for event in decoded_object.events]
+    return PageObject([Marker(b"att-%d" % len(stored))] + stored + events)
 
 
 def page_block_object(decoded_object: DecodedObject, attributes: dict, lines: dict,

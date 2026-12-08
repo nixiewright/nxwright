@@ -24,10 +24,11 @@ _NAMES = [(("object", 1, 3), Name("text3", 0x1234, False)),
 
 
 def _written_round_trip(mismatches: list = (), names: list = (), warning: str = None,
-                        compiled_again: bool = True, unchecked_reason: str = None):
+                        compiled_again: bool = True, unchecked_reason: str = None,
+                        undecoded: tuple = ()):
     """Returns a stand-in of round_trip, which writes a folder of one file,
-    app.toml, and gives a RoundTrip's `mismatches`, `names`, `warning`, and
-    `unchecked_reason`, and as its file compiled again a stand-in, or None,
+    app.toml, and gives a RoundTrip's `mismatches`, `names`, `warning`,
+    `unchecked_reason`, and `kept`, and as its file compiled again a stand-in, or None,
     as for an older file or a folder not compiled again, unless
     `compiled_again`. It imports no round trip, which the unit-test guard
     counts as a build."""
@@ -36,7 +37,7 @@ def _written_round_trip(mismatches: list = (), names: list = (), warning: str = 
         (folder / "app.toml").write_text("format = 1\n", encoding="utf-8")
         return SimpleNamespace(original=None, again=object() if compiled_again else None,
                                mismatches=list(mismatches), names=list(names), warning=warning,
-                               unchecked_reason=unchecked_reason)
+                               unchecked_reason=unchecked_reason, undecoded=tuple(undecoded))
     return round_trip
 
 
@@ -144,6 +145,25 @@ class CommandTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertTrue((work / "app" / "app.toml").is_file())
             self.assertIn("nxwright decompile: warning: an older one", errors)
+
+    def test_a_file_with_components_of_an_unknown_type(self):
+        # The command writes the folder without prompting, after it warns about
+        # each component it keeps and that the round trip check is disabled.
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            (work / "app.tft").write_bytes(b"a TFT file")
+            code, printed, errors = self.run_command(
+                work / "app.tft", work / "app",
+                _written_round_trip(compiled_again=False,
+                                    undecoded=(("page5", "type70_9", 70), ("printing", "cp0", 70))))
+            self.assertEqual(code, 0)
+            self.assertTrue((work / "app" / "app.toml").is_file())
+            self.assertIn("nxwright decompile: warning: component `page5.type70_9` is of type "
+                          "70, which nxwright does not know. Remove it, or replace it with a "
+                          "component nxwright knows, before you build the folder.", errors)
+            self.assertIn("component `printing.cp0` is of type 70", errors)
+            self.assertIn("the round trip check is disabled", errors)
+            self.assertNotIn("same content", printed)
 
     def test_an_older_file_without_a_round_trip(self):
         # Its folder is written, and the command claims no check that never ran.
