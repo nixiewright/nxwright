@@ -295,7 +295,7 @@ The script builds probe projects with nxwright, compiles each one in the dedicat
 
 ## New Nextion Editor releases
 
-`tools/editor/tested_editor.toml` records the Nextion Editor release that nxwright is tested with. `tools/editor/latest_release.py` asks Nextion's server whether it offers another. Run the script with nxwright's own Python:
+`tools/editor/tested_editor.toml` records the releases of the Nextion Editor and of the TJC Editor that nxwright is tested with. `tools/editor/latest_release.py` asks Nextion's server whether it offers another release of the Nextion Editor. Run the script with nxwright's own Python:
 
 ```
 python tools/editor/latest_release.py

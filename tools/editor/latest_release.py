@@ -46,9 +46,15 @@ _INSTALLER = re.compile(r"nextion-setup-v(\d+)-(\d+)-(\d+)\.exe")
 
 
 def tested_version() -> str:
-    """Returns the version nxwright is tested with, as tested_editor.toml
-    records it, such as "1.68.2"."""
+    """Returns the version of the Nextion Editor that nxwright is tested
+    with, such as "1.68.2", read from tested_editor.toml."""
     return tomllib.loads(TESTED_FILE.read_text(encoding="utf-8"))["version"]
+
+
+def tested_tjc_version() -> str:
+    """Returns the version of the TJC Editor that nxwright is tested with,
+    such as "1.68.3", read from tested_editor.toml."""
+    return tomllib.loads(TESTED_FILE.read_text(encoding="utf-8"))["tjc_version"]
 
 
 def check(text: str, tested: str) -> tuple:

@@ -50,13 +50,24 @@ class ReadAnswerTest(unittest.TestCase):
                 self.assertIn("could not be read", said)
 
 
+def _without_tjc_version(text: str) -> str:
+    """Returns `text` without the TJC Editor's tested version wherever the
+    version directly follows "TJC Editor". A document may give the version
+    only in that place."""
+    return text.replace("TJC Editor %s" % latest_release.tested_tjc_version(), "TJC Editor")
+
+
 class TestedVersionTest(unittest.TestCase):
 
-    def test_both_readmes_name_the_recorded_version(self):
-        # nxwright's README and the Editor tool's name the version that
-        # tested_editor.toml records, so that the three cannot drift apart.
+    def test_the_recorded_versions_have_three_numbers(self):
+        self.assertRegex(latest_release.tested_version(), r"^\d+\.\d+\.\d+$")
+        self.assertRegex(latest_release.tested_tjc_version(), r"^\d+\.\d+\.\d+$")
+
+    def test_both_readmes_give_the_recorded_version(self):
+        # nxwright's README and the Editor tool's README must give the version
+        # that tested_editor.toml records, so that the three files cannot drift
+        # apart.
         version = latest_release.tested_version()
-        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
         for readme, said in ((_NXWRIGHT / "README.md",
                               "nxwright is tested with projects saved by Nextion Editor %s."),
                              (_NXWRIGHT / "tools" / "editor" / "README.md",
@@ -64,18 +75,28 @@ class TestedVersionTest(unittest.TestCase):
             with self.subTest(readme=readme.name):
                 text = readme.read_text(encoding="utf-8")
                 self.assertIn(said % version, text)
-                others = set(re.findall(r"tested with[^.]*?(\d+\.\d+\.\d+)", text)) - {version}
+                others = set(re.findall(r"tested with[^.]*?(\d+\.\d+\.\d+)",
+                                        _without_tjc_version(text))) - {version}
                 self.assertEqual(others, set())
 
-    def test_the_tft_documents_give_only_the_recorded_version(self):
+    def test_the_screens_and_commands_docs_give_only_the_recorded_versions(self):
         # These two documents give the version in several sentences, so the
-        # test looks at every version in them. The only other one allowed is
-        # 1.60.1, the oldest version whose files the decompile reads.
+        # test looks at every version in them. The only others allowed are
+        # 1.60.1, the oldest version whose files the decompile reads, and the
+        # TJC Editor's tested version, right after "TJC Editor".
         version = latest_release.tested_version()
         for name in ("screens.md", "commands.md"):
             with self.subTest(document=name):
                 text = (_NXWRIGHT / "docs" / name).read_text(encoding="utf-8")
-                self.assertEqual(set(re.findall(r"\b\d+\.\d+\.\d+\b", text)), {"1.60.1", version})
+                self.assertEqual(set(re.findall(r"\b\d+\.\d+\.\d+\b", _without_tjc_version(text))),
+                                 {"1.60.1", version})
+
+    def test_the_tjc_version_is_allowed_only_after_tjc_editor(self):
+        tjc = latest_release.tested_tjc_version()
+        self.assertEqual(_without_tjc_version("It is tested with the TJC Editor %s." % tjc),
+                         "It is tested with the TJC Editor.")
+        self.assertEqual(_without_tjc_version("It is tested with version %s." % tjc),
+                         "It is tested with version %s." % tjc)
 
 
 if __name__ == "__main__":
