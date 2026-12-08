@@ -28,7 +28,8 @@ as a gmov's gives the last animation (P_LAST_RESOURCE).
 from functools import lru_cache
 import struct
 
-from nxwright.tft.component_types import P_DRAWN_ENTRIES, attribute_number, from_to
+from nxwright.tft.component_types import (P_DRAWN_ENTRIES, attribute_number, from_to,
+                                   model_has_the_type)
 from nxwright.tft.component_types.external_picture import path_fits
 from nxwright.tft.component_types.gmov import vid_covered
 from nxwright.tft.instructions.undocumented_commands import init_block
@@ -138,7 +139,8 @@ SERIES = ("P", "E")
 # What the audio has matched with probes (matching.py): an audio at its
 # defaults, on P and E, but for these.
 MATCHED = [
-    Rule("type", "audio", "an audio, its attributes at their defaults but for those below"),
+    Rule("type", "audio", "an audio, except on TJC's X2, its attributes at their defaults but "
+         "for those below", model_has_the_type),
     Rule("attribute", "audio.objname", "any name nxwright's build takes"),
     Rule("attribute", "audio.from", "0, from the project, or 1, from a file", from_to(0, 1),
          INVALID_VALUE),

@@ -4,6 +4,7 @@ brands. Also their TFT files, compiled with the stand-in TJC Editor's
 firmware (tests/tft/stand_in_firmware.py), and what nxwright refuses or warns
 about for a TJC model."""
 from contextlib import redirect_stderr, redirect_stdout
+import dataclasses
 import hashlib
 import io
 import json
@@ -32,6 +33,8 @@ from nxwright.tft.decompiling import DecodeError, decoded_file
 from nxwright.tft.decompiling.decoded_file import read_decoded
 from nxwright.tft.decompiling.round_trip import round_trip
 from nxwright.tft.frame import SINE_TABLE
+from nxwright.tft.matching import project_needs, refuse_unmatched
+from nxwright.tft.project import Project
 from nxwright.tft.tft_file import TftFileError, read_tft
 from tests.tft.made_tft import made_tft
 from tests.tft.stand_in_firmware import stand_in_firmware, write_editor_folder
@@ -221,6 +224,64 @@ class TjcProjectTest(unittest.TestCase):
         with self.assertRaisesRegex(TftFileError, "x2.tft: header 1 gives series code 4, which "
                                     "is no series nxwright knows"):
             read_tft(made_tft("P", series_code=4), "x2.tft")
+
+    def add(self, table: str):
+        """Adds the component `table`, in a page file's form, to page0."""
+        with open(self.page_file, "a", encoding="utf-8", newline="\n") as file:
+            file.write("\n[[component]]\n" + table)
+
+    def test_the_x_series_refuse_the_types_they_lack(self):
+        video = 'name = "v0"\ntype = "video"\nx = 0\ny = 0\nw = 100\nh = 100\n'
+        audio = 'name = "a0"\ntype = "audio"\n'
+        lacked = (("TJC8048X243", (("v0", "video", video), ("a0", "audio", audio))),
+                  ("TJC8048X343", (("v0", "video", video),)),
+                  ("TJC8048X743", (("v0", "video", video),)))
+        for model, components in lacked:
+            for name, kind, table in components:
+                # Each component starts in a new, empty folder.
+                self.tearDown()
+                self.setUp()
+                with self.subTest(model=model, component=kind):
+                    self.make(model)
+                    self.add(table)
+                    with self.assertRaisesRegex(NxwrightError, "component `%s` is of type `%s`, "
+                                                "which is not available on the %s"
+                                                % (name, kind, model)):
+                        self.built()
+
+    def test_the_other_tjc_series_take_these_types(self):
+        video = 'name = "v0"\ntype = "video"\nx = 0\ny = 0\nw = 100\nh = 100\n'
+        audio = 'name = "a0"\ntype = "audio"\n'
+        for model, table in (("TJC8048X543", video), ("TJC8048X543", audio),
+                             ("TJC8048X343", audio), ("TJC8048X743", audio)):
+            # Each component starts in a new, empty folder.
+            self.tearDown()
+            self.setUp()
+            with self.subTest(model=model, component=table.split("\n")[1]):
+                self.make(model)
+                self.add(table)
+                self.built()
+
+    def test_the_compile_of_a_project_file_refuses_a_type_its_model_lacks(self):
+        # Builds a project file on X5, which has the video, and switches it to
+        # X2's model. The source folder's check never sees this file, so only
+        # the compile's own check can refuse the video.
+        self.make("TJC8048X543")
+        self.add('name = "v0"\ntype = "video"\nx = 0\ny = 0\nw = 100\nh = 100\n')
+        project = Project.from_file(self.built())
+        refuse_unmatched(project_needs(project))
+        on_x2 = dataclasses.replace(project, settings=dataclasses.replace(
+            project.settings, model=model_named("TJC8048X243")))
+        with self.assertRaisesRegex(NxwrightError, r"type video \(page0: v0\)"):
+            refuse_unmatched(project_needs(on_x2))
+
+    def test_moving_a_video_to_x2_is_reported(self):
+        self.make("TJC8048X543")
+        self.add('name = "v0"\ntype = "video"\nx = 0\ny = 0\nw = 100\nh = 100\n')
+        change = change_device(self.source, screen="TJC8048X250")
+        self.assertTrue(any("component `v0` is of type `video`, which is not available on the "
+                            "TJC8048X250" in refusal for refusal in change.refusals),
+                        change.refusals)
 
     def test_rescue_is_refused(self):
         with self.assertRaisesRegex(NxwrightError, "cannot write the rescue file of the "

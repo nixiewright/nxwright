@@ -29,7 +29,7 @@ from functools import lru_cache
 import struct
 
 from nxwright.tft.component_types import (P_DRAWN_ENTRIES, PLACE_WORDS, attribute_number, from_to,
-                                   place_fits_its_record)
+                                   model_has_the_type, place_fits_its_record)
 from nxwright.tft.component_types.external_picture import path_fits
 from nxwright.tft.component_types.gmov import vid_covered
 from nxwright.tft.instructions.undocumented_commands import init_block
@@ -134,7 +134,8 @@ SERIES = ("P", "E")
 # What the video has matched with probes (matching.py): a video at its
 # defaults, on P and E, but for these.
 MATCHED = [
-    Rule("type", "video", "a video, its attributes at their defaults but for those below"),
+    Rule("type", "video", "a video, except on TJC's X2, X3, and X7, its attributes at their "
+         "defaults but for those below", model_has_the_type),
     Rule("attribute", "video.objname", "any name nxwright's build takes"),
     *[Rule("attribute", "video." + name, PLACE_WORDS, place_fits_its_record, DOES_NOT_FIT)
       for name in ("x", "y", "w", "h")],

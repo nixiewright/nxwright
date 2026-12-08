@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.11] - 2026-12-07
+
+- A video component now fails the build, `nxwright check`, and the checks of `nxwright device` on the TJC series X2, X3, and X7, and so does an audio component on X2. The TJC Editor will not compile them for those series. `nxwright compile` also fails on them in a project file.
+
 ### [0.6.10] - 2026-12-07
 
 - `nxwright compile` now compiles for the TJC series X2, X3, and X7, and warns that this is experimental.

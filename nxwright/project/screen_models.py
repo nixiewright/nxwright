@@ -81,6 +81,13 @@ BRANDS = (NEXTION, TJC)
 # Apart from that code, a project file for one of them is like one for X5.
 _TJC_SERIES = {"T0": "T", "K0": "K", "T1": "F", "X2": "P", "X3": "P", "X5": "P", "X7": "P"}
 _TJC_SERIES_CODES = {"X2": 4, "X3": 2, "X7": 5}
+# Maps each TJC series, by the name the TJC Editor gives it, to the component
+# types it lacks. The Nextion series that it behaves like has these types, but
+# the TJC Editor 1.68.3 refuses to compile them for the TJC series
+# ("发现当前硬件系列不支持的控件", "found a component that the current
+# hardware series does not support"). This was found by compiling each type
+# of the P series alone on a page, for one model of each TJC series.
+_TYPES_LACKED = {"X2": ("video", "audio"), "X3": ("video",), "X7": ("video",)}
 
 
 @dataclass(frozen=True)
@@ -134,6 +141,13 @@ class ScreenModel:
             self.inches, self.width, self.height, self.flash_mb, self.ram_bytes / 1024,
             self.frequency_mhz)
         return "%s, %s" % (self.brand_series, specs) if self.brand_series else specs
+
+    @property
+    def types_lacked(self) -> tuple:
+        """The component types the model lacks, although its series has them,
+        such as ("video",) on TJC's X3 (_TYPES_LACKED). Empty for most
+        models."""
+        return _TYPES_LACKED.get(self.brand_series, ())
 
     @property
     def picture_format(self) -> int:

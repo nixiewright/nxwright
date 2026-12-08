@@ -133,6 +133,7 @@ from nxwright.project.attribute_values import number_from_bytes
 from nxwright.project.device_settings import TextCodec
 from nxwright.project.object_types import TYPE_NAMES
 from nxwright.project.page_header import SYSTEM_PAGES
+from nxwright.project.screen_models import model_named
 
 from nxwright.tft.project import NOT_DESCRIBED, Component
 from nxwright.tft.reasons import INVALID_VALUE
@@ -583,6 +584,14 @@ def from_to(low: int, high: int):
     """Returns a rule's check that the value of the attribute it checks is
     from `low` to `high`."""
     return lambda need: low <= number_from_bytes(need.value) <= high
+
+
+def model_has_the_type(need) -> bool:
+    """Whether the component type that `need` is about is available on the
+    screen model of its project. A model can lack a type that its series has,
+    such as the video on TJC's X3 (screen_models.ScreenModel.types_lacked).
+    True if `need` has no project."""
+    return need.model is None or need.subject not in model_named(need.model).types_lacked
 
 
 # The words of a sta's rule (sta_covered).

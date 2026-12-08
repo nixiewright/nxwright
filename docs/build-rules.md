@@ -85,6 +85,7 @@ Types:
 
 - The Basic (T), Enhanced (K), and Discovery (F) series refuse 11 types: audio, combo box, data record, external picture, file browser, file stream, animation (`gmov`), select, sliding text, switch, and video.
 - The Intelligent (P) and Edge (E) series take every type.
+- TJC's X2, X3, and X7 series behave like P, but the TJC Editor refuses a video on all three, and an audio on X2.
 
 Choices:
 

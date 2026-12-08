@@ -29,28 +29,32 @@ CHOICES_REFUSED_BY_SERIES = {series: {"sta": (3,), "psta": (2,)} for series in (
 
 
 def check_series_components(page: PageBlock, screen: ScreenModel, where: str):
-    """Raises NxwrightError for the first object of the page, the page among
-    them, that the series of `screen`, the folder's screen model, refuses:
-      - one of a type the series refuses ("Unsupported component was found
-        for this series device");
-      - one whose attribute with choices holds a choice the series was seen
-        to refuse ("Out of range"), from the memory table
-        (memory_table.SeriesCosts, `refused` and `refused_values`) and
+    """Raises NxwrightError for the first object of the page that cannot be
+    compiled for `screen`, the folder's screen model. The page itself counts
+    as one of the objects. An object cannot be compiled if it is:
+      - of a type the series refuses ("Unsupported component was found for
+        this series device"), or of a type that `screen` lacks although its
+        series has it, such as the video on TJC's X3
+        (ScreenModel.types_lacked);
+      - set to a choice the series was seen to refuse ("Out of range"), on an
+        attribute with choices. These choices come from the memory table
+        (memory_table.SeriesCosts, `refused` and `refused_values`) and from
         CHOICES_REFUSED_BY_SERIES;
-      - one whose attribute is outside its range on the series
+      - set to a value outside the attribute's range on the series
         (attribute_ranges.ranges_on_series, "Out of range").
-    The memory table's other refused values, each a sample past an
-    attribute's range, are checked through the ranges. The message starts
-    with `where`, the file at fault, unless `where` is empty (after_start).
-    The error's `table` is the object's number in the page, counted from 0
-    for the page."""
+    The memory table's other refused values are each a sample past an
+    attribute's range, so they are checked through the ranges. The message
+    starts with `where`, the file at fault, unless `where` is empty
+    (after_start). The error's `table` is the object's number in the page,
+    counted from 0 for the page."""
     costs = memory_table().series[screen.series]
     for index, page_object in enumerate(page.objects):
         type_name = TYPE_NAMES.get(int.from_bytes(page_object.attribute("type") or b"", "little"))
         label = object_label(page_object, index)
-        if type_name in costs.refused:
+        if type_name in costs.refused or type_name in screen.types_lacked:
             # The Nextion Editor refuses to compile such a component
-            # ("Unsupported component was found for this series device").
+            # ("Unsupported component was found for this series device"), and so
+            # does the TJC Editor ("发现当前硬件系列不支持的控件").
             problem = ("%s is of type `%s`, which is not available on the %s"
                        % (label, type_name, screen.name))
         else:
