@@ -48,7 +48,11 @@ ready to send as JSON:
     when it is in one (component_groups.py);
   - "unplaced": each component without a place, such as a timer or a
     variable, in ID order: "name", "type", and "global";
-  - "notes": what could not be drawn as the screen would, and why.
+  - "notes": what could not be drawn the way the screen would draw it and
+    why, along with a few problems of the project that the drawing shows
+    the same way the screen does;
+  - "noteKinds": the kind of each note, as {note: the value of its
+    NoteKind} (drawing_shared.py). The page preview does not read it.
 
 Components are painted in ID order, the page first. What each attribute
 means was worked out from files the Editor saved, the demo's among them:
@@ -371,8 +375,8 @@ from nxwright.drawing.checkbox_drawing import paint_checkbox
 from nxwright.drawing.combo_box_drawing import paint_combo_box
 from nxwright.drawing.data_record_drawing import paint_data_record
 from nxwright.drawing.drawing_commands import CommandPainter
-from nxwright.drawing.drawing_shared import (MOST_PICTURE_PIXELS, NO_RESOURCE, PLACE, border_width,
-                                             box_of, part_within)
+from nxwright.drawing.drawing_shared import (MOST_PICTURE_PIXELS, NO_RESOURCE, PLACE, NoteKind,
+                                             border_width, box_of, part_within)
 from nxwright.drawing.dual_state_button_drawing import paint_dual_state_button
 from nxwright.drawing.file_browser_drawing import paint_file_browser
 from nxwright.drawing.gauge_drawing import paint_gauge
@@ -550,7 +554,7 @@ def draw_page(components: list, resources: DrawingResources, painted=(),
     page = components[0].values
     drawing = {"width": page["w"], "height": page["h"],
                "transparent": _page_without_background(page, resources),
-               "shapes": [], "components": [], "unplaced": [], "notes": []}
+               "shapes": [], "components": [], "unplaced": [], "notes": [], "noteKinds": {}}
     placed = {}
     for component in components:
         values = component.values
@@ -575,16 +579,18 @@ def draw_page(components: list, resources: DrawingResources, painted=(),
 
 def _painted(component, given: tuple, drawing: dict, resources) -> tuple:
     """Paints `component` on an empty drawing the size of `drawing`, and
-    returns the (shapes, notes) its painter added. `given` is
+    returns the (shapes, notes) its painter added, the notes as {line: the
+    value of its NoteKind}, in the order they were added. `given` is
     what draw_page passes the painter: its waves, whether it is pressed, its
     listing, how far a press moved it, and where it scrolled."""
-    own = {"width": drawing["width"], "height": drawing["height"], "shapes": [], "notes": []}
+    own = {"width": drawing["width"], "height": drawing["height"], "shapes": [], "notes": [],
+           "noteKinds": {}}
     waves, held, listing, moved, scrolled = given
     painter = ComponentPainter(own, component, resources, waves, held, listing, moved, scrolled)
     if held and component.type == "button":
         painter = painter.second_look()
     painter.paint()
-    return own["shapes"], own["notes"]
+    return own["shapes"], own["noteKinds"]
 
 
 def _page_without_background(values: dict, resources: DrawingResources) -> bool:
@@ -745,7 +751,8 @@ class ComponentPainter:
             if not _page_without_background(self.values, self.resources):
                 self.background({1: "bco", 2: "pic"})
             elif self.values.get("sta") == 2 and self.values.get("pic", NO_RESOURCE) != NO_RESOURCE:
-                self.note("pic %d is not a picture of the folder" % self.values["pic"])
+                self.note(NoteKind.MISSING_MEDIA,
+                          "pic %d is not a picture of the folder" % self.values["pic"])
         elif kind in _WITH_TEXT:
             self.text_component()
         elif kind == "number":
@@ -830,12 +837,17 @@ class ComponentPainter:
             return OPAQUE
         return min(max(aph, 0), OPAQUE)
 
-    def note(self, text: str):
-        """Notes something drawn otherwise than the screen would, or of note,
-        once for the component, though several of its texts may say it."""
+    def note(self, kind: NoteKind, text: str):
+        """Adds `text` to the drawing's notes, as a line that starts with the
+        component's name, and records `kind` for that line in the drawing's
+        "noteKinds". A note tells of something drawn differently from the
+        screen, or of a problem in the project. Each line is added only
+        once, even when several of the component's texts give the same
+        note."""
         line = "%s: %s" % (self.component.name, text)
         if line not in self.drawing["notes"]:
             self.drawing["notes"].append(line)
+            self.drawing["noteKinds"][line] = kind.value
 
     def background(self, by_sta: dict, box: dict = None):
         """Paints over `box`, the component's rectangle by default, the
@@ -869,7 +881,8 @@ class ComponentPainter:
         when `outlined`."""
         name = self.resources.picture(picture_id)
         if name is None or self.resources.picture_size(picture_id) is None:
-            self.note("%s %d is not a picture of the folder" % (named, picture_id))
+            self.note(NoteKind.MISSING_MEDIA,
+                      "%s %d is not a picture of the folder" % (named, picture_id))
             if outlined:
                 self.add("outline", box, label=self.component.name)
             return
@@ -925,7 +938,8 @@ class ComponentPainter:
         is."""
         if width * height <= MOST_PICTURE_PIXELS:
             return False
-        self.note("%s is not drawn: %d by %d pixels is too large" % (what, width, height))
+        self.note(NoteKind.UNDRAWN_COMPONENT,
+                  "%s is not drawn: %d by %d pixels is too large" % (what, width, height))
         return True
 
     def second_look(self):
@@ -1003,10 +1017,10 @@ class ComponentPainter:
                                   rgb565_to_rgb(colour))
             lacking = lacking_note(text, font, self.resources.encoding, placing)
         except NxwrightError as error:
-            self.note(str(error))
+            self.note(NoteKind.STAND_IN_FONT, str(error))
             return
         if lacking:
-            self.note(lacking)
+            self.note(NoteKind.MISSING_CHARACTERS, lacking)
         rgba = bytearray()
         for row in range(shown["y"], shown["y"] + shown["h"]):
             start = ((row - box["y"]) * box["w"] + shown["x"] - box["x"]) * 4
@@ -1048,7 +1062,8 @@ class ComponentPainter:
         # A text's picture is as large as its box: one far larger than the
         # page, as from a mistyped size, is not drawn.
         if not 0 < width * height <= MOST_PICTURE_PIXELS:
-            self.note("its text is not drawn: a %d by %d component is too large or empty"
+            self.note(NoteKind.UNDRAWN_COMPONENT,
+                      "its text is not drawn: a %d by %d component is too large or empty"
                       % (width, height))
             return
         colour = rgb565_to_rgb(placing.get("pco", 0))
@@ -1060,18 +1075,19 @@ class ComponentPainter:
         except NxwrightError as error:
             reason = str(error) if isinstance(error, MissingCharacter) else (
                 "font %s: %s" % (placing.get("font"), error))
-            self.note("drawn in an ordinary font: %s" % reason)
+            self.note(NoteKind.STAND_IN_FONT, "drawn in an ordinary font: %s" % reason)
             self.add("plainText", box, text=text, colour=rgb565_to_hex(placing.get("pco", 0)),
                      size=self._font_height(), xcen=placing.get("xcen", 1),
                      ycen=placing.get("ycen", 1))
             return
         if lacking:
-            self.note(lacking)
+            self.note(NoteKind.MISSING_CHARACTERS, lacking)
         if font.encoding != self.resources.encoding:
             # The screen looks the text's bytes up in the font as they are, so
             # it shows other characters; the drawing does too.
-            self.note("font %s is in %s, the project in %s" % (font.name, font.encoding,
-                                                                self.resources.encoding))
+            self.note(NoteKind.FONT_ENCODING_MISMATCH,
+                      "font %s is in %s, the project in %s"
+                      % (font.name, font.encoding, self.resources.encoding))
         self.add("text", box, image=data_url(drawing_png(width, height, pixels)))
 
     def pixels(self, points: list, colour: int):

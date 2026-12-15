@@ -8,3 +8,5 @@ tools/editor/build/
 *.egg-info/
 # A checkout's own Python environment.
 /.venv/
+# The pictures that the demo's failed golden picture tests write.
+/examples/thermostat/tests/differences/

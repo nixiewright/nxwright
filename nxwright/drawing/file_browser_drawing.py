@@ -8,7 +8,8 @@ import fnmatch
 import re
 
 from nxwright import NxwrightError
-from nxwright.drawing.drawing_shared import NO_RESOURCE, PLACE, border_width, box_of, part_within
+from nxwright.drawing.drawing_shared import (NO_RESOURCE, PLACE, NoteKind, border_width, box_of,
+                                             part_within)
 from nxwright.drawing.sliding_text_drawing import ABOVE_BY_CODE, FURTHER_BY_CODE
 
 
@@ -128,12 +129,14 @@ def _browser_entries(painter, entries: list, inside: dict):
     icon = browser_icon_size(values, painter.resources.picture_size)
     if icon is None:
         if values["pic2"] != NO_RESOURCE:
-            painter.note("picture %s is not a picture of the folder" % values["pic2"])
+            painter.note(NoteKind.MISSING_MEDIA,
+                         "picture %s is not a picture of the folder" % values["pic2"])
         return
     try:
         font = painter.resources.font(values["font"])
     except NxwrightError as error:
-        painter.note("its names are not drawn: font %s: %s" % (values["font"], error))
+        painter.note(NoteKind.STAND_IN_FONT,
+                     "its names are not drawn: font %s: %s" % (values["font"], error))
         font = None
     layout = browser_layout(values, icon, font.height if font is not None else 0)
     own_icons = _own_icons(values["vvs2"])
@@ -172,7 +175,8 @@ def _picture_within(painter, picture_id: int, left: int, top: int, inside: dict)
     corner at (left, top), or notes once why it cannot."""
     name, size = painter.resources.picture(picture_id), painter.resources.picture_size(picture_id)
     if name is None or size is None:
-        painter.note("picture %s is not a picture of the folder" % picture_id)
+        painter.note(NoteKind.MISSING_MEDIA,
+                     "picture %s is not a picture of the folder" % picture_id)
         return
     shown = part_within(box_of(left, top, *size), inside)
     if shown is not None:

@@ -4,7 +4,7 @@ as page_drawing.py's opening comment says.
 import functools
 
 from nxwright import NxwrightError
-from nxwright.drawing.drawing_shared import NO_RESOURCE, box_of
+from nxwright.drawing.drawing_shared import NO_RESOURCE, NoteKind, box_of
 from nxwright.project.device_settings import TextCodec
 from nxwright.project.pictures import data_url, drawing_png
 from nxwright.project.qr_code import qr_modules
@@ -63,7 +63,7 @@ def paint_qr_code(painter):
             # The Editor's simulator draws no code for an empty text.
             picture = _qr_picture(data, side, colour) if data else None
         except NxwrightError as error:
-            painter.note("its code is not drawn: %s" % error)
+            painter.note(NoteKind.UNDRAWN_COMPONENT, "its code is not drawn: %s" % error)
             picture = None
         if picture is not None:
             painter.add("text", box_of(x + dis, y + dis, side, side), image=data_url(picture))

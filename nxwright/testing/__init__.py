@@ -14,6 +14,10 @@
   - run_with_emulator: runs a source folder's app with its MCU emulator for
     a set time, on the simulation's clock, and returns what happened, as an
     EmulatorRun.
+  - ComparedArea and GoldenComparison: for AppSimulation.compare_screen,
+    which compares the screen with a golden picture (golden_pictures.py). A
+    ComparedArea sets limits on a part of the screen, and a GoldenComparison
+    is the result.
   - simulation.py: runs a source folder's app as the screen does: program.nx,
     pages and their changes, presses, timers, and the simulation's time,
     for the simulator and the MCP server. It is internal: this package does
@@ -27,7 +31,9 @@ from nxwright.testing.app_simulation import AppCodeError, AppSimulation
 from nxwright.testing.editor_machine import (EditorMachine, RefusedCode, UnreadableLine,
                                              ValueNotGiven)
 from nxwright.testing.emulator_run import EmulatorRun, run_with_emulator
+from nxwright.testing.golden_pictures import ComparedArea, GoldenComparison
 from nxwright.testing.source_runner import SourceFolderRunner
 
-__all__ = ["AppCodeError", "AppSimulation", "EditorMachine", "EmulatorRun", "RefusedCode",
-           "SourceFolderRunner", "UnreadableLine", "ValueNotGiven", "run_with_emulator"]
+__all__ = ["AppCodeError", "AppSimulation", "ComparedArea", "EditorMachine", "EmulatorRun",
+           "GoldenComparison", "RefusedCode", "SourceFolderRunner", "UnreadableLine",
+           "ValueNotGiven", "run_with_emulator"]

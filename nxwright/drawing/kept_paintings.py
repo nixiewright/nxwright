@@ -38,22 +38,23 @@ REUSED_TYPES = frozenset(("page", "text", "button", "hotspot", "picture", "slide
 
 class Painting:
     """What one component painted: the `shapes` it added, in order, and the
-    `notes` it made, each once, in order. `inputs` is what the painting
-    depended on besides the resources. `reads` is what it read through them
-    (DrawingResources.stop_recording), or None for a painting that is not
-    kept."""
+    `notes` it made, each once, in order, as {line: the value of its NoteKind}.
+    `inputs` is what the painting depended on besides the resources.
+    `reads` is what it read through them (DrawingResources.stop_recording),
+    or None for a painting that is not kept."""
 
     def __init__(self, inputs: tuple, shapes: list, notes: list, reads):
         self.inputs, self.shapes, self.notes, self.reads = inputs, shapes, notes, reads
 
     def add_to(self, drawing: dict):
-        """Adds the shapes and the notes to `drawing`, skipping any note it
-        already contains, so that each note appears once
-        (ComponentPainter.note)."""
+        """Adds the shapes and the notes, with their kinds, to `drawing`,
+        skipping any note it already contains, so that each note appears
+        once (ComponentPainter.note)."""
         drawing["shapes"].extend(self.shapes)
-        for note in self.notes:
+        for note, kind in self.notes.items():
             if note not in drawing["notes"]:
                 drawing["notes"].append(note)
+                drawing["noteKinds"][note] = kind
 
 
 class KeptPaintings:

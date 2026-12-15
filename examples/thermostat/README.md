@@ -25,7 +25,7 @@ The demo simulates the room sixty times faster than real time, but the clock and
 | `app/pictures/` | The pictures, as SVG files that share a style sheet and shapes, and nxwright's logo as a PNG file ([Pictures](#pictures)). |
 | `app/app.toml`, `[defines]` | The theme's colours and the app's name, which the pictures and the components share. |
 | `mcu/main.py` | An MCU emulator, in Python ([The MCU emulator](#the-mcu-emulator)). |
-| `tests/` | Tests of the shared functions, of every page, and of the emulator, run on a PC. |
+| `tests/` | Tests of the shared functions, of every page, and of the emulator, run on a PC. `test_golden_pictures.py` compares each page with its golden picture in `tests/goldens/`. |
 
 ## Building
 

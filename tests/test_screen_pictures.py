@@ -110,6 +110,23 @@ class ScreenPicturesTest(unittest.TestCase):
                 self.assertEqual(pixels_of(self.picture(*shown), (3, 0), (0, 1), (1, 1)),
                                  [shown_at_the_corner, (0, 0, 255), (0, 0, 255)])
 
+    def test_the_notes_of_the_drawings_a_picture_is_made_of(self):
+        # The notes of the latest drawing, then of each drawing kept under
+        # it. Past eight pages without background in turn, the first
+        # drawing is let go, and its notes with it.
+        for pages, notes in ((8, {"top: t": "stand-in font", "first: f": "missing media"}),
+                             (9, {"top: t": "stand-in font"})):
+            with self.subTest(pages=pages):
+                pictures = ScreenPictures()
+                pictures.shown(drawing(colour(0, 0, 4, 2, RED), notes=["first: f"],
+                                       noteKinds={"first: f": "missing media"}))
+                for entry in range(2, pages + 1):
+                    pictures.shown(drawing(entry=entry, transparent=True, notes=[],
+                                           noteKinds={}))
+                pictures.shown(drawing(entry=pages + 1, transparent=True, notes=["top: t"],
+                                       noteKinds={"top: t": "stand-in font"}))
+                self.assertEqual(pictures.notes(), notes)
+
     def test_pictures_read_from_the_drawing_in_the_screens_colours(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "dot.png"

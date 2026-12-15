@@ -112,6 +112,10 @@ class KeptPaintingsTest(unittest.TestCase):
         # The card's file is listed again, though the external picture was not painted again.
         self.assertIn(str(self.card / "splash.jpg"), second["pictureFiles"])
         self.assertIn("missing: pic 2 is not a picture of the folder", second["notes"])
+        # The reused painting gives its notes' kinds too.
+        self.assertEqual(second["noteKinds"], first["noteKinds"])
+        self.assertEqual(second["noteKinds"]["missing: pic 2 is not a picture of the folder"],
+                         "missing media")
 
     def test_a_type_not_reused_is_painted_each_time(self):
         with mock.patch.object(page_drawing, "paint_number", wraps=page_drawing.paint_number) \

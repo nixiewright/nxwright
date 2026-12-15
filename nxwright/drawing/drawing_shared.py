@@ -1,11 +1,41 @@
-"""What every module of the page drawing shares: a rectangle as the drawing
-writes one, {"x", "y", "w", "h"} (box_of, PLACE, part_within); the width of
-a component's border (border_width); the ID that stands for no picture or
-font (NO_RESOURCE); and the most pixels a picture the drawing makes may hold
-(MOST_PICTURE_PIXELS). They live apart from page_drawing.py, which imports
-each type's drawing module, so that those modules can use them without
-importing it back.
+"""What every module of the page drawing shares:
+  - a rectangle in the form the drawing writes, {"x", "y", "w", "h"}
+    (box_of, PLACE, part_within);
+  - the width of a component's border (border_width);
+  - the ID that stands for no picture or font (NO_RESOURCE);
+  - the most pixels that a picture the drawing makes may have
+    (MOST_PICTURE_PIXELS);
+  - the kinds of a drawing's notes (NoteKind).
+page_drawing.py imports the drawing module of each type of component.
+These live apart from page_drawing.py, so that those modules can use them
+without importing page_drawing.py back.
 """
+from enum import Enum
+
+
+class NoteKind(Enum):
+    """What a note of a drawing is about (ComponentPainter.note). Each value
+    is the text that a drawing writes in its "noteKinds" for a note of that
+    kind.
+      - MISSING_CHARACTERS: a font lacks some characters of a text, and the
+        drawing shows in their place what the screen shows.
+      - FONT_ENCODING_MISMATCH: a font is in another encoding than the
+        project's. The screen and the drawing both look up the text's bytes
+        in the font without converting them, so both show other characters.
+      - STAND_IN_FONT: a text cannot be drawn in its own font, because the
+        font is missing or cannot be read, or the text cannot be written in
+        the font. It is drawn in an ordinary font, or not drawn.
+      - MISSING_MEDIA: a picture, a video, or an animation that the folder
+        does not have, or that cannot be read. It is drawn as an outline,
+        or not drawn.
+      - UNDRAWN_COMPONENT: a picture or a text too large to draw, or a QR
+        code whose text cannot be made into one. It is not drawn.
+    Only the first two are drawn as the screen draws them."""
+    MISSING_CHARACTERS = "missing characters"
+    FONT_ENCODING_MISMATCH = "font encoding mismatch"
+    STAND_IN_FONT = "stand-in font"
+    MISSING_MEDIA = "missing media"
+    UNDRAWN_COMPONENT = "undrawn component"
 
 
 # A picture or font ID meaning "none".

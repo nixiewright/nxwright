@@ -3,7 +3,7 @@ its middle, as page_drawing.py's opening comment says. The simulation reads
 its defaults too (SELECT_DEFAULTS).
 """
 from nxwright import NxwrightError
-from nxwright.drawing.drawing_shared import PLACE, border_width, box_of
+from nxwright.drawing.drawing_shared import PLACE, NoteKind, border_width, box_of
 from nxwright.drawing.text_pictures import path_lines
 from nxwright.project.screen_colours import rgb565_to_hex
 
@@ -35,7 +35,8 @@ def paint_select(painter):
     try:
         font = painter.resources.font(values["font"]) if lines and w > 0 and h > 0 else None
     except NxwrightError as error:
-        painter.note("its lines are not drawn: font %s: %s" % (values["font"], error))
+        painter.note(NoteKind.STAND_IN_FONT,
+                     "its lines are not drawn: font %s: %s" % (values["font"], error))
         font = None
     if font is not None:
         # On a colour alone, the lines fade toward the top and bottom.

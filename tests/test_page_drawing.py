@@ -36,6 +36,11 @@ SANS20 = decode_font((FONTS / "Sans20.zi").read_bytes())
 WHITE = (255, 255, 255)
 
 
+def note_kinds(drawing: dict) -> list:
+    """Returns the kind of each of the drawing's notes, in order."""
+    return [drawing["noteKinds"][note] for note in drawing["notes"]]
+
+
 def wave_ink(shape: dict) -> set:
     """Returns the page's pixels that a "wave" shape, a waveform's channel,
     paints, as (x, y) (waveform_drawing.wave_pixels)."""
@@ -372,11 +377,13 @@ class DrawingTest(unittest.TestCase):
                                                         "sta": 2, "pic": 9})], Resources())
         self.assertEqual((drawing["transparent"], drawing["shapes"]), (True, []))
         self.assertIn("pic 9 is not a picture of the folder", drawing["notes"][0])
+        self.assertEqual(note_kinds(drawing), ["missing media"])
         # A component's is outlined.
         drawing = draw_page([Component("page", "page", {"x": 0, "y": 0, "w": 100, "h": 50}),
                              component("p", "picture", pic=9)], Resources())
         self.assertEqual(drawing["shapes"][0]["kind"], "outline")
         self.assertIn("pic 9 is not a picture of the folder", drawing["notes"][0])
+        self.assertEqual(note_kinds(drawing), ["missing media"])
 
     def test_a_font_that_cannot_be_drawn(self):
         drawing = draw_page([Component("page", "page", {"x": 0, "y": 0, "w": 100, "h": 50}),
@@ -386,6 +393,7 @@ class DrawingTest(unittest.TestCase):
                          ("plainText", "Hi", "#0000ff", 30))
         self.assertIn("t: drawn in an ordinary font: font 3: the folder has no font 3",
                       drawing["notes"])
+        self.assertEqual(note_kinds(drawing), ["stand-in font"])
 
     def test_texts_too_large_or_empty(self):
         for width, height in ((0, 30), (65535, 65535)):
@@ -395,6 +403,7 @@ class DrawingTest(unittest.TestCase):
                                                      h=height)], Resources())
                 self.assertEqual([shape["kind"] for shape in drawing["shapes"]], [])
                 self.assertIn("is too large or empty", drawing["notes"][0])
+                self.assertEqual(note_kinds(drawing), ["undrawn component"])
 
     def test_a_font_in_another_encoding(self):
         resources = Resources()
@@ -403,6 +412,7 @@ class DrawingTest(unittest.TestCase):
                              component("t", "text", font=0, txt="Hi")], resources)
         self.assertEqual(drawing["shapes"][-1]["kind"], "text")
         self.assertEqual(drawing["notes"], ["t: font Sans20 is in iso-8859-1, the project in ascii"])
+        self.assertEqual(note_kinds(drawing), ["font encoding mismatch"])
 
     def test_a_character_the_font_lacks(self):
         # Drawn as the screen draws it, the table's first character, and
@@ -413,6 +423,7 @@ class DrawingTest(unittest.TestCase):
         self.assertEqual(drawing["notes"],
                          ["t: font Sans20 lacks character 9; the screen draws its first "
                           "character, the space, in its place"])
+        self.assertEqual(note_kinds(drawing), ["missing characters"])
         # So too in a select's lines, each drawn on its own.
         drawing = draw_page([Component("page", "page", {"x": 0, "y": 0, "w": 100, "h": 50}),
                              component("s", "select", font=0, path="a\tb\r\nc\td")],
@@ -1440,6 +1451,7 @@ class QrCodeTest(unittest.TestCase):
         self.assertEqual(self.shapes(drawing), [("colour", 10, 20, 120, 120)])
         self.assertEqual(len(drawing["notes"]), 1)
         self.assertIn("its code is not drawn", drawing["notes"][0])
+        self.assertEqual(note_kinds(drawing), ["undrawn component"])
 
 
 class TooLargeTest(unittest.TestCase):
@@ -1459,6 +1471,7 @@ class TooLargeTest(unittest.TestCase):
                                   if shape["component"] == "big" and shape["kind"] == "text"], [])
                 self.assertEqual(len(drawing["notes"]), 1)
                 self.assertIn("is too large", drawing["notes"][0])
+                self.assertEqual(note_kinds(drawing), ["undrawn component"])
 
 
 class EditorQrCodeTest(unittest.TestCase):

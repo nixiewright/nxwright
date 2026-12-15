@@ -83,19 +83,37 @@ class ScreenPictures:
         self._latest = _Screen(drawing, under if drawing["transparent"] else None)
 
     def picture(self) -> bytes:
-        """Returns the PNG of the latest drawing, as the panel shows it:
-        dimmed by the screen's brightness, `dim`, and dark while it sleeps.
+        """Returns the PNG of the latest drawing, as the panel shows it
+        (image). Raises ValueError before any drawing was shown."""
+        written = io.BytesIO()
+        self.image().save(written, "PNG")
+        return written.getvalue()
+
+    def image(self) -> Image.Image:
+        """Returns the latest drawing as an RGB image, the way the panel shows
+        it: dimmed by the screen's brightness, `dim`, and dark while the
+        screen sleeps.
         Raises ValueError before any drawing was shown."""
         if self._latest is None:
             raise ValueError("the screen has shown nothing yet")
-        drawing = self._latest.drawing
         image = self._latest.image()
-        dark = darkness(drawing)
+        dark = darkness(self._latest.drawing)
         if dark > 0:
             image = image.point([round(level * (1 - dark)) for level in range(256)] * 3)
-        written = io.BytesIO()
-        image.save(written, "PNG")
-        return written.getvalue()
+        return image
+
+    def notes(self) -> dict:
+        """Returns the notes of the drawings that make up the latest
+        picture, as {line: the value of its NoteKind}. The latest drawing's notes
+        come first, then those of each drawing under it that is still kept.
+        A drawing let go past _MOST_KEPT gives no notes."""
+        notes = {}
+        screen = self._latest
+        while screen is not None:
+            for line in screen.drawing["notes"]:
+                notes.setdefault(line, screen.drawing["noteKinds"][line])
+            screen = screen.under
+        return notes
 
 
 class _Screen:

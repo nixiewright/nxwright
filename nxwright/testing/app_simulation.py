@@ -50,7 +50,7 @@ from unittest import mock
 
 from nxwright import NxwrightError, mcu
 from nxwright.drawing.screen_pictures import ScreenPictures
-from nxwright.testing import looks
+from nxwright.testing import golden_pictures, looks
 from nxwright.testing.app_line import AppLine
 from nxwright.testing.editor_machine import RefusedCode, ValueNotGiven, code_place
 from nxwright.testing.gpio_pins import checked_level
@@ -362,6 +362,44 @@ class AppSimulation:
         return self._app.look(lambda simulation: looks.screen(
             simulation, self._previews, self._pictures, picture))
 
+    def compare_screen(self, golden,
+                       max_level_difference: int = golden_pictures.DEFAULT_LEVEL_DIFFERENCE,
+                       max_changed_pixels: int = golden_pictures.DEFAULT_CHANGED_PIXELS, areas=(),
+                       differences=None, allow_missing_characters: bool = False,
+                       allow_font_encoding_mismatch: bool = False,
+                       allow_stand_in_fonts: bool = False, allow_missing_media: bool = False,
+                       allow_undrawn_components: bool = False) -> golden_pictures.GoldenComparison:
+        """Compares the picture that `screen` gives with the golden picture
+        at the path `golden`, and returns a GoldenComparison. A test checks
+        it with assertTrue(comparison.passed, comparison.summary).
+
+        On the whole picture, a pixel has changed when its red, green, or
+        blue differs by more than `max_level_difference` levels, and at most
+        `max_changed_pixels` pixels may change. Each ComparedArea of `areas`
+        adds a condition of its own, on a component's box or on a
+        rectangle. Every condition must be met. Each note of the drawing
+        also fails the comparison, unless the flag for its kind allows it
+        (golden_pictures.NOTE_FLAGS).
+
+        If the comparison fails and `differences` is given, the difference
+        pictures are written into that folder. While the environment
+        variable NXWRIGHT_UPDATE_GOLDENS is 1, the golden picture is first
+        written from the screen (golden_pictures.compare_screen).
+
+        Raises NxwrightError if no page shows yet, or for an area that
+        cannot be compared (golden_pictures.condition_of)."""
+        flags = {"allow_missing_characters": allow_missing_characters,
+                 "allow_font_encoding_mismatch": allow_font_encoding_mismatch,
+                 "allow_stand_in_fonts": allow_stand_in_fonts,
+                 "allow_missing_media": allow_missing_media,
+                 "allow_undrawn_components": allow_undrawn_components}
+        allowed = frozenset(kind for kind, flag in golden_pictures.NOTE_FLAGS.items()
+                            if flags[flag])
+        image, notes, conditions = self._app.look(lambda simulation: self._compared_screen(
+            simulation, max_level_difference, max_changed_pixels, areas))
+        return golden_pictures.compare_screen(image, notes, conditions, golden, differences,
+                                              allowed)
+
     def generators(self) -> list:
         """Returns the running signal generators, in the order they
         started, each a dict of its `number` and its `settings`."""
@@ -375,6 +413,24 @@ class AppSimulation:
         since the app started, `time` is the app's time in milliseconds, and
         `line` is the line's text."""
         return self._app.look(lambda simulation: looks.log(simulation, after))
+
+    def _compared_screen(self, simulation: Simulation, max_level_difference: int,
+                         max_changed_pixels: int, areas) -> tuple:
+        """Returns (picture, notes, conditions) for compare_screen, of the
+        screen that `simulation` shows: the picture as an RGB image, the
+        notes of the drawings it is made of, and the Condition of the whole
+        picture, then of each of `areas`. All three are read at once, so
+        that they describe the same screen."""
+        if simulation.page is None:
+            raise NxwrightError("no page shows yet, so the screen cannot be compared")
+        self._show_pictures(simulation)
+        image = self._pictures.image()
+        components = looks.components(simulation)
+        conditions = [golden_pictures.whole_picture(image.size, max_level_difference,
+                                                    max_changed_pixels)]
+        conditions += [golden_pictures.condition_of(area, components, simulation.page, image.size)
+                       for area in areas]
+        return image, self._pictures.notes(), conditions
 
     def _show_pictures(self, simulation: Simulation):
         """Passes the page that `simulation` draws now to the pictures

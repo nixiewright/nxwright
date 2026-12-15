@@ -52,6 +52,7 @@ of its records, in white on black inside the border:
 from dataclasses import dataclass
 
 from nxwright import NxwrightError
+from nxwright.drawing.drawing_shared import NoteKind
 from nxwright.drawing.sliding_text_drawing import ABOVE_BY_CODE, FURTHER_BY_CODE
 from nxwright.drawing.text_pictures import text_size
 
@@ -169,7 +170,7 @@ def paint_data_record(painter):
     try:
         font = painter.resources.font(values.get("font", 0))
     except NxwrightError as error:
-        painter.note("its table is not drawn: %s" % error)
+        painter.note(NoteKind.STAND_IN_FONT, "its table is not drawn: %s" % error)
         painter.border()
         return
     if painter.listing is UNOPENED:

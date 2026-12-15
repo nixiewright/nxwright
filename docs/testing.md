@@ -37,13 +37,14 @@ Values use the same names as your code: `step.val`, `stepText.txt`, `sys0`.
 Put your tests in a folder of their own, in files named `test*.py`. Then run them:
 
 ```
-nxwright test <folder> [-k <pattern>] [--list] [--report <file>]
+nxwright test <folder> [-k <pattern>] [--list] [--report <file>] [--update-goldens]
 ```
 
 - The folder is the top of the import path, so a test can import the folder's other modules by name alone, and shared helpers can live in a module beside the tests.
 - `-k` runs only the tests whose name matches the pattern. You may give it more than once.
   - Plain text matches anywhere in the name: `-k fahrenheit` runs `test_fahrenheit` and `test_choosing_fahrenheit_then_celsius`.
   - If the pattern contains `*`, it must match the whole name, `module.Class.method`, and `*` stands for any text: `-k "test_home.*"` runs every test in `test_home.py`.
+- `--update-goldens` writes the golden pictures that your tests compare the screen with ([Comparing with golden pictures](#comparing-with-golden-pictures)).
 - The command exits with 1 when a test fails.
 - You get an error if the folder has no tests, or if no test matches `-k`.
 
@@ -153,6 +154,7 @@ self.assertEqual(app.value("t0.txt"), "Hello")
 | `page` | The name of the page shown. |
 | `components()` | Returns the components of the page shown, each with its name, type, place, and whether it shows. |
 | `screen()` | Returns what the screen shows: its `text`, its `page`, and a picture of it as `png`. |
+| `compare_screen(golden)` | Compares what the screen shows with a picture of it saved earlier ([Comparing with golden pictures](#comparing-with-golden-pictures)). |
 | `log()` | Returns the lines of the log, the same ones as the simulator's log ([The log](simulator.md#the-log)). |
 | `set_input(pin, level)`, `set_inputs(levels)` | Sets the levels at the GPIO pins. |
 | `start_generator(settings)`, `stop_generator(number)`, `generators()` | Starts, stops, and lists signal generators ([The signal generator](simulator.md#the-signal-generator)). |
@@ -160,9 +162,64 @@ self.assertEqual(app.value("t0.txt"), "Hello")
 
 - You give a component by the name your page's code uses, such as `b0`, or as a `ScreenObject` of `mcu.screen_objects` ([Pages and components by their IDs](mcu-emulator.md#pages-and-components-by-their-ids)). The call fails for a component that is not on the page shown, that has no place on the screen, or that is hidden.
 - The screen accepts one touch at a time, so a press fails while another touch is held. Call `release` first.
-- The screen's real-time clock starts at your computer's time, so check only what does not depend on the time of day.
+- The screen's real-time clock starts at your computer's time. Check only what does not depend on the time of day, or set the clock first, with `rtc0` to `rtc5`.
 
 A test in another language can drive your app the same way, through `nxwright simulate` ([simulate](commands.md#simulate)). For a firmware in C++, nxwright has a test library ([Testing your firmware](mcu-cpp.md#testing-your-firmware)).
+
+### Comparing with golden pictures
+
+```python
+from nxwright.testing import AppSimulation, ComparedArea
+
+app = AppSimulation("app")
+app.send("page settings")
+comparison = app.compare_screen("tests/goldens/settings.png")
+self.assertTrue(comparison.passed, comparison.summary)
+```
+
+A golden picture is a PNG of the screen that a test saved earlier. `compare_screen` compares what the screen shows with it, and the test fails when the page looks different, for example after a merge put an old version of a picture back. The demo has such a test for each of its pages, in `examples/thermostat/tests/test_golden_pictures.py`.
+
+To write the golden pictures, run your tests with `--update-goldens`:
+
+```
+nxwright test tests --update-goldens
+```
+
+With the option, each call to `compare_screen` first saves the screen as its golden picture, and leaves alone a golden picture whose pixels have not changed. Without the option, a test fails if its golden picture is missing. If you run your tests some other way, set the environment variable `NXWRIGHT_UPDATE_GOLDENS` to 1 instead. Look at the new pictures before you commit them.
+
+The comparison looks only at the pixels, so two PNG files with the same pixels match even if their bytes differ. Two limits set how much drift it allows:
+
+- `max_level_difference`: a pixel has changed when its red, green, or blue differs by more than this many levels, on a scale of 0 to 255. The default, 2, allows for the small changes that a new version of Pillow can make where colours are blended or shapes smoothed.
+- `max_changed_pixels`: how many pixels may change. The default is 0.
+
+To set other limits on a part of the screen, add a `ComparedArea` to `areas`, with either a `component`, by its name or its ID, or a `rectangle`, as (x, y, width, height). Every limit must be met, so an area can be stricter than the whole screen, but not looser.
+
+```python
+comparison = app.compare_screen(
+    "tests/goldens/home.png", max_changed_pixels=20,
+    areas=[ComparedArea(component="roomText", max_level_difference=0),
+           ComparedArea(rectangle=(0, 400, 800, 80))])
+```
+
+To set two pairs of limits on the whole screen, such as at most 100 pixels that differ by more than 2 levels and at most 5 that differ by more than 40, give the second pair to a rectangle that covers the screen.
+
+While nxwright draws a page, it notes what it could not draw the way the screen would, such as a text whose font is missing, and a few problems in your project that the screen shows too. Each note fails the comparison, unless you pass the flag for its kind:
+
+| Flag | The note it allows |
+| --- | --- |
+| `allow_missing_characters` | A font lacks some characters of a text. The screen and the picture both show the font's first character in their place, or a blank space if the font has none. |
+| `allow_font_encoding_mismatch` | A font is in another encoding than the project's. The screen and the picture both show other characters than the text's. |
+| `allow_stand_in_fonts` | A text's font is missing or cannot be read, or the text cannot be written in its font. The text is drawn in an ordinary font, or not drawn. |
+| `allow_missing_media` | A picture, a video, or an animation is not in the project, or cannot be read. |
+| `allow_undrawn_components` | A picture or a text is too large to draw, or a QR code's text cannot be made into a QR code. |
+
+With `--update-goldens`, a page with a note still gets its golden picture, but the test fails on the note.
+
+To see what changed, pass a folder, such as `differences="tests/differences"`. When the comparison fails, it writes two pictures into that folder: the screen, as `settings.screen.png`, and a faded copy of the screen with each changed pixel in magenta, as `settings.changes.png`. The pictures are named after the golden picture's file name alone, so two golden pictures with the same name in different folders would write over each other's pictures. Give each folder of golden pictures its own folder of differences.
+
+- A page that shows the time needs its clock set first, with each of `rtc0` to `rtc5`, such as `app.send("rtc3=7")` for 7 o'clock.
+- A relative path starts from the folder you run the tests in. To keep the golden pictures beside your test file, build their path from `Path(__file__).parent`.
+- The pictures show the screen the way the Nextion Editor's simulator draws it, which may not be exactly what a real screen shows.
 
 ### The MCU's side
 

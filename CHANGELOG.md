@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.28] - 2026-12-15
+
+- A test can now call `AppSimulation.compare_screen` to compare the screen with a golden picture, a PNG of the screen saved earlier.
+- `nxwright test --update-goldens` writes the golden pictures that the tests compare the screen with.
+
 ### [0.6.27] - 2026-12-15
 
 - The build now stops with an error on `p[n].b[i]` as a command's component in a page's code, as in `vis p[0].b[1],0`. Such a line used to build, and the Nextion Editor then could not compile it.

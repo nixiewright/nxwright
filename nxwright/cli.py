@@ -17,6 +17,7 @@ the time every subcommand takes to start.
 import argparse
 import importlib
 import json
+import os
 from pathlib import Path
 import sys
 import unittest
@@ -653,6 +654,7 @@ def _run_upgrade(arguments) -> str:
 
 
 def _run_test(arguments) -> str:
+    from nxwright.testing.golden_pictures import UPDATE_GOLDENS
     from nxwright.testing.reports import RecordingResult, results, test_ids
     folder = arguments.folder.resolve()
     if not folder.is_dir():
@@ -674,7 +676,19 @@ def _run_test(arguments) -> str:
         raise NxwrightError("%s has no tests" % arguments.folder)
     if arguments.list:
         return "\n".join(test_ids(suite))
-    result = unittest.TextTestRunner(resultclass=RecordingResult).run(suite)
+    # While NXWRIGHT_UPDATE_GOLDENS is 1, each comparison with a golden
+    # picture first writes that picture from the screen. The variable is put
+    # back as it was, even if the run stops with an error.
+    before = os.environ.get(UPDATE_GOLDENS)
+    if arguments.update_goldens:
+        os.environ[UPDATE_GOLDENS] = "1"
+    try:
+        result = unittest.TextTestRunner(resultclass=RecordingResult).run(suite)
+    finally:
+        if before is None:
+            os.environ.pop(UPDATE_GOLDENS, None)
+        else:
+            os.environ[UPDATE_GOLDENS] = before
     if arguments.report:
         arguments.report.write_text(json.dumps(results(result, folder), indent=1),
                                     encoding="utf-8")
@@ -1204,7 +1218,10 @@ _SUBCOMMANDS = [
       ("--list", {"action": "store_true",
                   "help": "print the ids of the tests it would run, and run none"}),
       ("--report", {"type": Path, "metavar": "FILE",
-                    "help": "also write each test's result to FILE, as JSON"})]),
+                    "help": "also write each test's result to FILE, as JSON"}),
+      ("--update-goldens", {"action": "store_true",
+                            "help": "write the golden pictures that the tests compare the "
+                                    "screen with, from what the screen shows"})]),
     ("debug-adapter", _run_debug_adapter, "serve the debugger of a test and its screen code",
      "Answers VS Code's debugger through the Debug Adapter Protocol on standard input and "
      "output: it runs a test with its Python and its screen code recorded, then steps through "

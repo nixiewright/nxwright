@@ -29,6 +29,7 @@ outlined, with a note saying why, if its `vid` is not the ID of one of the
 folder's animations or videos, or if the frames of its file cannot be read.
 """
 from nxwright import NxwrightError
+from nxwright.drawing.drawing_shared import NoteKind
 from nxwright.language.resource_names import ANIMATION, NOUNS, VIDEO
 from nxwright.project.editor_limits import lacked_attributes
 from nxwright.project.media_files import FROM_CARD
@@ -73,11 +74,12 @@ def _paint_frame(painter, kind: str, card_path: str = None, media_id: int = None
         else:
             frames = painter.resources.frames(kind, media_id)
             if frames is None:
-                painter.note("vid %d is not %s of the folder" % (media_id, _a(kind)))
+                painter.note(NoteKind.MISSING_MEDIA,
+                             "vid %d is not %s of the folder" % (media_id, _a(kind)))
                 painter.add("outline", label=painter.component.name)
                 return
     except NxwrightError as error:
-        painter.note("its %s cannot be shown: %s" % (NOUNS[kind], error))
+        painter.note(NoteKind.MISSING_MEDIA, "its %s cannot be shown: %s" % (NOUNS[kind], error))
         painter.add("outline", label=painter.component.name)
         return
     if frames is None or not frames.pictures:
