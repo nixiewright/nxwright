@@ -322,8 +322,8 @@ python tools/editor/latest_release.py tjc
 ```
 
 - Each server gets the same request that its editor sends when it checks for a newer version, without the identifier of your computer.
-- The script exits with 0 when the server offers the tested version, with 1 when it offers another, and with 2 when the server cannot be reached or its answer cannot be read.
-- A GitHub workflow, `.github/workflows/release-check.yml`, checks both editors every Monday, and fails when either check exits with 1 or 2.
+- The script exits with 0 when the server offers the tested version, and with 1 when it offers another. If the server rejects the request with an error such as 404 Not Found, or its answer cannot be read, the script exits with 2. It exits with 3 when the server cannot be reached: the connection fails or times out, the answer is cut off before its end, or the server answers with a server error, such as 502 Bad Gateway.
+- A GitHub workflow, `.github/workflows/release-check.yml`, checks both editors every Monday, and fails when either check exits with 1 or 2. A check that exits with 3 passes with a warning, because the server is usually down only for a short while, and next week's run checks again.
 
 The comparisons below show how a new release differs from the one nxwright is tested with. Run them with nxwright's own Python, from nxwright's folder. A run of the Nextion Editor 1.68.2 against itself has no findings in the round trip, catalog, or models report, so anything they find comes from the new release. See [RELEASES.md](RELEASES.md) for the steps to move nxwright to a new release.
 

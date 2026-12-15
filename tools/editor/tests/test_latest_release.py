@@ -4,11 +4,13 @@ tests cover how the script reads the servers' answers, and the versions
 nxwright is tested with, in tools/editor/tested_editor.toml. They need no
 network, and use short answers written for the tests in the servers' form."""
 import contextlib
+import http.client
 import io
 from pathlib import Path
 import re
 import unittest
 from unittest import mock
+import urllib.error
 
 from nxwright.tft.firmware_versions import TJC_SERIES_PROBED_SINCE, version_text
 from tools.editor import latest_release
@@ -107,7 +109,7 @@ class ReadTjcAnswerTest(unittest.TestCase):
                     mock.patch.object(latest_release.urllib.request, "urlopen",
                                       side_effect=OSError("no network in the tests")) as asked, \
                     contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())):
-                self.assertEqual(latest_release.main(arguments), 2)
+                self.assertEqual(latest_release.main(arguments), 3)
                 self.assertTrue(asked.call_args.args[0].full_url.startswith(address))
 
     def test_another_editor_is_refused(self):
@@ -121,6 +123,49 @@ class ReadTjcAnswerTest(unittest.TestCase):
         self.assertEqual(latest_release._tested(latest_release.NEXTION_EDITOR),
                          latest_release.tested_version())
         self.assertEqual(set(latest_release.EDITORS), {"nextion", "tjc"})
+
+
+class NoAnswerTest(unittest.TestCase):
+    """Tests that the script exits with 3 when the server cannot be reached,
+    so that the weekly workflow only warns, and with 2 when the server
+    rejects the request, so that the workflow fails."""
+
+    def run_check(self, failure: Exception) -> tuple:
+        """Returns (the exit code, what was printed) when asking TJC's server
+        fails with `failure`."""
+        # main() calls reconfigure() on standard output, which a StringIO lacks.
+        printed = io.TextIOWrapper(io.BytesIO())
+        with mock.patch.object(latest_release.urllib.request, "urlopen", side_effect=failure), \
+                contextlib.redirect_stdout(printed):
+            code = latest_release.main(["tjc"])
+            printed.flush()
+            return code, printed.buffer.getvalue().decode("utf-8")
+
+    def http_error(self, code: int, reason: str) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError("http://hmi.tjc1688.com/ver/ver.php", code, reason, None,
+                                      None)
+
+    def test_an_outage_exits_with_3(self):
+        for failure in (urllib.error.URLError(TimeoutError("timed out")),
+                        TimeoutError("timed out"),
+                        # An answer cut off before its end.
+                        http.client.IncompleteRead(b"&*@ver=1.6", 400),
+                        self.http_error(502, "Bad Gateway"),
+                        self.http_error(503, "Service Unavailable")):
+            with self.subTest(failure=failure):
+                code, printed = self.run_check(failure)
+                self.assertEqual(code, 3)
+                self.assertTrue(printed.startswith("TJC's server could not be reached: "))
+
+    def test_a_rejected_request_exits_with_2(self):
+        for failure in (self.http_error(404, "Not Found"), self.http_error(403, "Forbidden")):
+            with self.subTest(failure=failure):
+                code, printed = self.run_check(failure)
+                self.assertEqual(code, 2)
+                self.assertIn("TJC's server rejected the request: HTTP Error %d" % failure.code,
+                              printed)
+                self.assertIn("The address where the TJC Editor checks for a newer version may "
+                              "have changed.", printed)
 
 
 def _without_tjc_version(text: str) -> str:

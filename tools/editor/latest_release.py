@@ -19,14 +19,21 @@ notes, which may run over several lines. Both `ver` and `exeadd` must give
 the same version, so that a change to the answer's form is reported, not
 taken for "no new release".
 
-It prints what it found, with the release notes when the release is new,
-and exits with:
+The script prints what it found, with the release notes when the release
+is new, and exits with:
   - 0 when the server offers the tested version;
   - 1 when it offers another;
-  - 2 when the server cannot be reached, or its answer cannot be read.
+  - 2 when the server's answer cannot be read, or when the server rejects
+    the request with an error such as 404 Not Found, which may mean that
+    the check has moved to another address;
+  - 3 when the server cannot be reached: the connection fails or times
+    out, the answer is cut off before its end, or the server answers with
+    a server error, such as 502 Bad Gateway. This is usually a short
+    outage.
 """
 import argparse
 from dataclasses import dataclass
+import http.client
 from pathlib import Path
 import re
 import sys
@@ -150,9 +157,20 @@ def main(arguments: list = None) -> int:
     try:
         with urllib.request.urlopen(request, timeout=ANSWER_WAIT) as response:
             text = response.read().decode("utf-8", errors="replace")
-    except (urllib.error.URLError, OSError) as error:
-        print("%s's server could not be reached: %s" % (checked.company, error))
+    except urllib.error.HTTPError as error:
+        # A server error, such as 502 Bad Gateway, usually means a short outage.
+        # Any other error, such as 404 Not Found, means that the server rejected
+        # the request. An outage does not cause that, so the check fails.
+        if error.code >= 500:
+            print("%s's server could not be reached: %s" % (checked.company, error))
+            return 3
+        print("%s's server rejected the request: %s. The address where %s checks for a "
+              "newer version may have changed." % (checked.company, error, checked.editor))
         return 2
+    # http.client.HTTPException covers an answer cut off before its end.
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
+        print("%s's server could not be reached: %s" % (checked.company, error))
+        return 3
     code, said = check(text, tested, checked)
     print(said)
     return code
