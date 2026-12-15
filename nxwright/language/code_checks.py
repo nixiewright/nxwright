@@ -866,13 +866,15 @@ def _check_program_names(code: str, pages: dict, number: int):
 def _check_components(code: str, objects: ObjectNames, variables: frozenset,
                       program_pages: dict, number: int):
     """Raises NxwrightError for a command's component (COMPONENT_PLACES) that
-    the Nextion Editor refused as it compiled ("Invalid Component ID").
+    the Nextion Editor rejected when it compiled ("Invalid Component ID").
 
-    In a page's event, the Nextion Editor refused:
-      - a component's txt, as `vis t0.txt,0`;
-      - a name that is neither on the page nor a variable, as `vis zz,0`
-        and `move zz,...`.
-    It compiled a variable in an event, as `vis sys0,0`.
+    In a page's event, the Nextion Editor rejected:
+      - a component's txt, as in `vis t0.txt,0`;
+      - a name that is neither on the page nor a variable, as in `vis zz,0`
+        and `move zz,...`;
+      - a component reached through `p[]`, even in page 0's own code, as in
+        `vis p[0].b[1],0` and `setlayer n0,p[0].b[1]`.
+    It compiled a variable, as in `vis sys0,0`, and `b[i]`, as in `vis b[1],0`.
 
     program.nx belongs to no page. In program.nx, the Nextion Editor refused:
       - a component reached through the screen's arrays, as `vis b[1],0`,
@@ -905,6 +907,10 @@ def _check_components(code: str, objects: ObjectNames, variables: frozenset,
         if in_program and SCREEN_ARRAY.fullmatch(component):
             raise NxwrightError("`%s`: `%s` cannot be used in program.nx. Use the component's ID "
                                 "or a variable." % (code, component), line=number)
+        if in_event and component.startswith("p") and SCREEN_ARRAY.fullmatch(component):
+            raise NxwrightError("`%s`: `%s` cannot be used as the component of `%s`. Use the "
+                                "component's name, or its ID in `b[]`."
+                                % (code, component, word), line=number)
         if (_NAME_ONLY.fullmatch(component) and known is not None and component not in known
                 and not (in_event and component in objects.own)):
             what = ("`%s` is neither a variable nor a component of this page" % component

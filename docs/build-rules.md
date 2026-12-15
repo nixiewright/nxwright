@@ -141,6 +141,7 @@ The build stops at the first line that uses something that does not exist:
 - Some commands take a component: `vis`, `tsw`, `ref`, `click`, and `move` as their first argument, `cfgpio` as its third, and `setlayer` as both arguments. That argument must be a component of the page, as in `vis t0,1`, a component's number, as in `vis 1,0`, or a variable that contains a component's number, as in `vis sys0,0`.
   - A name that is neither a component nor a variable is refused, as in `vis zz,0` ("Invalid Component ID").
   - A component's `txt` is refused as well, as in `vis t0.txt,0` ("Invalid Component ID").
+  - In a page's code, `b[1]` gives the component with ID 1, as in `vis b[1],0`. A component reached through `p[]` is not valid, even in page 0's own code, as in `vis p[0].b[1],0` ("Invalid Component ID").
   - `program.nx` belongs to no page, so in that file these commands take only a component's number or a variable. The name of a page or a component is refused, as in `vis t0,0` or `vis page0.t0,0` ("Invalid Component ID").
   - `b[1]` and `p[0].b[1]` are refused in `program.nx` too ("Invalid Component ID"). In nxlang, `vis b[1],0` in `program.nx` is written as `vis 1,0` ([nxlang-compiled.md](nxlang-compiled.md#programnx)).
 - A name alone in a value or a condition, such as `abc` in `n0.val=abc+1`, must be an `int` of `program.nx`, a system variable, or a colour in capitals, such as `RED`. A component's or a page's name alone is refused.
@@ -150,7 +151,7 @@ The build stops at the first line that uses something that does not exist:
   - Without the page's name, the line is refused. The Nextion Editor's message depends on the line: "Invalid Variables" for `sys0=n0.val`, "Invalid Page ID" for `page n0.val`, and "Invalid Component ID" for `vis n0.val,0`.
   - If `n0` is of local scope, `sys0=page0.n0.val` is refused too ("Invalid Variables").
 
-In strict Nextion syntax, the build does not check that a component given by its ID exists, whether the ID is the index of `b[]`, as in `b[200].txt`, or a number in a component's place, as in `vis 200,0`. Any name after `b[]` builds too, as in `b[1].foo=5`. The Nextion Editor compiles all of these lines ([NEXTION_BUGS.md](../NEXTION_BUGS.md)). When the screen runs a line whose component or attribute does not exist, it sends an error code: 0x1A (invalid variable) for `b[]`, and 0x02 (invalid component ID) for `vis 200,0`.
+In strict Nextion syntax, the build does not check that a component given by its ID exists, whether the ID is the index of `b[]`, as in `b[200].txt`, or a number in a component's place, as in `vis 200,0`. Any name after `b[]` builds too, as in `b[1].foo=5`. The Nextion Editor compiles all of these lines ([NEXTION_BUGS.md](../NEXTION_BUGS.md)). When the screen runs a line whose component or attribute does not exist, it sends an error code: 0x1A (invalid variable) for `b[200].txt`, and 0x02 (invalid component ID) for `vis 200,0` and `vis b[200],0`.
 
 In nxlang, the build checks these lines where it can, so that the mistake shows before the code runs on a screen:
 

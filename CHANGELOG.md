@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.27] - 2026-12-15
+
+- The build now stops with an error on `p[n].b[i]` as a command's component in a page's code, as in `vis p[0].b[1],0`. Such a line used to build, and the Nextion Editor then could not compile it.
+- The simulator now answers 0x02 (invalid component ID) when a command such as `vis p[0].b[1],0` is sent over the serial line, and leaves the page unchanged. It used to answer 0x1A (invalid variable).
+
 ### [0.6.26] - 2026-12-15
 
 - The simulator and the test runner can now run `vis`, `tsw`, `click`, `ref`, and `move` on a component given as `b[i]`, as in `vis b[sys0],0`. They used to stop with an error saying that `b[i]` had no value.

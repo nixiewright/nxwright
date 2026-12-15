@@ -1122,6 +1122,23 @@ class CommandComponentTest(_CodeOnFirstTestCase):
         self.assert_refused(r"program\.nx:%d" % line_number, "vis p[0].b[1],0",
                             "`p[0].b[1]` cannot be used in program.nx", "nxlang-refused")
 
+    def test_a_component_through_p_in_an_event(self):
+        # In a page's event, the Nextion Editor rejected `p[n].b[i]` as the
+        # component of each of these commands ("Invalid Component ID"),
+        # whatever n and i were, even when n was the page's own number.
+        for number, line in enumerate(("vis p[0].b[1],0", "vis p[1].b[sys0],0",
+                                       "tsw p[0].b[1],0", "click p[0].b[1],1", "ref p[0].b[1]",
+                                       "move p[0].b[1],0,0,10,10,0,100", "cfgpio 1,1,p[0].b[1]",
+                                       "setlayer p[0].b[1],n0", "setlayer n0,p[0].b[1]")):
+            with self.subTest(line=line):
+                self.write_code(line)
+                self.assert_refused(r"first\.nx:2", line, "`p[", "refused%d" % number)
+        self.write_code("vis b[1],0")
+        export_dump(self.source, self.folder / "built")
+        self.switch_to_nxlang()
+        self.write_code("vis p[0].b[1], 0")
+        self.assert_refused(r"first\.nx:2", "vis p[0].b[1],0", "`p[0].b[1]`", "nxlang")
+
     def test_page_given_a_text(self):
         self.write_code('page "first"')
         self.assert_refused(r"first\.nx:2", 'page "first"',

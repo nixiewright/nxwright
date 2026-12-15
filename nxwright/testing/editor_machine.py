@@ -563,34 +563,46 @@ class EditorMachine:
         refers to on the page, or "255" when the argument stands for every
         component.
 
-        The name of one of the page's objects is returned as written. So is
-        a plain name that has no value, such as one of nxlang's generated
-        hotspots, because it is a component even when `components` does not
-        list it. `b[i]` gives the object of ID i, and any other argument is
-        read as an ID: a number written in the code, or the number in a
-        variable or another value. If `components` is None, every argument
-        is returned as written.
+        If `components` is None, every argument is returned as written.
+        Otherwise, the name of one of the page's objects is returned as
+        written. So is a plain name that has no value, such as one of nxlang's
+        generated hotspots, because it is a component even when `components`
+        does not list it. `b[i]` gives the object of ID i, and `p[n].b[i]`
+        gives no object, whatever n and i are. Any other argument is read as
+        an ID: a number written in the code, or the number in a variable or
+        another value.
 
-        If the page has no object of that ID, the command fails the same way
-        it does on the screen. For an instruction typed on the serial line,
-        the method raises UnknownComponentId. For a line of an event, it
-        records the error under "component errors" and returns None, and the
-        event carries on."""
+        If the argument gives no object of the page, the command fails the
+        same way it does on the screen. For an instruction typed on the
+        serial line, the method raises UnknownComponentId. For a line of an
+        event, it records the error under "component errors" and returns
+        None, and the event carries on."""
         if (self.components is None or argument in self.components
                 or (_PLAIN_NAME.fullmatch(argument) and argument not in self.values)):
             return argument
-        # SCREEN_ARRAY also matches p[n].b[i], a component of another page.
-        # What the Nextion Editor does when a command is given one is not
-        # known, so only b[i] is read as an ID here.
         by_id = SCREEN_ARRAY.fullmatch(argument)
-        number = self._chain(by_id[1] if by_id and argument.startswith("b") else argument)
+        if by_id and argument.startswith("p"):
+            # Typed into the Nextion Editor's simulator while page 0 was
+            # showing, `vis p[0].b[1],0` answered 0x02 (invalid component ID)
+            # and did not change anything. The Nextion Editor also rejects the
+            # line in an event when it compiles.
+            return self._no_component(command, argument,
+                                      "a command cannot be given a component through p[]")
+        number = self._chain(by_id[1] if by_id else argument)
         if number == 255:
             return "255"
         if isinstance(number, int) and 0 <= number < len(self.components):
             return self.components[number]
+        return self._no_component(command, argument,
+                                  "the page has no component of ID %s" % number)
+
+    def _no_component(self, command: str, argument: str, reason: str):
+        """Fails a command whose `argument` gives no component of the page.
+        For an instruction typed on the serial line, raises
+        UnknownComponentId, with `reason` in its message. For a line of an
+        event, records the error under "component errors" and returns None."""
         if self._levels == 0:
-            raise UnknownComponentId("%s %s: the page has no component of ID %s"
-                                     % (command, argument, number))
+            raise UnknownComponentId("%s %s: %s" % (command, argument, reason))
         self._record("component errors", (command, argument))
         return None
 

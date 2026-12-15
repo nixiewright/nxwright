@@ -16,7 +16,7 @@ from nxwright.project.object_types import TYPES_BY_NAME
 from nxwright.source.source_folder import switch_to_nxlang
 from nxwright.testing import (EditorMachine, RefusedCode, SourceFolderRunner, UnreadableLine,
                               ValueNotGiven, editor_machine)
-from nxwright.testing.editor_machine import EEPROM_SIZE, CompileRefusal
+from nxwright.testing.editor_machine import EEPROM_SIZE, CompileRefusal, UnknownComponentId
 from nxwright.testing.recording import Place, Recorder
 from tests.test_project_writer import edit_text
 from tests.test_source_folder import SourceFolderTestCase
@@ -975,6 +975,20 @@ class ComponentNumberTest(unittest.TestCase):
         self.assertEqual(machine.values["painted"], [("ref", "t0")])
         self.assertEqual(machine.move_arguments(("b[1]", "0", "0", "10", "10", "0", "100")),
                          ("t0", 0, 0, 10, 10, 0, 100))
+
+    def test_a_component_through_p(self):
+        # Typed into the Nextion Editor's simulator while page 0 was showing,
+        # `vis p[0].b[1],0` answered 0x02 (invalid component ID), and t0
+        # stayed shown. The Nextion Editor also rejects the line in an event
+        # when it compiles.
+        machine = self.machine()
+        with self.assertRaises(UnknownComponentId):
+            machine.run_instruction("vis p[0].b[1],0")
+        machine.run(["vis p[0].b[1],0", "click p[0].b[2],1", "printh 4D"])
+        self.assertNotIn("vis t0", machine.values)
+        self.assertEqual(machine.values["component errors"],
+                         [("vis", "p[0].b[1]"), ("click", "p[0].b[2]")])
+        self.assertEqual(self.sent(machine), ["4D"])
 
     def test_a_name_the_page_file_does_not_list(self):
         # As nxlang's generated hotspots, which code clicks by name.
