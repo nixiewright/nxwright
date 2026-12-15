@@ -35,8 +35,9 @@ from nxwright.drawing.text_pictures import path_lines
 from nxwright.language.code_checks import (COMMAND_PARAMETERS, DATA_RECORD_ARGUMENTS,
                                            FILE_BROWSER_ARGUMENTS, FILE_STREAM_ARGUMENTS,
                                            INVALID_COMMAND, INVALID_VARIABLES, LACKED_INSTRUCTION,
-                                           LACKED_VARIABLE, PICTURE_ARGUMENTS, SCREEN_ESCAPES,
-                                           XSTR_FONT_ARGUMENT, first_word_refusal, series_lacks)
+                                           LACKED_VARIABLE, PICTURE_ARGUMENTS, SCREEN_ARRAY,
+                                           SCREEN_ESCAPES, XSTR_FONT_ARGUMENT, first_word_refusal,
+                                           series_lacks)
 from nxwright.language.code_lines import (ASSIGNMENT, LABEL, NUMBER, OPERAND, chain_parts,
                                           command_arguments, first_word, goto_label,
                                           holds_own_attribute, split_line)
@@ -558,20 +559,31 @@ class EditorMachine:
         self.components = components
 
     def _component(self, command: str, argument: str):
-        """Returns the name of the page's object that a command's first
-        argument gives: itself when it names one, "255" for every component,
-        or else the object of the ID the argument's value is, a number
-        written or held in a variable or a value. A plain name holding no
-        value is a component's, though `components` may not list it, as
-        nxlang's generated hotspots. Without the page's objects, the
-        argument as written. An ID no object of the page has fails as on
-        the screen: the serial line's own instruction raises
-        UnknownComponentId; a line of an event is recorded under "component
-        errors", and None returned, the event going on."""
+        """Returns the name of the object that a command's first argument
+        refers to on the page, or "255" when the argument stands for every
+        component.
+
+        The name of one of the page's objects is returned as written. So is
+        a plain name that has no value, such as one of nxlang's generated
+        hotspots, because it is a component even when `components` does not
+        list it. `b[i]` gives the object of ID i, and any other argument is
+        read as an ID: a number written in the code, or the number in a
+        variable or another value. If `components` is None, every argument
+        is returned as written.
+
+        If the page has no object of that ID, the command fails the same way
+        it does on the screen. For an instruction typed on the serial line,
+        the method raises UnknownComponentId. For a line of an event, it
+        records the error under "component errors" and returns None, and the
+        event carries on."""
         if (self.components is None or argument in self.components
                 or (_PLAIN_NAME.fullmatch(argument) and argument not in self.values)):
             return argument
-        number = self._chain(argument)
+        # SCREEN_ARRAY also matches p[n].b[i], a component of another page.
+        # What the Nextion Editor does when a command is given one is not
+        # known, so only b[i] is read as an ID here.
+        by_id = SCREEN_ARRAY.fullmatch(argument)
+        number = self._chain(by_id[1] if by_id and argument.startswith("b") else argument)
         if number == 255:
             return "255"
         if isinstance(number, int) and 0 <= number < len(self.components):

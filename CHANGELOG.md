@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.26] - 2026-12-15
+
+- The simulator and the test runner can now run `vis`, `tsw`, `click`, `ref`, and `move` on a component given as `b[i]`, as in `vis b[sys0],0`. They used to stop with an error saying that `b[i]` had no value.
+
 ### [0.6.25] - 2026-12-08
 
 - `nxwright decompile` now gives the right names to the system variables in X3 files made by the TJC Editor 1.63. It used to misname the system variables of the GPIO pins and PWM outputs, such as `pio0` and `pwmf`, and every system variable numbered after them, such as `baud`.

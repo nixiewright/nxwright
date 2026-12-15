@@ -963,6 +963,19 @@ class ComponentNumberTest(unittest.TestCase):
         machine.run(["vis sys0,0"])
         self.assertEqual(machine.values["vis t0"], 0)
 
+    def test_a_component_reached_through_b(self):
+        # In the Nextion Editor's simulator, `vis b[1],0` in an event hid t0,
+        # the same way `vis 1,0` did. The index can also be computed, as in
+        # `b[sys0+0]`.
+        machine = self.machine({"sys0": 1})
+        machine.run(["click b[2],1", "vis b[1],0", "tsw b[sys0],0", "ref b[sys0+0]",
+                     "move b[1],0,0,10,10,0,100"])
+        self.assertEqual(self.sent(machine), ["41"])
+        self.assertEqual((machine.values["vis t0"], machine.values["touch t0"]), (0, 0))
+        self.assertEqual(machine.values["painted"], [("ref", "t0")])
+        self.assertEqual(machine.move_arguments(("b[1]", "0", "0", "10", "10", "0", "100")),
+                         ("t0", 0, 0, 10, 10, 0, 100))
+
     def test_a_name_the_page_file_does_not_list(self):
         # As nxlang's generated hotspots, which code clicks by name.
         machine = EditorMachine({"sys0": 0}, {("__f0", "down"): ["printh 46"]}, "page0",
