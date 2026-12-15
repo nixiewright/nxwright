@@ -144,9 +144,9 @@ class ProbeTarget:
     - record: the file name of its record, under build/.
     - kept: the folder under build/ for the files of its probes that do not
       match yet.
-    - writes_fixtures: whether a probe that matches writes its fixtures. The
-      tests' fixtures come from the Nextion Editor alone, so a run against
-      the TJC Editor only compares.
+    - writes_fixtures: whether a run writes the fixtures of a probe that
+      matches. It writes only the fixtures that belong to this editor
+      (writes_fixtures_of).
     - checks_rejections: whether rejection probes run. They look for the
       words of the Nextion Editor's errors, which the TJC Editor writes in
       Chinese."""
@@ -162,10 +162,27 @@ class ProbeTarget:
         """The base folder of `series`, by its letter."""
         return BASES / self.bases / series
 
+    def writes_fixtures_of(self, probe: "Probe") -> bool:
+        """Returns whether a run against this target writes the fixtures of
+        `probe` once it matches. Each run writes only into its own editor's
+        folders (release_probes.fixtures_of). The TJC Editor's folders are
+        those whose names start with "tjc-", and the Nextion Editor's are
+        all the others. Among the "tjc-" folders, one whose name ends with a
+        TJC series, such as "-x2", is written only by a run on that series'
+        model, and the rest only by a run on the TJC Editor's base models."""
+        folder = probe.fixtures
+        if folder is None or not self.writes_fixtures:
+            return False
+        if not self.bases.startswith("tjc"):
+            return not folder.startswith("tjc-")
+        on_series = re.search(r"-x\d$", folder)
+        return (folder.startswith("tjc-")
+                and (on_series.group() if on_series else "") == self.bases[len("tjc"):])
+
 
 NEXTION_TARGET = ProbeTarget("the Nextion Editor", BASE_MODELS, "", _RECORD, _KEPT, True, True)
 TJC_TARGET = ProbeTarget("the TJC Editor", TJC_BASE_MODELS, "tjc", "matched-tjc.json",
-                         "kept-tjc", False, False)
+                         "kept-tjc", True, False)
 # The model that the P probes run on for each of the TJC series X2, X3, and
 # X7. Each is the same size as the Nextion base model of P.
 TJC_SERIES_MODELS = {"X2": "TJC8048X250", "X3": "TJC8048X350", "X7": "TJC8048X750"}
@@ -179,7 +196,7 @@ def tjc_series_target(series: str) -> ProbeTarget:
     tag = series.lower()
     return ProbeTarget("the TJC Editor on %s" % TJC_SERIES_MODELS[series],
                        {"P": TJC_SERIES_MODELS[series]}, "tjc-" + tag,
-                       "matched-tjc-%s.json" % tag, "kept-tjc-" + tag, False, False)
+                       "matched-tjc-%s.json" % tag, "kept-tjc-" + tag, True, False)
 
 
 def target_driven(tjc_series: str = None) -> ProbeTarget:
@@ -424,16 +441,16 @@ def _difference(probe: Probe, tool, record: dict, again: bool, target: ProbeTarg
     """Skips `probe`, and returns _SKIPPED, when `record` lists it as matched
     by the same project, `again` is false, and nxwright's output for it is
     still its fixtures. That last condition applies only if `target` writes
-    fixtures. Otherwise, checks `probe` with `tool` (_checked), and returns
-    None when it matches, after adding it to `record`, or else where it
-    differs."""
+    the probe's fixtures (ProbeTarget.writes_fixtures_of). Otherwise, checks
+    `probe` with `tool` (_checked), and returns None when it matches, after
+    adding it to `record`, or else where it differs."""
     # A folder of its own for each probe, deleted after: a project is about
     # 7 MB, and a run may build thousands.
     with tempfile.TemporaryDirectory(prefix="nxwright-probe-") as work:
         project = _built(probe, Path(work), target)
         digest = sha256(project.read_bytes()).hexdigest()
         if not again and record.get(probe.name) == digest \
-                and (not target.writes_fixtures or _fixtures_hold(probe, project)):
+                and (not target.writes_fixtures_of(probe) or _fixtures_hold(probe, project)):
             return _SKIPPED
         # Out of the record until it matches again, so that a run that stops
         # here checks it again.
@@ -786,7 +803,7 @@ def _checked(probe: Probe, project: Path, tool, target: ProbeTarget) -> Optional
     if difference is not None:
         _keep(tft, kept)
         return difference
-    if probe.fixtures is not None and target.writes_fixtures:
+    if target.writes_fixtures_of(probe):
         try:
             _write_fixtures(probe, ours if probe.kept is None else probe.kept(project))
         except Exception:

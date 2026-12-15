@@ -41,7 +41,11 @@ def fixture_pieces(project: Project, firmware: Firmware) -> dict:
             "checksum": data[-4:]}
 
 
-def _kept(project: Path) -> dict:
+def whole_compile_kept(project: Path) -> dict:
+    """Returns the pieces of nxwright's whole compile of `project`
+    (fixture_pieces), with zeros in place of the firmware the probes use, at
+    that firmware's sizes. A probe that keeps its whole compile as fixtures
+    gives this function as its `kept`."""
     loaded = Project.from_file(project)
     return fixture_pieces(loaded, zero_firmware(firmware_for_model(loaded.settings.model)))
 
@@ -129,17 +133,18 @@ def _forty_pictures_and_eight_fonts(folder: Path):
 
 
 PROBES = [
-    Probe("compile-T-blank", "T", None, whole_file, editor_file, FIXTURES, _kept),
+    Probe("compile-T-blank", "T", None, whole_file, editor_file, FIXTURES, whole_compile_kept),
     Probe("compile-T-pages-ints-code", "T", _PAGES_INTS_AND_CODE, whole_file, editor_file,
-          FIXTURES, _kept),
+          FIXTURES, whole_compile_kept),
     Probe("compile-T-resources-and-pages", "T", _resources_and_pages, whole_file, editor_file),
-    Probe("compile-T-texts", "T", _TWO_TEXTS_AND_CODE, whole_file, editor_file, FIXTURES, _kept),
+    Probe("compile-T-texts", "T", _TWO_TEXTS_AND_CODE, whole_file, editor_file, FIXTURES,
+          whole_compile_kept),
     Probe("compile-T-numbers-and-a-text", "T", _NUMBERS_AND_A_TEXT, whole_file, editor_file,
-          FIXTURES, _kept),
+          FIXTURES, whole_compile_kept),
     Probe("compile-T-buttons-and-a-text", "T", _BUTTONS_AND_A_TEXT, whole_file, editor_file,
-          FIXTURES, _kept),
+          FIXTURES, whole_compile_kept),
     Probe("compile-T-variables-and-a-text", "T", _VARIABLES_AND_A_TEXT, whole_file,
-          editor_file, FIXTURES, _kept),
+          editor_file, FIXTURES, whole_compile_kept),
     # Projects past what the probes above have: the most pages, many int
     # variables, and many pictures and fonts.
     Probe("compile-T-the-most-pages", "T", _the_most_pages, whole_file, editor_file),

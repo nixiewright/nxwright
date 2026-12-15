@@ -44,7 +44,7 @@ class PiecesTest(unittest.TestCase):
     # sounds' blocks are made only by a whole build.
     PROBES = [probe for module in (compile_probes, k_probes, f_probes, e_probes, p_probes)
               for probe in module.PROBES
-              if probe.fixtures and probe.kept is compile_probes._kept
+              if probe.fixtures and probe.kept is compile_probes.whole_compile_kept
               and probe.name != "p-media-of-each"]
 
     def test_each_probe(self):

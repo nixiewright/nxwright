@@ -198,7 +198,7 @@ def main(arguments: list) -> int:
             return 0
         if options.all or options.fixtures:
             return _run_every_module(options.fixtures, options.tjc_series)
-        probes = _probes_of(options.module)
+        probes = _run_probes_of(options.module, options.tjc_series)
         again = set()
         if options.only is not None:
             again = set(options.only)
@@ -337,6 +337,18 @@ def _cut(modules: list) -> int:
     print("%d cut, %d not cut%s" % (len(result.cut), len(result.failed),
                                     ": " + ", ".join(result.failed) if result.failed else ""))
     return 1 if result.failed else 0
+
+
+def _run_probes_of(module: str, tjc_series: str = None) -> list:
+    """Returns the probes that `run` checks in the module
+    tools.tft.probing.`module`. These are the module's PROBES, unless
+    `tjc_series` is given and the module's X_SERIES_PROBES has probes for
+    that series. In that case they are those probes."""
+    probes = _probes_of(module)
+    if tjc_series is not None:
+        found = importlib.import_module("tools.tft.probing." + module)
+        probes = getattr(found, "X_SERIES_PROBES", {}).get(tjc_series, probes)
+    return probes
 
 
 def _probes_of(module: str, tjc_series: str = None) -> list:

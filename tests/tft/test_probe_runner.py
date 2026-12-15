@@ -168,13 +168,38 @@ class MatchTest(RunnerTestCase):
 
 
 class TjcTargetTest(RunnerTestCase):
-    """A run against the TJC Editor only compares. It writes no fixtures, and
-    keeps its record, and the files of the probes that do not match,
-    separate from the Nextion Editor's."""
+    """A run against the TJC Editor writes only the fixtures in the TJC
+    Editor's folders. It keeps its own record of matched probes, and its own
+    files of the probes that do not match, apart from the Nextion Editor's."""
 
-    def run_on_tjc(self, probes, tool=None):
-        return run_probes(probes, tool or FakeTool(), say=lambda line: None,
-                          target=probe_runner.TJC_TARGET)
+    def run_on_tjc(self, probes, tool=None, target=probe_runner.TJC_TARGET):
+        return run_probes(probes, tool or FakeTool(), say=lambda line: None, target=target)
+
+    def test_each_editor_writes_the_fixtures_of_its_own_folders(self):
+        # The folder names follow release_probes.fixtures_of. The TJC Editor's
+        # folders start with "tjc-", and those of a TJC series' model end with
+        # the series, such as "-x2".
+        x2 = probe_runner.tjc_series_target("X2")
+        for folder, target, written in (
+                ("tjc-editor-1-68-3", probe_runner.TJC_TARGET, True),
+                ("tjc-editor-1-68-3", x2, False),
+                ("tjc-editor-1-68-3-x2", x2, True),
+                ("tjc-editor-1-68-3-x2", probe_runner.TJC_TARGET, False),
+                ("tjc-editor-1-68-3-x2", probe_runner.tjc_series_target("X3"), False),
+                ("tjc-editor-1-68-3", probe_runner.NEXTION_TARGET, False),
+                ("phase", probe_runner.TJC_TARGET, False),
+                ("phase", probe_runner.NEXTION_TARGET, True)):
+            with self.subTest(folder=folder, target=target.name):
+                self.assertIs(target.writes_fixtures_of(self.probe({}, fixtures=folder)),
+                              written)
+        self.assertFalse(probe_runner.TJC_TARGET.writes_fixtures_of(
+            self.probe({}, fixtures=None)))
+
+    def test_a_match_writes_the_fixtures_of_a_tjc_folder(self):
+        result = self.run_on_tjc([self.probe({"code": b"ab"}, fixtures="tjc-editor-1-68-3")])
+        self.assertEqual(result.matched, ["p"])
+        self.assertEqual((self.fixtures / "tjc-editor-1-68-3" / "p" / "code.bin").read_bytes(),
+                         b"ab")
 
     def test_a_match_writes_no_fixtures_and_has_its_own_record(self):
         result = self.run_on_tjc([self.probe({"code": b"ab"})])
@@ -1405,6 +1430,20 @@ class ResearchTest(unittest.TestCase):
                 code = probe_command.main(["research", "T", str(file)])
             self.assertEqual(code, 2)
             self.assertIn(said, errors.getvalue())
+
+
+class RunOnATjcSeriesTest(unittest.TestCase):
+    """`run --tjc-series` checks the module's X_SERIES_PROBES for that
+    series. If the module has none for it, the run checks the P probes of
+    its PROBES."""
+
+    def test_the_probes_of_each_series(self):
+        from tools.tft.probing import release_sample, tjc_editor_1_64_1_probes
+        self.assertIs(probe_command._run_probes_of("tjc_editor_1_64_1_probes", "X2"),
+                      tjc_editor_1_64_1_probes.X_SERIES_PROBES["X2"])
+        self.assertIs(probe_command._run_probes_of("tjc_editor_1_64_1_probes"),
+                      tjc_editor_1_64_1_probes.PROBES)
+        self.assertIs(probe_command._run_probes_of("release_sample", "X2"), release_sample.PROBES)
 
 
 class FirstProbesTest(unittest.TestCase):

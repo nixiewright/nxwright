@@ -316,11 +316,11 @@ class WholeFileTest(unittest.TestCase):
                            and made_in_memory(probe) and probe.name not in _P_SAMPLES)]
         self.assertEqual(len(probes), 36)
         for probe in probes:
-            if probe.kept is compile_probes._kept:
+            if probe.kept is compile_probes.whole_compile_kept:
                 with self.subTest(probe.name):
                     self.assert_whole_compile(probe)
         self.assert_each_part([probe for probe in probes
-                               if probe.kept is not compile_probes._kept])
+                               if probe.kept is not compile_probes.whole_compile_kept])
 
     def test_the_k_series(self):
         # K's sample of whole files: the whole compile of a blank project.

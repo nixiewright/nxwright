@@ -152,11 +152,11 @@ def tjc_series_probes(version: tuple, components: list = (), components_on: tupl
             found[series] += [_kept(version, probe.name[len(prefix):], "P", probe.change, True,
                                     series)
                               for probe in components if probe.base == "P"
-                              and not _of_a_type_in(probe.name, lacked)]
+                              and not of_a_type_in(probe.name, lacked)]
     return found
 
 
-def _of_a_type_in(name: str, types: tuple) -> bool:
+def of_a_type_in(name: str, types: tuple) -> bool:
     """Returns whether the probe named `name` is of one of `types`, such as
     "video". A probe's name contains the type's own word, or "sound" for
     an audio and "animation" for a gmov."""

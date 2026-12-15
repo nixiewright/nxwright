@@ -215,17 +215,23 @@ _SLIDER_OF_A_SQUARE_CURSOR = Probe("slider-of-a-square-cursor", "P", with_compon
     slider_probes.slider_component(psta=2, pco=31), text_component("t1", y=300),
     code="on page0.up:\n  sys0=h0.val\n  h0.val=20\n  t1.pco=6\n"),
     whole_file, editor_file, FIXTURES, user_code_kept)
+# P's own types with a place, each with its name in nxwright.
+# ScreenModel.types_lacked lists a type by that name.
+_PLACED_P_TYPES = (("switch", switch_probes.switch_component),
+                   ("external-picture", external_picture_probes.external_picture),
+                   ("select", select_probes.select_component),
+                   ("combo-box", combo_box_probes.combo_box_component),
+                   ("sliding-text", sliding_text_probes.sliding_text_component),
+                   ("gmov", gmov_probes.gmov_component),
+                   ("video", video_probes.video_component),
+                   ("data-record", data_record_probes.data_record_component),
+                   ("file-browser", file_browser_probes.file_browser_component))
 # Each type of P's own with a place, a text over its lower right corner, in
 # rows of three that fit E's 480 by 480 screen too, each overlapping the
 # next in its row. On P, an overlap writes no ref, so the file is as if they
 # did not overlap.
-_PLACED_P_TYPES = (switch_probes.switch_component, external_picture_probes.external_picture,
-                   select_probes.select_component, combo_box_probes.combo_box_component,
-                   sliding_text_probes.sliding_text_component, gmov_probes.gmov_component,
-                   video_probes.video_component, data_record_probes.data_record_component,
-                   file_browser_probes.file_browser_component)
 _P_TYPES_UNDER_TEXTS = Probe("overlap-p-types-under-texts", "P", with_components(*[
-    component for number, make in enumerate(_PLACED_P_TYPES)
+    component for number, (_, make) in enumerate(_PLACED_P_TYPES)
     for x, y in [(10 + 150 * (number % 3), 10 + 155 * (number // 3))]
     for component in (make(x=x, y=y, w=160, h=80),
                       text_probes.text_component("t%d" % number, x=x + 60, y=y + 50, w=80))]),
@@ -233,15 +239,32 @@ _P_TYPES_UNDER_TEXTS = Probe("overlap-p-types-under-texts", "P", with_components
 # Each type with a place, T's drawn types and P's own: on P and E, a
 # component may reach past the screen's right and bottom edges, up to its
 # entries' highest, x and y of 6000 and w and h of 2000.
-_PLACED_TYPES = (text_probes.text_component, number_probes.number_component,
-                 button_probes.button_component, checkbox_probes.checkbox_component,
-                 radio_probes.radio_component, dual_state_button_probes.dual_state_button_component,
-                 progress_bar_probes.progress_bar_component, xfloat_probes.xfloat_component,
-                 qr_code_probes.qr_code_component, slider_probes.slider_component,
-                 gauge_probes.gauge_component, hotspot_probes.hotspot_component,
-                 scrolling_text_probes.scrolling_text_component, waveform_probes.waveform_component,
-                 lambda **place: picture_probes.picture_component(pic="a", **place),
-                 lambda **place: crop_probes.crop_component(picc="a", **place)) + _PLACED_P_TYPES
+_PLACED_TYPES = (("text", text_probes.text_component), ("number", number_probes.number_component),
+                 ("button", button_probes.button_component),
+                 ("checkbox", checkbox_probes.checkbox_component),
+                 ("radio", radio_probes.radio_component),
+                 ("dual-state-button", dual_state_button_probes.dual_state_button_component),
+                 ("progress-bar", progress_bar_probes.progress_bar_component),
+                 ("xfloat", xfloat_probes.xfloat_component),
+                 ("qr-code", qr_code_probes.qr_code_component),
+                 ("slider", slider_probes.slider_component),
+                 ("gauge", gauge_probes.gauge_component),
+                 ("hotspot", hotspot_probes.hotspot_component),
+                 ("scrolling-text", scrolling_text_probes.scrolling_text_component),
+                 ("waveform", waveform_probes.waveform_component),
+                 ("picture", lambda **place: picture_probes.picture_component(pic="a", **place)),
+                 ("crop", lambda **place: crop_probes.crop_component(picc="a", **place))
+                 ) + _PLACED_P_TYPES
+
+
+def every_type_at_the_entries_highest(lacked: tuple = ()):
+    """Returns the change of the probe place-every-type-at-the-entries-highest.
+    The change adds one component of each type with a place, at x and y of
+    6000. It leaves out the types in `lacked`, the types that a model does
+    not have (ScreenModel.types_lacked), such as "video"."""
+    return picture_probes.with_pictures(
+        [("a", (8, 4), (255, 0, 0))],
+        *[make(x=6000, y=6000) for name, make in _PLACED_TYPES if name not in lacked])
 
 
 def _sum_of(target: str, size: int) -> str:
@@ -269,8 +292,7 @@ _PAST_THE_SCREEN = [
         whole_file, editor_file, FIXTURES, user_code_kept),
     # One of each type with a place at x and y of 6000, their entries'
     # highest, at its own size. Every type's place has the same entries on P.
-    Probe("place-every-type-at-the-entries-highest", "P", picture_probes.with_pictures(
-        [("a", (8, 4), (255, 0, 0))], *[make(x=6000, y=6000) for make in _PLACED_TYPES]),
+    Probe("place-every-type-at-the-entries-highest", "P", every_type_at_the_entries_highest(),
         whole_file, editor_file, FIXTURES, user_code_kept),
     # A text and a waveform of 2000 by 2000, their entries' highest. The
     # Nextion Editor runs out of memory showing a page of 25 such
@@ -710,7 +732,7 @@ PROBES = ([_on_p(_PROBES[name], name in _KEEPING)
           + [_on_p(probe, probe.fixtures is not None)
              for probe in _GAUGES_OF_NOTHING_BEHIND + _OTHERS_OF_NOTHING_BEHIND
              + [_SLIDER_OF_A_SQUARE_CURSOR]]
-          + [_on_p(replace(probe, kept=compile_probes._kept), True)
+          + [_on_p(replace(probe, kept=compile_probes.whole_compile_kept), True)
              if probe.name == _MEDIA_KEEPING else _on_p(probe) for probe in media_probes.PROBES]
           + [_on_p(probe, probe.name in _GOTO_AND_MACROS_KEEPING)
              for probe in [probe for probe in goto_probes.PROBES if probe.name in _GOTO_ON_P]

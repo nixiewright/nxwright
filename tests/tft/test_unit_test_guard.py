@@ -30,15 +30,20 @@ import unittest
 
 _TESTS = Path(__file__).resolve().parent
 
-# The modules that build whole projects by design: the sample of whole
-# files, the match check on nxwright's example project, the whole compile,
-# the compile command's options, the rescue command, the probe runner's own
-# tests, as the runner builds projects for the Nextion Editor, the
-# decompiler's round trips of whole files, and the helpers of whole builds
-# those use.
+# The modules that build whole projects by design:
+# - the sample of whole files;
+# - the match check on nxwright's example project;
+# - the whole compile, and the compile command's options;
+# - the probe runner's own tests, because the runner builds projects for the
+#   Nextion Editor;
+# - the rescue command;
+# - the decompiler's round trips of whole files;
+# - the release sample on the TJC Editor, because its fixtures are whole
+#   compiles;
+# - the helpers of whole builds that these modules use.
 EXEMPT = frozenset({"test_whole_files", "test_example_project", "test_compile",
                     "test_compile_options", "test_probe_runner", "test_rescue_command",
-                    "test_round_trips", "whole_builds"})
+                    "test_round_trips", "test_tjc_release_sample", "whole_builds"})
 # The shared helpers, which alone may make a Project.
 HELPERS = "unit_inputs"
 # The modules not converted yet, tests and helpers alike, which still get
