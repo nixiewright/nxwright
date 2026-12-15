@@ -3,7 +3,7 @@
 # nxwright's README, its docs on screens and commands, and the Editor tool's
 # README must all give the Nextion Editor version below. They may also give
 # the TJC Editor's version, but only right after the words "TJC Editor".
-# tests/test_latest_release.py checks both rules. latest_release.py asks
-# Nextion whether it offers another release of the Nextion Editor.
+# tests/test_latest_release.py checks both rules, and latest_release.py
+# compares each version with the newest release that Nextion or TJC offers.
 version = "1.68.2"
 tjc_version = "1.68.3"

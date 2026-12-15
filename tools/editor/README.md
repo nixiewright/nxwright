@@ -312,17 +312,18 @@ The script builds probe projects with nxwright, compiles each one in the dedicat
 - The script holds the dedicated Editor for its whole run, as `memory-probe-<process ID>`, and stops at once if someone else holds it.
 - If the script's process is killed, the script cannot release its hold. Release the hold yourself with `editor.py release memory-probe-<process ID>`, using the name `status` shows.
 
-## New Nextion Editor releases
+## New editor releases
 
-`tools/editor/tested_editor.toml` records the releases of the Nextion Editor and of the TJC Editor that nxwright is tested with. `tools/editor/latest_release.py` asks Nextion's server whether it offers another release of the Nextion Editor. Run the script with nxwright's own Python:
+`tools/editor/latest_release.py` asks Nextion's server whether it offers a release of the Nextion Editor other than the one nxwright is tested with. Pass `tjc` to ask TJC's server about the TJC Editor instead. `tools/editor/tested_editor.toml` records both tested versions. Run the script with nxwright's own Python:
 
 ```
 python tools/editor/latest_release.py
+python tools/editor/latest_release.py tjc
 ```
 
-- Nextion's server gets the same request that the Nextion Editor sends when it checks for a newer version, without the identifier of your computer.
-- The script prints the version Nextion offers, with the release notes of a new one. It exits with 0 when Nextion offers the version tested with, and with 1 when it offers another. It exits with 2 when the server cannot be reached, or its answer is not in the form the script reads.
-- A GitHub workflow runs `latest_release.py` every Monday (`.github/workflows/release-check.yml`). The run fails when the script exits with 1 or 2, and its log shows what the script printed.
+- Each server gets the same request that its editor sends when it checks for a newer version, without the identifier of your computer.
+- The script exits with 0 when the server offers the tested version, with 1 when it offers another, and with 2 when the server cannot be reached or its answer cannot be read.
+- A GitHub workflow, `.github/workflows/release-check.yml`, checks both editors every Monday, and fails when either check exits with 1 or 2.
 
 The comparisons below show how a new release differs from the one nxwright is tested with. Run them with nxwright's own Python, from nxwright's folder. A run of the Nextion Editor 1.68.2 against itself has no findings in the round trip, catalog, or models report, so anything they find comes from the new release. See [RELEASES.md](RELEASES.md) for the steps to move nxwright to a new release.
 

@@ -1,10 +1,11 @@
 name: release check
 
-# Asks Nextion once a week whether it offers another Nextion Editor than the
-# one nxwright is tested with (tools/editor/latest_release.py). The run fails
-# when Nextion offers another, and when its answer cannot be read, so that
-# it shows as failed in the repository's Actions tab. The run's log says
-# which, with the release notes of a new release.
+# Asks Nextion and TJC once a week for the newest release of their editors
+# (tools/editor/latest_release.py). The run fails when either offers a
+# release other than the one nxwright is tested with, or when its server
+# cannot be reached or its answer cannot be read. Each editor has a step of
+# its own, and the TJC step runs even when the Nextion step fails, so that
+# the log always has both results, with the release notes of any new release.
 on:
   schedule:
     - cron: "17 6 * * 1"
@@ -23,4 +24,7 @@ jobs:
           python-version: "3.13"
       # The check needs only Python's standard library.
       - name: Ask Nextion for its newest Nextion Editor
-        run: python tools/editor/latest_release.py
+        run: python tools/editor/latest_release.py nextion
+      - name: Ask TJC for its newest TJC Editor
+        if: success() || failure()
+        run: python tools/editor/latest_release.py tjc

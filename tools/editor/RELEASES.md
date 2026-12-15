@@ -1,10 +1,10 @@
 # Moving nxwright to a new Nextion Editor release
 
-Follow these steps to check nxwright against a new release of the Nextion Editor, and then to make it the release nxwright is tested with. See [the Editor tool's README](README.md#new-nextion-editor-releases) for what each script does.
+Follow these steps to check nxwright against a new release of the Nextion Editor, and then to make it the release nxwright is tested with. See [the Editor tool's README](README.md#new-editor-releases) for what each script does.
 
 ## 1. The check finds a new release
 
-A GitHub workflow runs `tools/editor/latest_release.py` every Monday. The run fails when Nextion offers a version other than the one in `tools/editor/tested_editor.toml`, and the run's log shows that version and its release notes.
+A GitHub workflow runs `tools/editor/latest_release.py` every Monday to check the Nextion Editor and the TJC Editor, and fails when Nextion or TJC offers a version other than the one in `tools/editor/tested_editor.toml`. The run's log shows the version offered and its release notes. The steps below are for a new release of the Nextion Editor.
 
 Read the release notes to see what changed, and look for those changes first in the reports of step 3.
 

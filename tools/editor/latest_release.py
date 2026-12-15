@@ -1,17 +1,19 @@
-"""Says whether Nextion offers a newer Nextion Editor than the one nxwright
-is tested with (tested_editor.toml).
+"""Says whether the newest release of the Nextion Editor, or of the TJC
+Editor, is the one nxwright is tested with (tested_editor.toml).
 
-    python tools/editor/latest_release.py
+    python tools/editor/latest_release.py [nextion | tjc]
 
-Run it with nxwright's own Python. It asks Nextion's server which release
-is the newest, as the Nextion Editor's own check for a newer version does
-(ResearchNotes/editor-version-check.md). It sends the tested version as
-`dver`, as the Editor sends its own: a request without it once got 1.68
-rather than 1.68.2, though whether that came from leaving `dver` out was
-not tried again. It sends no identifier of the computer.
+Run it with nxwright's own Python. It checks the Nextion Editor unless it
+is given `tjc`.
 
-The answer is a series of fields, each starting with &*@, then its name,
-=, and its value. `ver` gives the newest version, `exeadd` its installer's
+The script sends the editor's server the request that the Nextion Editor
+sends when it checks for a newer version. TJC's server answers the same
+request in the same form, but only over plain HTTP. The request gives the
+tested version as `dver`, because when it is left out, both servers have
+answered 1.68 rather than a version of three numbers. The request does not
+identify the computer.
+
+The answer is a series of fields, each written as &*@name=value. `ver` gives the newest version, `exeadd` its installer's
 address, whose file name gives the version again, and `uptext` the release
 notes, which may run over several lines. Both `ver` and `exeadd` must give
 the same version, so that a change to the answer's form is reported, not
@@ -19,11 +21,12 @@ taken for "no new release".
 
 It prints what it found, with the release notes when the release is new,
 and exits with:
-  - 0 when Nextion offers the tested version;
+  - 0 when the server offers the tested version;
   - 1 when it offers another;
-  - 2 when the server cannot be reached, or its answer does not give a
-    version both ways.
+  - 2 when the server cannot be reached, or its answer cannot be read.
 """
+import argparse
+from dataclasses import dataclass
 from pathlib import Path
 import re
 import sys
@@ -32,56 +35,96 @@ import urllib.error
 import urllib.request
 
 TESTED_FILE = Path(__file__).resolve().with_name("tested_editor.toml")
-# The address of the Editor's check for a newer version, given the version
-# asking.
-VERSION_CHECK = "https://nextion.tech/ver/ver.php?state=0&dver=%s"
 # Nextion's server refuses Python's own User-Agent (403 Forbidden), so the
-# request names nxwright.
+# requests name nxwright.
 USER_AGENT = "nxwright"
 # How long the server may take to answer, in seconds.
 ANSWER_WAIT = 30
 _FIELD_START = "&*@"
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
-_INSTALLER = re.compile(r"nextion-setup-v(\d+)-(\d+)-(\d+)\.exe")
+
+
+@dataclass(frozen=True)
+class CheckedEditor:
+    """An editor whose newest release the script asks for.
+
+    - `company`: who offers it, such as "Nextion".
+    - `editor`: its name in a sentence, such as "the Nextion Editor".
+    - `tested_key`: the key of its tested version in tested_editor.toml.
+    - `version_check`: the address of its check for a newer version, with %s
+      where the tested version goes.
+    - `installer`: a pattern for its installer's file name, whose three
+      groups give the version's three numbers.
+    """
+    company: str
+    editor: str
+    tested_key: str
+    version_check: str
+    installer: re.Pattern
+
+
+NEXTION_EDITOR = CheckedEditor("Nextion", "the Nextion Editor", "version",
+                               "https://nextion.tech/ver/ver.php?state=0&dver=%s",
+                               re.compile(r"nextion-setup-v(\d+)-(\d+)-(\d+)\.exe"))
+TJC_EDITOR = CheckedEditor("TJC", "the TJC Editor", "tjc_version",
+                           "http://hmi.tjc1688.com/ver/ver.php?state=0&dver=%s",
+                           re.compile(r"USARTHMIsetup_(\d+)\.(\d+)\.(\d+)\.exe"))
+EDITORS = {"nextion": NEXTION_EDITOR, "tjc": TJC_EDITOR}
 
 
 def tested_version() -> str:
     """Returns the version of the Nextion Editor that nxwright is tested
     with, such as "1.68.2", read from tested_editor.toml."""
-    return tomllib.loads(TESTED_FILE.read_text(encoding="utf-8"))["version"]
+    return _tested(NEXTION_EDITOR)
 
 
 def tested_tjc_version() -> str:
     """Returns the version of the TJC Editor that nxwright is tested with,
     such as "1.68.3", read from tested_editor.toml."""
-    return tomllib.loads(TESTED_FILE.read_text(encoding="utf-8"))["tjc_version"]
+    return _tested(TJC_EDITOR)
 
 
-def check(text: str, tested: str) -> tuple:
-    """Returns (the exit code, what to print) for Nextion's answer `text`,
-    decoded, given the `tested` version."""
+def _tested(checked: CheckedEditor) -> str:
+    """Returns the version of `checked` that nxwright is tested with."""
+    return tomllib.loads(TESTED_FILE.read_text(encoding="utf-8"))[checked.tested_key]
+
+
+def check(text: str, tested: str, checked: CheckedEditor = NEXTION_EDITOR) -> tuple:
+    """Returns (the exit code, what to print) for `text`, the decoded answer
+    from the server of `checked`, when nxwright is tested with version
+    `tested`."""
     fields = _fields(text)
     version = fields.get("ver", "").strip()
-    installer = _INSTALLER.search(fields.get("exeadd", ""))
+    installer = checked.installer.search(fields.get("exeadd", ""))
     if not _VERSION.fullmatch(version) or installer is None:
-        return 2, ("Nextion's answer could not be read: it gives no version in `ver` and in "
-                   "its installer's name in `exeadd`.")
+        return 2, ("%s's answer could not be read: `ver` or the installer's name in "
+                   "`exeadd` gives no version." % checked.company)
     if ".".join(installer.groups()) != version:
-        return 2, ("Nextion's answer could not be read: `ver` gives %s, but the installer's "
-                   "name gives %s." % (version, ".".join(installer.groups())))
+        return 2, ("%s's answer could not be read: `ver` gives %s, but the installer's "
+                   "name gives %s." % (checked.company, version, ".".join(installer.groups())))
     if version == tested:
-        return 0, ("Nextion offers the Nextion Editor %s, the version nxwright is tested with."
-                   % version)
-    notes = fields.get("uptext", "").replace("\r\n", "\n").strip()
-    return 1, ("Nextion offers the Nextion Editor %s; nxwright is tested with %s.%s"
-               % (version, tested, " Its release notes:\n" + notes if notes
-                  else " Its answer gives no release notes."))
+        return 0, ("%s offers %s %s, the version nxwright is tested with."
+                   % (checked.company, checked.editor, version))
+    notes = _shown_in_a_log(fields.get("uptext", "").replace("\r\n", "\n").strip())
+    return 1, ("%s offers %s %s, but nxwright is tested with %s.%s"
+               % (checked.company, checked.editor, version, tested,
+                  " Release notes:\n" + notes if notes
+                  else " The answer gives no release notes."))
+
+
+def _shown_in_a_log(notes: str) -> str:
+    """Returns the release notes `notes` with a space before each line that
+    starts with ::. GitHub's runner reads such a line in a workflow's log as a
+    command, and the space keeps notes written by the server from giving the
+    runner commands."""
+    return "\n".join(" " + line if line.startswith("::") else line
+                     for line in notes.split("\n"))
 
 
 def _fields(text: str) -> dict:
-    """Returns {name: value} of the fields of Nextion's answer `text`. A
-    part without = is passed over, as are the byte order marks before the
-    first field."""
+    """Returns the fields of the server's answer `text`, as {name: value}. It
+    skips the byte order marks before the first field, and any part without
+    =."""
     fields = {}
     for part in text.split(_FIELD_START)[1:]:
         name, equals, value = part.partition("=")
@@ -90,19 +133,27 @@ def _fields(text: str) -> dict:
     return fields
 
 
-def main() -> int:
-    # Nextion's release notes, and the network's errors, may hold characters
-    # Windows' console cannot encode.
+def main(arguments: list = None) -> int:
+    parser = argparse.ArgumentParser(description="Compares the newest release of the Nextion "
+                                     "Editor or the TJC Editor with the one nxwright is tested "
+                                     "with.")
+    parser.add_argument("editor", nargs="?", choices=sorted(EDITORS), default="nextion",
+                        help="the editor to check: nextion, the default, or tjc")
+    checked = EDITORS[parser.parse_args(arguments).editor]
+    # The release notes and the network's errors may contain characters that
+    # Windows' console cannot encode, such as the Chinese in the TJC Editor's
+    # release notes.
     sys.stdout.reconfigure(encoding="utf-8")
-    tested = tested_version()
-    request = urllib.request.Request(VERSION_CHECK % tested, headers={"User-Agent": USER_AGENT})
+    tested = _tested(checked)
+    request = urllib.request.Request(checked.version_check % tested,
+                                     headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=ANSWER_WAIT) as response:
             text = response.read().decode("utf-8", errors="replace")
     except (urllib.error.URLError, OSError) as error:
-        print("Nextion's server could not be reached: %s" % error)
+        print("%s's server could not be reached: %s" % (checked.company, error))
         return 2
-    code, said = check(text, tested)
+    code, said = check(text, tested, checked)
     print(said)
     return code
 

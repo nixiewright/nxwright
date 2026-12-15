@@ -1,11 +1,14 @@
-"""The release check (tools/editor/latest_release.py): reading Nextion's
-answer to the Nextion Editor's check for a newer version, and the version
-nxwright is tested with (tools/editor/tested_editor.toml). It needs no
-network: the answers are short ones written for the tests, in the form
-Nextion's server gives, fields that each start with &*@."""
+"""Tests the release check, tools/editor/latest_release.py, which asks
+Nextion's and TJC's servers for the newest release of their editors. The
+tests cover how the script reads the servers' answers, and the versions
+nxwright is tested with, in tools/editor/tested_editor.toml. They need no
+network, and use short answers written for the tests in the servers' form."""
+import contextlib
+import io
 from pathlib import Path
 import re
 import unittest
+from unittest import mock
 
 from nxwright.tft.firmware_versions import TJC_SERIES_PROBED_SINCE, version_text
 from tools.editor import latest_release
@@ -33,8 +36,8 @@ class ReadAnswerTest(unittest.TestCase):
                       uptext="v1.69.0 Update List\r\n- timers changed", mesg="Hello Nextion.")
         code, said = latest_release.check(text, "1.68.2")
         self.assertEqual(code, 1)
-        self.assertEqual(said, "Nextion offers the Nextion Editor 1.69.0; nxwright is tested with "
-                               "1.68.2. Its release notes:\nv1.69.0 Update List\n- timers changed")
+        self.assertEqual(said, "Nextion offers the Nextion Editor 1.69.0, but nxwright is tested "
+                               "with 1.68.2. Release notes:\nv1.69.0 Update List\n- timers changed")
 
     def test_a_version_and_an_installer_that_disagree(self):
         text = answer(ver="1.69.0", exeadd="http://nextion.tech/download/nextion-setup-v1-68-2.exe")
@@ -49,6 +52,75 @@ class ReadAnswerTest(unittest.TestCase):
                 code, said = latest_release.check(text, "1.68.2")
                 self.assertEqual(code, 2)
                 self.assertIn("could not be read", said)
+
+
+class ReadTjcAnswerTest(unittest.TestCase):
+    """Tests the check of the TJC Editor, whose server answers in the same
+    form as Nextion's, and how the script's argument picks the editor to
+    check."""
+
+    def check(self, text: str) -> tuple:
+        return latest_release.check(text, "1.68.3", latest_release.TJC_EDITOR)
+
+    def test_the_recorded_version(self):
+        text = answer(ver="1.68.3",
+                      exeadd="http://filedown.tjc1688.com/USARTHMI/USARTHMIsetup_1.68.3.exe")
+        self.assertEqual(self.check(text), (0, "TJC offers the TJC Editor 1.68.3, the version "
+                                               "nxwright is tested with."))
+
+    def test_a_newer_version_gives_its_notes(self):
+        text = answer(ver="1.69.0",
+                      exeadd="http://filedown.tjc1688.com/USARTHMI/USARTHMIsetup_1.69.0.exe",
+                      uptext="1.69.0\r\n1.修复已知bug。")
+        self.assertEqual(self.check(text), (1, "TJC offers the TJC Editor 1.69.0, but nxwright is "
+                                               "tested with 1.68.3. Release notes:\n"
+                                               "1.69.0\n1.修复已知bug。"))
+
+    def test_a_version_and_an_installer_that_disagree(self):
+        text = answer(ver="1.69.0",
+                      exeadd="http://filedown.tjc1688.com/USARTHMI/USARTHMIsetup_1.68.3.exe")
+        code, said = self.check(text)
+        self.assertEqual(code, 2)
+        self.assertIn("TJC's answer could not be read", said)
+
+    def test_an_answer_without_a_version(self):
+        for text in ("", answer(ver="1.68"),
+                     # Nextion's installer is not TJC's.
+                     answer(ver="1.68.3",
+                            exeadd="http://nextion.tech/download/nextion-setup-v1-68-3.exe")):
+            with self.subTest(text=text):
+                self.assertEqual(self.check(text)[0], 2)
+
+    def test_a_line_of_the_notes_that_a_workflow_would_run(self):
+        # GitHub's runner reads a line of the log that starts with :: as a
+        # command, so the script puts a space before it.
+        text = answer(ver="1.69.0",
+                      exeadd="http://filedown.tjc1688.com/USARTHMI/USARTHMIsetup_1.69.0.exe",
+                      uptext="1.69.0\r\n::error::a line\r\nok ::")
+        self.assertTrue(self.check(text)[1].endswith("1.69.0\n ::error::a line\nok ::"))
+
+    def test_each_argument_asks_its_editor_s_server(self):
+        for arguments, address in (([], "https://nextion.tech/ver/"),
+                                   (["nextion"], "https://nextion.tech/ver/"),
+                                   (["tjc"], "http://hmi.tjc1688.com/ver/")):
+            with self.subTest(arguments=arguments), \
+                    mock.patch.object(latest_release.urllib.request, "urlopen",
+                                      side_effect=OSError("no network in the tests")) as asked, \
+                    contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())):
+                self.assertEqual(latest_release.main(arguments), 2)
+                self.assertTrue(asked.call_args.args[0].full_url.startswith(address))
+
+    def test_another_editor_is_refused(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            latest_release.main(["usart"])
+
+    def test_the_editor_to_check(self):
+        # Each editor's version comes from its own key of tested_editor.toml.
+        self.assertEqual(latest_release._tested(latest_release.TJC_EDITOR),
+                         latest_release.tested_tjc_version())
+        self.assertEqual(latest_release._tested(latest_release.NEXTION_EDITOR),
+                         latest_release.tested_version())
+        self.assertEqual(set(latest_release.EDITORS), {"nextion", "tjc"})
 
 
 def _without_tjc_version(text: str) -> str:
