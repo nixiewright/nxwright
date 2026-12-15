@@ -239,17 +239,20 @@ class FolderDefaultsTest(unittest.TestCase):
         self.assertIs(folder_defaults(own), nxwright_defaults())
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name) / "app"
-            new_source_folder(folder, DeviceSettings(model_named("NX4832T035"), 0, "iso-8859-1"),
+            new_source_folder(folder, DeviceSettings(model_named("NX8048P050"), 0, "iso-8859-1"),
                               "nextion")
             self.assertIs(read_folder_source(folder_reader(folder)).defaults, nxwright_defaults())
 
-    def test_a_tjc_screen_s_file_gives_its_defaults_parsed_once(self):
-        for name in ("TJC4832T035", "TJC4832K035", "TJC4832T135", "TJC4848X340"):
+    def test_a_screen_s_own_file_gives_its_defaults_parsed_once(self):
+        for name, encoding in (("TJC4832T035", "gb2312"), ("TJC4832K035", "gb2312"),
+                               ("TJC4832T135", "gb2312"), ("TJC4848X340", "gb2312"),
+                               ("NX4832T035", "iso-8859-1"), ("NX4832K035", "iso-8859-1"),
+                               ("NX4832F035", "iso-8859-1")):
             with self.subTest(name), tempfile.TemporaryDirectory() as folder_name:
                 model = model_named(name)
                 self.assertIs(folder_defaults(screen_defaults_text(model)), screen_defaults(model))
                 folder = Path(folder_name) / "app"
-                new_source_folder(folder, DeviceSettings(model, 0, "gb2312"), "nextion")
+                new_source_folder(folder, DeviceSettings(model, 0, encoding), "nextion")
                 self.assertEqual((folder / "defaults.toml").read_text(encoding="utf-8"),
                                  screen_defaults_text(model))
                 self.assertIs(read_folder_source(folder_reader(folder)).defaults,
@@ -277,9 +280,11 @@ class FolderDefaultsTest(unittest.TestCase):
 
 
 class ScreenDefaultsTest(unittest.TestCase):
-    """The defaults a new source folder gets for its screen model. The TJC
-    Editor's defaults differ from nxwright's own in a QR code's text on every
-    series, and in a gauge's sta on T0, K0, and T1."""
+    """The defaults a new source folder gets for its screen model. They
+    differ from nxwright's own in two values. A QR code's text differs on
+    every TJC series, and a gauge's sta differs in both brands on the series
+    T, K, and F: Nextion's Basic, Enhanced, and Discovery, and TJC's T0, K0,
+    and T1."""
     QR_CODE, GAUGE = 58, 122
 
     def differences(self, model) -> list:
@@ -299,11 +304,17 @@ class ScreenDefaultsTest(unittest.TestCase):
                 if value != own]
 
     def test_nextion_s_are_nxwright_s_own(self):
-        for model in (model_named("NX4832T035"), model_named("NX8048P050"), None):
+        for model in (model_named("NX8048P050"), model_named("NX4827P043"), None):
             with self.subTest(model.name if model else None):
                 self.assertEqual(screen_defaults_text(model),
                                  DEFAULTS_FILE.read_text(encoding="utf-8"))
                 self.assertIs(screen_defaults(model), nxwright_defaults())
+
+    def test_nextion_s_t_k_and_f_series_differ_in_a_gauge_s_sta(self):
+        for name in ("NX4832T035", "NX4832K035", "NX4832F035"):
+            with self.subTest(name):
+                self.assertEqual(self.differences(model_named(name)),
+                                 [(self.GAUGE, "sta", b"\x01")])
 
     def test_the_tjc_editor_s_x_series_differ_in_a_qr_code_s_text(self):
         self.assertEqual(self.differences(model_named("TJC4848X340")),
@@ -316,18 +327,27 @@ class ScreenDefaultsTest(unittest.TestCase):
                                  [(self.QR_CODE, "txt", b"http://tjc1688.com"),
                                   (self.GAUGE, "sta", b"\x01")])
 
-    def test_a_gauge_at_its_default_passes_the_check_on_t0(self):
-        # On this series, a gauge's sta cannot be 3, nxwright's own default.
-        with tempfile.TemporaryDirectory() as name:
-            folder = Path(name) / "app"
-            new_source_folder(folder, DeviceSettings(model_named("TJC4832T035"), 0, "gb2312"),
-                              "nextion")
-            with open(folder / "pages" / "page0.page.toml", "a", encoding="utf-8",
-                      newline="\n") as page_file:
-                page_file.write('\n[[component]]\nname = "z0"\ntype = "gauge"\n'
-                                'x = 0\ny = 0\nw = 100\nh = 100\n')
-            found = check_folder(folder_reader(folder), lambda path: (folder / path).is_file())
-            self.assertEqual(found.findings(), [])
+    def test_a_gauge_at_its_default_passes_the_check_on_t_k_and_f(self):
+        # On these series, a gauge's sta cannot be 3, nxwright's own default.
+        for name, encoding in (("TJC4832T035", "gb2312"), ("NX4832T035", "iso-8859-1"),
+                               ("NX4832K035", "iso-8859-1"), ("NX4832F035", "iso-8859-1")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder_name:
+                folder = Path(folder_name) / "app"
+                new_source_folder(folder, DeviceSettings(model_named(name), 0, encoding),
+                                  "nextion")
+                with open(folder / "pages" / "page0.page.toml", "a", encoding="utf-8",
+                          newline="\n") as page_file:
+                    page_file.write('\n[[component]]\nname = "z0"\ntype = "gauge"\n'
+                                    'x = 0\ny = 0\nw = 100\nh = 100\n')
+                found = check_folder(folder_reader(folder),
+                                     lambda path: (folder / path).is_file())
+                self.assertEqual(found.findings(), [])
+
+    def test_a_nextion_series_file_says_where_it_comes_from(self):
+        self.assertTrue(screen_defaults_text(model_named("NX4832T035")).startswith(
+            "# Defaults of newly added components, per type: what a source folder leaves out.\n"
+            "# nxwright's own defaults, with the Nextion Editor's values where they differ on "
+            "this screen's series.\n\n"))
 
     def test_tjc_s_file_says_where_it_comes_from(self):
         self.assertTrue(screen_defaults_text(model_named("TJC4848X340")).startswith(

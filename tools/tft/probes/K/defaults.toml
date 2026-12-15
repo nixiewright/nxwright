@@ -1,5 +1,5 @@
 # Defaults of newly added components, per type: what a source folder leaves out.
-# Written by nxwright defaults from objects.HMI.
+# nxwright's own defaults, with the Nextion Editor's values where they differ on this screen's series.
 
 [waveform]
 events = [
@@ -1108,7 +1108,7 @@ time = 300
 lockobj = 0
 groupid0 = 0
 groupid1 = 0
-sta = 3
+sta = 1
 picc = 65535
 bco = 65535
 pic = 65535

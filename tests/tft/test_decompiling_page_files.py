@@ -13,8 +13,9 @@ import unittest
 
 from nxwright.language.resource_names import ResourceNames
 from nxwright.project.attribute_values import number_from_bytes
-from nxwright.project.component_defaults import DEFAULTS_FILE, defaults_from_toml
+from nxwright.project.component_defaults import screen_defaults
 from nxwright.project.page_block import Event
+from nxwright.project.screen_models import model_named
 from nxwright.source.page_source import PageSource, page_from_source
 
 from nxwright.tft import frame
@@ -31,7 +32,6 @@ from tests.tft.test_decoded_file import _probes_keeping_their_user_code
 from tests.tft.test_frame import _facts
 from tests.tft.unit_inputs import probe_facts, user_code_of
 
-_DEFAULTS = defaults_from_toml(DEFAULTS_FILE.read_text(encoding="utf-8"), DEFAULTS_FILE.name)
 # The attributes the file keeps only as whether they are 0: an effect.
 _KEPT_AS_ZERO_OR_NOT = ("effect",)
 
@@ -46,12 +46,16 @@ def _names(project) -> ResourceNames:
 
 
 def _read_back(decoded_page, decoded, names, code: bool = True):
-    """Returns the PageBlock nxwright's library builds from `decoded_page`'s
-    two source files, or from its page file alone without `code`, as the
-    probes' stand-in code is no code nxwright's library reads."""
+    """Returns the PageBlock that nxwright's library builds from
+    `decoded_page`'s two source files. Without `code`, it builds the
+    PageBlock from the page file alone, because nxwright's library cannot
+    read the probes' stand-in code. page_files leaves the defaults of the
+    decoded file's screen model out of the page file, so the page file is
+    read with those defaults."""
     toml, events = page_files(decoded_page, decoded, names)
     return page_from_source(PageSource(toml, events if code else ""),
-                            decoded_page.objects[0].name.text, names, _DEFAULTS,
+                            decoded_page.objects[0].name.text, names,
+                            screen_defaults(model_named(decoded.model)),
                             encoding=decoded.encoding)
 
 

@@ -28,6 +28,7 @@ import tomli_w
 
 from nxwright import NxwrightError, after_start
 from nxwright.project.attribute_values import number_from_bytes
+from nxwright.project.editor_limits import SERIES_NEW_COMPONENT_VALUES
 from nxwright.project.object_types import TYPE_NAMES, TYPES_BY_NAME
 from nxwright.project.page_block import Attribute, Event
 from nxwright.project.page_text import expected_width, is_string_attribute, text_form_number
@@ -111,7 +112,8 @@ def defaults_to_toml(defaults: dict, header: str) -> str:
 
 
 # nxwright's own component defaults. A new source folder for a Nextion screen
-# gets a copy of them (screen_defaults_text).
+# gets a copy of them, except on a series that has defaults of its own
+# (screen_defaults_text).
 DEFAULTS_FILE = Path(__file__).resolve().parent / "component_defaults.toml"
 
 
@@ -130,25 +132,28 @@ def nxwright_defaults() -> dict:
 
 
 # The TJC Editor's defaults that differ from the Nextion Editor's on every
-# series: {type name: {attribute: value}}.
+# series: {type name: {attribute: value}}. A gauge's sta is not here,
+# because it differs from nxwright's own in both editors, on the series T,
+# K, and F (TJC's T0, K0, and T1). editor_limits.SERIES_NEW_COMPONENT_VALUES
+# has that value.
 _TJC_DIFFERENCES = {"qr-code": {"txt": "http://tjc1688.com"}}
-# The TJC Editor's defaults that differ on some series only: {(series, ...):
-# {type name: {attribute: value}}}. On the series T, K, and F (TJC's T0, K0,
-# and T1), the TJC Editor gives a gauge a sta of 1 (a solid colour). Neither
-# editor allows a sta of 3, nxwright's own default, on these series
-# (series_components.py).
-_TJC_SERIES_DIFFERENCES = {("T", "K", "F"): {"gauge": {"sta": 1}}}
 _TJC_HEADER = ("Defaults of newly added components, per type: what a source folder leaves out.\n"
                "nxwright's own defaults, with the TJC Editor's values where they differ from "
                "the Nextion Editor's.")
+_NEXTION_SERIES_HEADER = ("Defaults of newly added components, per type: what a source folder "
+                          "leaves out.\n"
+                          "nxwright's own defaults, with the Nextion Editor's values where they "
+                          "differ on this screen's series.")
 
 
 def screen_defaults_text(model: Optional[ScreenModel]) -> str:
     """Returns the text of the defaults file that a new source folder gets
-    for `model`, its screen model. For a Nextion screen, or when `model` is
-    None because nxwright does not know the model, the text is nxwright's own
-    (DEFAULTS_FILE). For a TJC screen, it has the TJC Editor's values where
-    they differ (_TJC_DIFFERENCES, _TJC_SERIES_DIFFERENCES)."""
+    for `model`, its screen model. The text is nxwright's own defaults
+    (DEFAULTS_FILE), with the Nextion Editor's or the TJC Editor's values
+    where they differ: on every TJC series (_TJC_DIFFERENCES), and on the
+    series that SERIES_NEW_COMPONENT_VALUES lists. For a Nextion screen of
+    any other series, the text is DEFAULTS_FILE's unchanged. The same is
+    true when `model` is None, because nxwright does not know the model."""
     return _defaults_text(*_defaults_kind(model))
 
 
@@ -160,24 +165,25 @@ def screen_defaults(model: Optional[ScreenModel]) -> dict:
 
 
 def _defaults_kind(model: Optional[ScreenModel]) -> tuple:
-    """Returns (brand, series group) of `model`. The series group is the key
-    of _TJC_SERIES_DIFFERENCES that contains the model's series, or None if
-    no key does. Models with the same brand and series group have the same
-    defaults, so _defaults_text and _defaults are cached by this pair, and
-    those models share one copy."""
-    if model is None or model.brand != TJC:
+    """Returns (brand, series) of `model`. The series is the model's series
+    if SERIES_NEW_COMPONENT_VALUES lists it, and None otherwise. Models
+    with the same brand and series have the same defaults, so _defaults_text
+    is cached by this pair. Series with the same differences give the same
+    text, which _parsed_defaults parses once for all of them."""
+    if model is None:
         return NEXTION, None
-    return TJC, next((group for group in _TJC_SERIES_DIFFERENCES if model.series in group),
-                     None)
+    return (TJC if model.brand == TJC else NEXTION,
+            model.series if model.series in SERIES_NEW_COMPONENT_VALUES else None)
 
 
 @functools.cache
-def _defaults_text(brand: Brand, series_group: Optional[tuple]) -> str:
-    """Returns screen_defaults_text of a model of `brand` and
-    `series_group` (_defaults_kind)."""
-    if brand != TJC:
+def _defaults_text(brand: Brand, series: Optional[str]) -> str:
+    """Returns screen_defaults_text of a model of `brand` and `series`
+    (_defaults_kind)."""
+    if brand != TJC and series is None:
         return _nxwright_defaults_text()
-    differences = dict(_TJC_DIFFERENCES, **_TJC_SERIES_DIFFERENCES.get(series_group, {}))
+    differences = dict(_TJC_DIFFERENCES if brand == TJC else {},
+                       **SERIES_NEW_COMPONENT_VALUES.get(series, {}))
     defaults = {}
     for object_type, type_defaults in nxwright_defaults().items():
         values = differences.get(TYPE_NAMES[object_type], {})
@@ -185,7 +191,7 @@ def _defaults_text(brand: Brand, series_group: Optional[tuple]) -> str:
             [(name, _value_bytes(values[name], value) if name in values else value)
              for name, value in type_defaults.attributes],
             list(type_defaults.events))
-    return defaults_to_toml(defaults, _TJC_HEADER)
+    return defaults_to_toml(defaults, _TJC_HEADER if brand == TJC else _NEXTION_SERIES_HEADER)
 
 
 def _value_bytes(value, stored: bytes) -> bytes:
@@ -197,13 +203,20 @@ def _value_bytes(value, stored: bytes) -> bytes:
     return value.to_bytes(len(stored), "little")
 
 
-@functools.cache
-def _defaults(brand: Brand, series_group: Optional[tuple]) -> dict:
-    """Returns screen_defaults of a model of `brand` and `series_group`
+def _defaults(brand: Brand, series: Optional[str]) -> dict:
+    """Returns screen_defaults of a model of `brand` and `series`
     (_defaults_kind)."""
-    if brand != TJC:
+    if brand != TJC and series is None:
         return nxwright_defaults()
-    return defaults_from_toml(_defaults_text(brand, series_group), "the TJC Editor's defaults")
+    return _parsed_defaults(_defaults_text(brand, series))
+
+
+@functools.cache
+def _parsed_defaults(text: str) -> dict:
+    """Returns the defaults in `text`, which _defaults_text returned. Each
+    text is parsed once a run, and every model whose defaults have that text
+    gets the same dict."""
+    return defaults_from_toml(text, "a screen's defaults")
 
 
 def folder_defaults(text: str) -> dict:
@@ -218,8 +231,8 @@ def folder_defaults(text: str) -> dict:
     Raises NxwrightError when the text does not contain valid defaults. The
     error's place is defaults.toml, at the line where the text stops being
     TOML if the text is not TOML."""
-    for kind in [(NEXTION, None), (TJC, None)] + [(TJC, group)
-                                                  for group in _TJC_SERIES_DIFFERENCES]:
+    for kind in [(brand, series) for brand in (NEXTION, TJC)
+                 for series in (None, *SERIES_NEW_COMPONENT_VALUES)]:
         if text == _defaults_text(*kind):
             return _defaults(*kind)
     try:

@@ -41,14 +41,18 @@ LONGEST_LINES = {"T": 767, "K": 767, "F": 767, "P": 4095, "E": 4095}
 # sets the side back to its type's default. It did so for every type with a
 # place, on an Intelligent screen.
 LEAST_SIDE = 2
-# The values the Editor gives a component it adds on a screen of each
-# series, by the series' letter, where they differ from nxwright's component
-# defaults, which came from an Intelligent screen: {series: {type:
-# {attribute: value}}}. On the basic, Enhanced, and Discovery series, its
-# Toolbox added a gauge with `sta` 1, a colour, where their compile refuses
-# the Intelligent's 3. Only the gauge was added: it is the one type whose
-# default the memory table shows these series refusing. (Worked out from
-# the Editor 1.68.2.)
+# The values that the Nextion Editor gives a component it adds, by the
+# series' letter, where they differ from nxwright's component defaults:
+# {series: {type: {attribute: value}}}. nxwright's defaults came from an
+# Intelligent screen. On the Basic, Enhanced, and Discovery series, the
+# Toolbox adds a gauge with `sta` 1 (a colour), and the compile on these
+# series rejects the Intelligent's 3. The gauge is the only type here,
+# because it is the one type whose default the memory table
+# (memory_table.py) shows these series rejecting. (Worked out from the
+# Nextion Editor 1.68.2.)
+# A new source folder's defaults.toml has these values too
+# (component_defaults.py). The preview also gives them to a component it
+# adds in an older folder, whose defaults.toml does not have them.
 SERIES_NEW_COMPONENT_VALUES = {series: {"gauge": {"sta": 1}} for series in ("T", "K", "F")}
 
 

@@ -19,7 +19,7 @@ import unittest
 
 from PIL import Image
 from nxwright import NxwrightError
-from nxwright.project.component_defaults import DEFAULTS_FILE, screen_defaults_text
+from nxwright.project.component_defaults import screen_defaults_text
 from nxwright.project.media_files import animation_files, gmovmaker_frames
 from nxwright.project.picture_cache import make_screen_copy
 from nxwright.project.pictures import write_png
@@ -62,9 +62,11 @@ class FolderFilesTest(unittest.TestCase):
 
     def test_each_probe_of_statements(self):
         # app.toml lists the probe's pages and fonts, with its device
-        # settings; defaults.toml and each font are nxwright's own bytes;
-        # and program.nx declares the probe's int variables, with their
-        # values, then gives the decoded code of program.s.
+        # settings. defaults.toml has the defaults of the probe's screen
+        # model. Each font file has the bytes of the font given to
+        # folder_files, unchanged. program.nx declares
+        # the probe's int variables, with their values, then gives the
+        # decoded code of program.s.
         for probe in statement_probes.PROBES:
             with self.subTest(probe.name):
                 project, decoded, fonts = _in_memory(probe)
@@ -75,7 +77,8 @@ class FolderFilesTest(unittest.TestCase):
                                        "pages": [page.name for page in project.pages],
                                        "pictures": [], "fonts": ["NotoSans24"],
                                        **device_keys(project.settings)})
-                self.assertEqual(files["defaults.toml"], DEFAULTS_FILE.read_bytes())
+                self.assertEqual(files["defaults.toml"],
+                                 screen_defaults_text(model_named(decoded.model)).encode("utf-8"))
                 self.assertEqual(files["fonts/NotoSans24.zi"], fonts[0])
                 self.assertEqual(sorted(path for path in files if path.startswith("pages/")),
                                  sorted("pages/%s%s" % (page.name, suffix)

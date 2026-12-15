@@ -29,10 +29,11 @@ from tests.tft.unit_inputs import page, project_of
 # asks a page file for it.
 _PLACE = {"x": 10, "y": 10, "w": 60, "h": 60}
 
-# The types whose defaults nxwright's build refuses on a series, so that no
-# such component reaches the check: a gauge's sta of 3, nothing behind it,
-# which the Nextion Editor's compile refuses on T, K, and F ("Out of range").
-_REFUSED_BY_THE_BUILD = {("gauge", "T"), ("gauge", "K"), ("gauge", "F")}
+# The pairs (type, series) whose defaults nxwright's build rejects, so that
+# no such component reaches the check. There are none. On T, K, and F,
+# nxwright's own sta of 3 would fail the build for a gauge, but the defaults
+# of those series give it a sta of 1.
+_REFUSED_BY_THE_BUILD = set()
 
 # What fails today, by the line of the plan's Checklist that takes it up:
 # nothing.

@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.30] - 2026-12-15
+
+- A new source folder for a Nextion Basic, Enhanced, or Discovery screen now gives a gauge a `sta` of 1, the Nextion Editor's default on those screens. A gauge that left `sta` out used to fail the check and the build. An existing folder keeps its old `defaults.toml`, so a gauge written there by hand still needs `sta = 1` in its page file.
+
 ### [0.6.29] - 2026-12-15
 
 - With the new argument `left_out`, `AppSimulation.compare_screen` can now leave out parts of the screen, such as a clock.
