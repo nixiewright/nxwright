@@ -189,7 +189,6 @@ nxwright upload thermostat.tft --port COM5
   - nxwright cannot tell the model of the file or of the screen;
   - the file's checksums do not match;
   - nxwright cannot read the file, such as one made by a Nextion Editor older than 1.60.1.
-- Uploading to a TJC screen is experimental, because nxwright has not been tested with a real TJC screen yet.
 - `--find` stops once the screen is found and the file is checked against it, without sending the file.
 - `--upload-baud` sets the rate of the upload. The default is 115200, which sends a megabyte in a little over a minute and a half. You can give any rate the screen supports, up to 921600, but some serial adapters lose bytes at the highest rates.
 - The screen skips the parts of the file it already has, such as the firmware when only your app changed. `--full` sends the whole file.
@@ -214,7 +213,7 @@ nxwright rescue rescue.tft --screen NX4832T035
 
 - The file is only for the screen model you give with `--screen`.
 - The firmware comes from the same places as for [compile](#the-firmware), with the same options: `--firmware`, `--editor`, and `--download`.
-- For a TJC screen, you can give a TJC Editor folder to `--editor`. A rescue file for a TJC screen is experimental, because nxwright has not been tested with a real TJC screen yet.
+- For a TJC screen, you can give a TJC Editor folder to `--editor`. A rescue file for a TJC screen is experimental, because no rescue file of nxwright's has been tested on a real TJC screen yet.
 - If the output file already exists, the command fails unless you give `--overwrite`. Even then, it only replaces a TFT file. If that file changed since nxwright wrote it, it is kept as a backup ([build](#build)), unless you give `--no-backup`.
 
 The file's app changes these settings, then shows a blank page:

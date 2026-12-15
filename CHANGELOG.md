@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.31] - 2026-12-15
+
+- `nxwright upload` no longer warns that uploading to a TJC screen is experimental, because it has now been tested on a real TJC3224T022.
+- `nxwright rescue` still warns that a rescue file for a TJC screen is experimental, and now says why: no rescue file has been tested on a real TJC screen yet.
+
 ### [0.6.30] - 2026-12-15
 
 - A new source folder for a Nextion Basic, Enhanced, or Discovery screen now gives a gauge a `sta` of 1, the Nextion Editor's default on those screens. A gauge that left `sta` out used to fail the check and the build. An existing folder keeps its old `defaults.toml`, so a gauge written there by hand still needs `sta = 1` in its page file.

@@ -24,8 +24,8 @@ out, and upload your own app.
 The firmware comes from the same places as for nxwright compile, with the
 same options: --firmware, --editor, and --download. A TJC screen's
 firmware comes from the TJC Editor, and is never downloaded. A rescue file
-for a TJC screen is experimental, because nxwright has not been tested with
-a real TJC screen yet.
+for a TJC screen is experimental, because no rescue file of nxwright's has
+been tested on a real TJC screen yet.
 
 If the output file already exists, the command fails unless you give
 --overwrite. Even then, it only replaces a TFT file. If that file changed
@@ -59,10 +59,9 @@ sleep=0
 page 0
 """ % EDITOR_PROGRAM_DECLARATION
 # The warning for the rescue file of a screen whose brand is not Nextion.
-# Both %s are the brand's name. The wording matches the upload's warning
-# in upload.py.
-RESCUE_WARNING = ("rescue files for %s screens are experimental: nxwright has not been tested "
-                  "with a real %s screen yet")
+# Both %s are the brand's name.
+RESCUE_WARNING = ("rescue files for %s screens are experimental: no rescue file of nxwright's "
+                  "has been tested on a real %s screen yet")
 
 
 def main(arguments: list) -> int:

@@ -345,8 +345,8 @@ class TjcProjectTest(unittest.TestCase):
                 self.assertEqual((tft.brand, tft.series_code, tft.device_id),
                                  (TJC, code, model_named(model).device_id))
                 self.assertEqual(rescue.warnings, (
-                    "rescue files for TJC screens are experimental: nxwright has not been "
-                    "tested with a real TJC screen yet",))
+                    "rescue files for TJC screens are experimental: no rescue file of "
+                    "nxwright's has been tested on a real TJC screen yet",))
 
     def test_the_rescue_command_prints_the_warning(self):
         tjc = write_editor_folder(self.folder / "tjc", tjc=True)
@@ -359,7 +359,9 @@ class TjcProjectTest(unittest.TestCase):
         self.assertIn("nxwright rescue: warning: rescue files for TJC screens are experimental",
                       said.getvalue())
 
-    def test_an_upload_to_a_tjc_screen_warns_first(self):
+    def test_an_upload_to_a_tjc_screen_gives_no_warning(self):
+        # nxwright's upload has been tested on a real TJC3224T022, with and
+        # without `--full`, so an upload to any TJC screen gives no warning.
         file = self.folder / "app.tft"
         file.write_bytes(self.compiled().data)
         printed = io.StringIO()
@@ -370,8 +372,7 @@ class TjcProjectTest(unittest.TestCase):
                                        pause_of=lambda rate: 0, settle=0, answer_wait=0.05)
         self.assertEqual(code, 0)
         found = json.loads(printed.getvalue().splitlines()[0])
-        self.assertEqual(found["warnings"], ["uploading to TJC screens is experimental: nxwright "
-                                             "has not been tested with a real TJC screen yet"])
+        self.assertEqual(found["warnings"], [])
 
     def test_a_tjc_file_of_each_series_is_decompiled_and_compiled_again(self):
         for model in ("TJC3224T024", "TJC3224K024", "TJC3224T124", "TJC8048X543",
