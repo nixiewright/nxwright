@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.29] - 2026-12-15
+
+- With the new argument `left_out`, `AppSimulation.compare_screen` can now leave out parts of the screen, such as a clock.
+
 ### [0.6.28] - 2026-12-15
 
 - A test can now call `AppSimulation.compare_screen` to compare the screen with a golden picture, a PNG of the screen saved earlier.

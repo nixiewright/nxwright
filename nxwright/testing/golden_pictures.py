@@ -13,6 +13,9 @@ blended or shapes smoothed. The second is how many pixels of the area may
 change. Allowing a few also covers a change in how Pillow draws the edges
 of smoothed shapes. The whole picture always has a condition, and a test
 can add more, each on a component's box or on a rectangle (ComparedArea).
+A test can also leave parts of the picture, such as a clock, out of the
+whole picture's condition (left_out_boxes). The other conditions still count
+every pixel in their boxes.
 
 compare_pictures compares two pictures, with no simulation involved.
 compare_screen compares the picture of a simulation's screen with a golden
@@ -46,6 +49,8 @@ NOTE_FLAGS = {NoteKind.MISSING_CHARACTERS: "allow_missing_characters",
 # the screen's own colour the other pixels keep there.
 _CHANGED_COLOUR = (255, 0, 255)
 _FADED_SCREEN = 0.3
+# The colour of the parts left out, in a picture of the changes.
+_LEFT_OUT_COLOUR = (160, 160, 160)
 
 
 @dataclass(frozen=True)
@@ -65,22 +70,23 @@ class ComparedArea:
         if (self.component is None) == (self.rectangle is None):
             raise NxwrightError("a ComparedArea must have either a component or a rectangle, "
                                 "not both")
-        if self.rectangle is not None and not (
-                isinstance(self.rectangle, (tuple, list)) and len(self.rectangle) == 4
-                and all(isinstance(number, int) for number in self.rectangle)):
-            raise NxwrightError("a ComparedArea's rectangle must be four whole numbers, (x, y, "
-                                "width, height), not %r" % (self.rectangle,))
+        if self.rectangle is not None:
+            _check_rectangle(self.rectangle, "a ComparedArea's rectangle")
 
 
 @dataclass(frozen=True)
 class Condition:
     """A condition whose area has been found on the picture. `area`
     describes what it covers for a failure message, such as "component
-    `t0`", and `box` is (left, top, right, bottom) within the picture."""
+    `t0`", and `box` is (left, top, right, bottom) within the picture.
+    `left_out` lists boxes, in the same form, whose pixels the condition
+    does not count. Only the whole picture's condition has any, and they
+    are the parts a test left out."""
     area: str
     box: tuple
     max_level_difference: int
     max_changed_pixels: int
+    left_out: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -149,11 +155,10 @@ def compare_pictures(screen: Image.Image, golden: Image.Image, conditions: list,
     differences = channel_differences(screen, golden)
     failed = []
     for condition in conditions:
-        area = differences.crop(condition.box)
-        changed = _changed_mask(area, condition.max_level_difference)
+        counted, changed = _counted(differences, condition)
         count = changed.histogram()[255]
         if count > condition.max_changed_pixels:
-            failed.append(FailedCondition(condition, count, area.getextrema()[1]))
+            failed.append(FailedCondition(condition, count, counted.getextrema()[1]))
     return GoldenComparison(golden_path, failed=tuple(failed))
 
 
@@ -189,10 +194,46 @@ def condition_of(area: ComparedArea, components: list, page: str, size: tuple) -
     return Condition(named, box, area.max_level_difference, area.max_changed_pixels)
 
 
-def whole_picture(size: tuple, max_level_difference: int, max_changed_pixels: int) -> Condition:
-    """Returns the condition on the whole of a picture of `size`."""
-    return Condition("the whole picture", (0, 0) + tuple(size), max_level_difference,
-                     max_changed_pixels)
+def whole_picture(size: tuple, max_level_difference: int, max_changed_pixels: int,
+                  left_out: tuple = ()) -> Condition:
+    """Returns the condition on the whole of a picture of `size`. The
+    condition does not count the pixels in the `left_out` boxes
+    (left_out_boxes), and its `area` says how many pixels those boxes
+    cover, counting once a pixel that two boxes share."""
+    area = "the whole picture"
+    if left_out:
+        covered = Image.new("L", tuple(size), 0)
+        for box in left_out:
+            covered.paste(255, box)
+        area += ", but for %d pixels left out" % covered.histogram()[255]
+    return Condition(area, (0, 0) + tuple(size), max_level_difference, max_changed_pixels,
+                     tuple(left_out))
+
+
+def left_out_boxes(left_out, components: list, page: str, size: tuple) -> tuple:
+    """Returns the box of each item of `left_out`, cut to the picture of
+    `size`, or () if `left_out` is None. An item is a component's name or
+    ID, or a rectangle of four whole numbers, (x, y, width, height), and
+    condition_of finds its box the same way as a ComparedArea's. Raises
+    NxwrightError if `left_out` is not a list or an item has another form,
+    and passes on the errors of condition_of."""
+    if left_out is None:
+        return ()
+    if not isinstance(left_out, list):
+        raise NxwrightError("left_out must be a list of components and rectangles, not %r"
+                            % (left_out,))
+    boxes = []
+    for item in left_out:
+        if isinstance(item, (str, int)):
+            area = ComparedArea(component=item)
+        elif isinstance(item, (tuple, list)):
+            _check_rectangle(item, "a rectangle of left_out")
+            area = ComparedArea(rectangle=tuple(item))
+        else:
+            raise NxwrightError("an item of left_out must be a component's name or ID, or a "
+                                "rectangle, (x, y, width, height), not %r" % (item,))
+        boxes.append(condition_of(area, components, page, size).box)
+    return tuple(boxes)
 
 
 def compare_screen(screen: Image.Image, notes: dict, conditions: list, golden: Path,
@@ -202,12 +243,12 @@ def compare_screen(screen: Image.Image, notes: dict, conditions: list, golden: P
     The drawing's `notes`, {line: the value of its NoteKind}, fail the
     comparison, except those whose NoteKind is in `allowed`. While
     NXWRIGHT_UPDATE_GOLDENS is 1, the golden picture is first written from
-    `screen`, unless it already has the same pixels. If the comparison
-    fails and `differences` is given, the difference pictures are written
-    into that folder (_write_differences)."""
+    `screen`, unless no condition checks any of the pixels that differ
+    (_update). If the comparison fails and `differences` is given, the
+    difference pictures are written into that folder (_write_differences)."""
     golden = Path(golden)
     if os.environ.get(UPDATE_GOLDENS) == _UPDATING:
-        _update(golden, screen)
+        _update(golden, screen, conditions)
     kinds = {line: NoteKind(kind) for line, kind in notes.items()}
     kept = {line: kind for line, kind in kinds.items() if kind not in allowed}
     if not golden.is_file():
@@ -227,8 +268,9 @@ def compare_screen(screen: Image.Image, notes: dict, conditions: list, golden: P
     result = replace(result, notes=kept)
     if result.passed or differences is None:
         return result
+    left_out = tuple(box for condition in conditions for box in condition.left_out)
     return replace(result, written=_write_differences(Path(differences), golden, screen,
-                                                      expected, result.failed))
+                                                      expected, result.failed, left_out))
 
 
 def _component_entry(component, components: list, page: str) -> dict:
@@ -244,6 +286,28 @@ def _component_entry(component, components: list, page: str) -> dict:
     return found[0]
 
 
+def _check_rectangle(rectangle, what: str):
+    """Raises NxwrightError unless `rectangle` is four whole numbers, (x, y,
+    width, height), in a tuple or a list. `what` says which rectangle, for
+    the message."""
+    if not (isinstance(rectangle, (tuple, list)) and len(rectangle) == 4
+            and all(isinstance(number, int) for number in rectangle)):
+        raise NxwrightError("%s must be four whole numbers, (x, y, width, height), not %r"
+                            % (what, rectangle))
+
+
+def _counted(differences: Image.Image, condition: Condition) -> tuple:
+    """Returns (counted, changed) for `condition`. `counted` is the part of
+    `differences` (channel_differences) inside the condition's box, with
+    the boxes it leaves out set to 0. `changed` is the mask of the pixels
+    of `counted` that the condition counts as changed (_changed_mask)."""
+    counted = differences.crop(condition.box)
+    left, top = condition.box[:2]
+    for box in condition.left_out:
+        counted.paste(0, (box[0] - left, box[1] - top, box[2] - left, box[3] - top))
+    return counted, _changed_mask(counted, condition.max_level_difference)
+
+
 def _changed_mask(differences: Image.Image, max_level_difference: int) -> Image.Image:
     """Returns a picture of mode "L" that is 255 where `differences` is more
     than `max_level_difference`, and 0 elsewhere."""
@@ -255,25 +319,39 @@ def _read(path: Path) -> Image.Image:
         return image.convert("RGB")
 
 
-def _update(golden: Path, screen: Image.Image):
+def _update(golden: Path, screen: Image.Image, conditions: list):
     """Writes `screen` to `golden`, unless the picture there already has the
-    same size and pixels, so that an update on another machine leaves alone
-    a file whose PNG bytes differ but whose pixels do not."""
+    same size and no condition checks any of the pixels that differ. A
+    pixel is unchecked when it is in a box that one of `conditions` leaves
+    out, and outside the boxes of the conditions that leave nothing out.
+    This way, an update on another machine leaves alone a file whose PNG
+    bytes differ but whose pixels do not, and an update does not rewrite a
+    picture for a change that no condition checks."""
     if golden.is_file():
         kept = _read(golden)
-        if kept.size == screen.size and ImageChops.difference(kept, screen).getbbox() is None:
-            return
+        if kept.size == screen.size:
+            differing = _changed_mask(channel_differences(kept, screen), 0)
+            unchecked = differing.copy()
+            for condition in conditions:
+                for box in condition.left_out:
+                    unchecked.paste(0, box)
+            for condition in conditions:
+                if not condition.left_out:
+                    unchecked.paste(differing.crop(condition.box), condition.box[:2])
+            if unchecked.getbbox() is None:
+                return
     golden.parent.mkdir(parents=True, exist_ok=True)
     screen.save(golden, "PNG")
 
 
 def _write_differences(folder: Path, golden: Path, screen: Image.Image, expected,
-                       failed: tuple) -> tuple:
+                       failed: tuple, left_out: tuple) -> tuple:
     """Writes the screen into `folder` as <name>.screen.png, where <name> is
     the golden picture's file name without its extension. If `expected`,
     the golden picture, is given, it also writes <name>.changes.png: the
-    screen faded, with each pixel in magenta that one of the `failed`
-    conditions counts as changed. Returns the paths written."""
+    screen faded, with the `left_out` boxes in grey, and in magenta each
+    pixel that one of the `failed` conditions counts as changed. Returns
+    the paths written."""
     folder.mkdir(parents=True, exist_ok=True)
     written = [folder / ("%s.screen.png" % golden.stem)]
     screen.save(written[0], "PNG")
@@ -282,10 +360,12 @@ def _write_differences(folder: Path, golden: Path, screen: Image.Image, expected
         marked = Image.new("L", screen.size, 0)
         for each in failed:
             box = each.condition.box
-            changed = _changed_mask(differences.crop(box), each.condition.max_level_difference)
+            changed = _counted(differences, each.condition)[1]
             marked.paste(ImageChops.lighter(marked.crop(box), changed), box[:2])
         changes = Image.blend(Image.new("RGB", screen.size, (255, 255, 255)), screen,
                               _FADED_SCREEN)
+        for box in left_out:
+            changes.paste(_LEFT_OUT_COLOUR, box)
         changes.paste(_CHANGED_COLOUR, (0, 0) + screen.size, marked)
         written.append(folder / ("%s.changes.png" % golden.stem))
         changes.save(written[1], "PNG")

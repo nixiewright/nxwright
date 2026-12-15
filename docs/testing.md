@@ -203,6 +203,14 @@ comparison = app.compare_screen(
 
 To set two pairs of limits on the whole screen, such as at most 100 pixels that differ by more than 2 levels and at most 5 that differ by more than 40, give the second pair to a rectangle that covers the screen.
 
+To leave out a part of the screen that your test cannot hold still, such as a clock or an icon that changes with a sensor's reading, list it in `left_out`, by a component's name or ID, or as a rectangle:
+
+```python
+comparison = app.compare_screen("tests/goldens/home.png", left_out=["clock", (700, 0, 100, 40)])
+```
+
+An area still checks every pixel in its box, including the parts left out. To check a part more loosely than the rest of the screen, leave it out and give it an area of its own. With `--update-goldens`, nxwright leaves a golden picture alone if it differs only in parts left out that no area checks.
+
 While nxwright draws a page, it notes what it could not draw the way the screen would, such as a text whose font is missing, and a few problems in your project that the screen shows too. Each note fails the comparison, unless you pass the flag for its kind:
 
 | Flag | The note it allows |
@@ -215,9 +223,9 @@ While nxwright draws a page, it notes what it could not draw the way the screen 
 
 With `--update-goldens`, a page with a note still gets its golden picture, but the test fails on the note.
 
-To see what changed, pass a folder, such as `differences="tests/differences"`. When the comparison fails, it writes two pictures into that folder: the screen, as `settings.screen.png`, and a faded copy of the screen with each changed pixel in magenta, as `settings.changes.png`. The pictures are named after the golden picture's file name alone, so two golden pictures with the same name in different folders would write over each other's pictures. Give each folder of golden pictures its own folder of differences.
+To see what changed, pass a folder, such as `differences="tests/differences"`. When the comparison fails, it writes two pictures into that folder: the screen, as `settings.screen.png`, and a faded copy of the screen with each changed pixel in magenta and the parts left out in grey, as `settings.changes.png`. The pictures are named after the golden picture's file name alone, so two golden pictures with the same name in different folders would write over each other's pictures. Give each folder of golden pictures its own folder of differences.
 
-- A page that shows the time needs its clock set first, with each of `rtc0` to `rtc5`, such as `app.send("rtc3=7")` for 7 o'clock.
+- A page that shows the time needs its clock set first, with each of `rtc0` to `rtc5`, such as `app.send("rtc3=7")` for 7 o'clock. If nothing else on the page depends on the time, you can instead leave out the component that shows it.
 - A relative path starts from the folder you run the tests in. To keep the golden pictures beside your test file, build their path from `Path(__file__).parent`.
 - The pictures show the screen the way the Nextion Editor's simulator draws it, which may not be exactly what a real screen shows.
 

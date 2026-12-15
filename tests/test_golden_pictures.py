@@ -87,6 +87,28 @@ class ComparingPicturesTest(unittest.TestCase):
             "- rectangle (0, 0, 2, 2): 2 pixels differ by more than 2 levels, and the limit is "
             "1. The largest difference is 100 levels."])
 
+    def test_a_left_out_box_is_not_counted_by_the_whole_picture(self):
+        whole = whole_picture((10, 10), 2, 0, ((0, 0, 5, 5),))
+        self.assertTrue(self.compare(picture({(1, 1): (0, 0, 0)}), [whole]).passed)
+        # A pixel left out does not count toward the largest difference either.
+        comparison = self.compare(picture({(1, 1): (0, 0, 0), (6, 6): (110, 100, 100)}),
+                                  [whole])
+        self.assertEqual([(failed.changed_pixels, failed.largest_difference)
+                          for failed in comparison.failed], [(1, 10)])
+        # An area over the left-out box still counts its pixels.
+        area = condition_of(ComparedArea(rectangle=(0, 0, 5, 5)), [], "page0", (10, 10))
+        self.assertEqual(failed_areas(self.compare(picture({(1, 1): (0, 0, 0)}),
+                                                   [whole, area])),
+                         ["rectangle (0, 0, 5, 5)"])
+
+    def test_the_pixels_left_out(self):
+        # A pixel that two boxes cover counts once.
+        self.assertEqual(whole_picture((10, 10), 2, 0, ((0, 0, 5, 5), (3, 3, 8, 8))).area,
+                         "the whole picture, but for 46 pixels left out")
+        # A whole picture left out has nothing to count.
+        whole = whole_picture((10, 10), 0, 0, ((0, 0, 10, 10),))
+        self.assertTrue(self.compare(picture({(1, 1): (0, 0, 0)}), [whole]).passed)
+
     def test_an_area_gives_a_component_or_a_rectangle(self):
         for area in ({}, {"component": "t0", "rectangle": (0, 0, 1, 1)},
                      {"rectangle": (0, 0, 1)}, {"rectangle": (0, 0, 1.5, 1)}):
@@ -212,6 +234,73 @@ class CompareScreenTest(FolderTestCase):
                 (ComparedArea(rectangle=(800, 0, 10, 10)), "does not cover any pixel")):
             with self.subTest(area=area), self.assertRaisesRegex(NxwrightError, message):
                 self.app.compare_screen(self.golden, areas=[area])
+
+    def test_parts_left_out(self):
+        self.write_golden()
+        self.app.send('title.txt="changed"')
+        self.assertFalse(self.app.compare_screen(self.golden).passed)
+        for part in ("title", 1, (0, 0, 100, 30), [0, 0, 100, 30]):
+            with self.subTest(part=part):
+                comparison = self.app.compare_screen(self.golden, left_out=[part])
+                self.assertTrue(comparison.passed, comparison.summary)
+        # An area of its own still checks the part.
+        comparison = self.app.compare_screen(self.golden, left_out=["title"],
+                                             areas=[ComparedArea(component="title")])
+        self.assertEqual(failed_areas(comparison), ["component `title`"])
+
+    def test_parts_that_cannot_be_left_out(self):
+        self.write_golden()
+        for left_out, message in (
+                (["other"], "has no component `other`"),
+                (["tm0"], "`tm0` has no place on the screen"),
+                ([3], "has no component with the ID 3"),
+                ([(800, 0, 10, 10)], "does not cover any pixel"),
+                ([(0, 0, 1)], "a rectangle of left_out must be four whole numbers"),
+                ([1.5], "an item of left_out must be"),
+                ("title", "left_out must be a list"),
+                ((0, 0, 100, 30), "left_out must be a list")):
+            with self.subTest(left_out=left_out), self.assertRaisesRegex(NxwrightError, message):
+                self.app.compare_screen(self.golden, left_out=left_out)
+
+    def test_a_part_left_out_in_the_picture_of_the_changes(self):
+        # When the title is only left out, it shows in grey, with no
+        # magenta. When an area also checks the title, every one of its
+        # pixels is marked in magenta over the grey, because `cls` painted
+        # over the whole screen and changed them all.
+        self.write_golden()
+        differences = self.root.parent / "differences"
+        self.app.send('title.txt="changed"')
+        self.app.send("cls 2016")
+        changes = differences / "page0.changes.png"
+        for areas, title_shown in (([], {(160, 160, 160)}),
+                                   ([ComparedArea(component="title")], {(255, 0, 255)})):
+            with self.subTest(areas=areas):
+                self.app.compare_screen(self.golden, left_out=["title"], areas=areas,
+                                        differences=differences)
+                with Image.open(changes) as written:
+                    title = {written.getpixel((x, y)) for x in range(100) for y in range(30)}
+                    self.assertEqual(written.getpixel((400, 400)), (255, 0, 255))
+                self.assertEqual(title, title_shown)
+
+    def test_an_update_and_parts_left_out(self):
+        # A golden picture that differs only in a part left out is left as
+        # it is, unless an area of its own checks the part.
+        self.write_golden()
+        stored = self.golden.read_bytes()
+        self.app.send('title.txt="changed"')
+        with updating():
+            self.assertTrue(self.app.compare_screen(self.golden, left_out=["title"]).passed)
+        self.assertEqual(self.golden.read_bytes(), stored)
+        with updating():
+            self.assertTrue(self.app.compare_screen(
+                self.golden, left_out=["title"], areas=[ComparedArea(component="title")]).passed)
+        self.assertNotEqual(self.golden.read_bytes(), stored)
+        # A change elsewhere is written.
+        stored = self.golden.read_bytes()
+        self.app.send("cls 2016")
+        with updating():
+            self.app.compare_screen(self.golden, left_out=["title"])
+        self.assertNotEqual(self.golden.read_bytes(), stored)
 
     def test_an_update_leaves_a_golden_picture_with_the_same_pixels(self):
         self.write_golden()

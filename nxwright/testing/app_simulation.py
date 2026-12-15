@@ -368,7 +368,8 @@ class AppSimulation:
                        differences=None, allow_missing_characters: bool = False,
                        allow_font_encoding_mismatch: bool = False,
                        allow_stand_in_fonts: bool = False, allow_missing_media: bool = False,
-                       allow_undrawn_components: bool = False) -> golden_pictures.GoldenComparison:
+                       allow_undrawn_components: bool = False,
+                       left_out: list = None) -> golden_pictures.GoldenComparison:
         """Compares the picture that `screen` gives with the golden picture
         at the path `golden`, and returns a GoldenComparison. A test checks
         it with assertTrue(comparison.passed, comparison.summary).
@@ -381,13 +382,19 @@ class AppSimulation:
         also fails the comparison, unless the flag for its kind allows it
         (golden_pictures.NOTE_FLAGS).
 
+        `left_out` lists parts of the screen that the whole picture's
+        condition does not count, each a component's name or ID, or a
+        rectangle, (x, y, width, height). A ComparedArea still counts every
+        pixel of its own box, left out or not.
+
         If the comparison fails and `differences` is given, the difference
         pictures are written into that folder. While the environment
         variable NXWRIGHT_UPDATE_GOLDENS is 1, the golden picture is first
         written from the screen (golden_pictures.compare_screen).
 
-        Raises NxwrightError if no page shows yet, or for an area that
-        cannot be compared (golden_pictures.condition_of)."""
+        Raises NxwrightError if no page shows yet, or for an area or a
+        part left out that cannot be placed on the screen
+        (golden_pictures.condition_of, golden_pictures.left_out_boxes)."""
         flags = {"allow_missing_characters": allow_missing_characters,
                  "allow_font_encoding_mismatch": allow_font_encoding_mismatch,
                  "allow_stand_in_fonts": allow_stand_in_fonts,
@@ -396,7 +403,7 @@ class AppSimulation:
         allowed = frozenset(kind for kind, flag in golden_pictures.NOTE_FLAGS.items()
                             if flags[flag])
         image, notes, conditions = self._app.look(lambda simulation: self._compared_screen(
-            simulation, max_level_difference, max_changed_pixels, areas))
+            simulation, max_level_difference, max_changed_pixels, areas, left_out))
         return golden_pictures.compare_screen(image, notes, conditions, golden, differences,
                                               allowed)
 
@@ -415,19 +422,21 @@ class AppSimulation:
         return self._app.look(lambda simulation: looks.log(simulation, after))
 
     def _compared_screen(self, simulation: Simulation, max_level_difference: int,
-                         max_changed_pixels: int, areas) -> tuple:
+                         max_changed_pixels: int, areas, left_out) -> tuple:
         """Returns (picture, notes, conditions) for compare_screen, of the
         screen that `simulation` shows: the picture as an RGB image, the
-        notes of the drawings it is made of, and the Condition of the whole
-        picture, then of each of `areas`. All three are read at once, so
-        that they describe the same screen."""
+        notes of the drawings it is made of, and the conditions. The first
+        condition is the whole picture's, which leaves out the parts in
+        `left_out`, and one follows for each of `areas`. All three are read
+        at once, so that they describe the same screen."""
         if simulation.page is None:
             raise NxwrightError("no page shows yet, so the screen cannot be compared")
         self._show_pictures(simulation)
         image = self._pictures.image()
         components = looks.components(simulation)
+        boxes = golden_pictures.left_out_boxes(left_out, components, simulation.page, image.size)
         conditions = [golden_pictures.whole_picture(image.size, max_level_difference,
-                                                    max_changed_pixels)]
+                                                    max_changed_pixels, boxes)]
         conditions += [golden_pictures.condition_of(area, components, simulation.page, image.size)
                        for area in areas]
         return image, self._pictures.notes(), conditions
