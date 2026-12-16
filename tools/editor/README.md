@@ -279,7 +279,7 @@ The command stops, leaving the Nextion Editor open, if the project shown is not 
 `tools/editor/catalog_variants.py` catalogs every attribute the Nextion Editor shows, for every component type. Run the script with the tool's Python, from nxwright's folder. A run takes about two hours: twelve projects at about eleven minutes each.
 
 1. The script builds the every-component project from `tests/fixtures/every-component` with nxwright, then opens and catalogs it.
-2. The Attribute panel only shows the attributes that apply under the current choices, so variants of the project come next. Variant k sets every choice attribute of every component to choice k, where the attribute's hint lists a choice k. Each variant is catalogued with `--known`.
+2. The Attribute panel only shows the attributes that apply under the current choices, so variants of the project come next. Variant k sets every choice attribute of every component to choice k, where the attribute's hint lists a choice k. Each variant is catalogued with `--known`. If the Nextion Editor refuses a variant, the script skips it and records the reason in `skipped.json`.
    - Only the choice attributes shown in the project as built are varied. A choice attribute that appears only in a variant, such as `pic` once `sta` is "image", keeps its value in every variant.
 3. The catalogs are then merged with `catalog.py` and compared with nxwright's component defaults. `report.md` lists:
    - the attributes nxwright lists but the Nextion Editor never showed;
@@ -353,6 +353,7 @@ python tools/editor/release_pass.py catalog --old <old program> --new <new progr
 - The script runs `catalog_variants.py` on each release in turn, named `release-old` and `release-new`, and each run takes about two hours. See [Every attribute of every type](#every-attribute-of-every-type) for what `catalog_variants.py` does. For the TJC Editor, it builds its project on the TJC8048X570 instead of the NX8048P070.
 - Each release's catalogs, and the log of its run, are written to `old` and `new` in the output folder.
 - `report.md` in the output folder lists the component types and the attributes added or removed. For an attribute both releases show, it also lists a changed hint, a changed list of choices, and a name that changed colour.
+- If `catalog_variants.py` skipped a variant under either release, `report.md` lists that variant before the differences, because an attribute that only that variant shows may be reported wrongly, or not at all.
 
 ### The screen models of two releases
 

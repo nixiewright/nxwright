@@ -37,6 +37,8 @@ Each comparison writes a `report.md`, which lists these findings about the new r
 - **The screen models:** models that nxwright's table of screen models lacks, models the new release lacks, and models the new release lists at another size.
 - **The files:** the files that changed in the new release. A change to `model0.sa` or `model1.sa` suggests that the screen models changed.
 
+If the catalogs report lists skipped variants, run the catalog comparison again, into a new output folder.
+
 If the screen models report gives an error instead, the comparison could not read the device settings of one of the releases. Open that release's device settings by hand, with the Device button on its toolbar, and compare each series' models with nxwright's table.
 
 ## 4. Deal with each finding

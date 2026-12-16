@@ -551,7 +551,7 @@ def catalog(old: Path, new: Path, output: Path) -> str:
     Editor does not run, because its catalog would have nothing to be
     compared with."""
     output.mkdir(parents=True)
-    merged, stopped = {}, []
+    merged, skipped, stopped = {}, {}, []
     for side, program in (("old", old), ("new", new)):
         folder = output / side
         folder.mkdir()
@@ -569,24 +569,37 @@ def catalog(old: Path, new: Path, output: Path) -> str:
         # the exit code.
         if (folder / "merged.json").is_file():
             merged[side] = json.loads((folder / "merged.json").read_text(encoding="utf-8"))
+            skipped[side] = json.loads((folder / "skipped.json").read_text(encoding="utf-8"))
         else:
             stopped.append("The %s Editor's catalog was not written. catalog_variants.py exited "
                            "with %d, and its output is in %s/catalog_variants.log."
                            % (side, done.returncode, side))
             break
     found = compare_catalogs(merged["old"], merged["new"]) if not stopped else None
-    text = catalog_report(old, new, found, stopped)
+    text = catalog_report(old, new, found, stopped, skipped)
     (output / "report.md").write_text(text, encoding="utf-8", newline="\n")
     return text
 
 
-def catalog_report(old: Path, new: Path, found: list, stopped: list) -> str:
+def catalog_report(old: Path, new: Path, found: list, stopped: list, skipped: dict) -> str:
     """Returns the report of the catalog comparison of the Editors `old` and
-    `new`. The report lists the ListedDifferences `found`. If a catalog was
-    not written, the report has the lines of `stopped` instead."""
+    `new`. If a catalog was not written, the report gives the lines of
+    `stopped` and nothing else. Otherwise it lists the variants that either
+    Editor refused, then the ListedDifferences `found`. `skipped` gives those
+    variants for each side, as {side: {variant: reason}}."""
     lines = ["# The catalogs of two releases", "", "The old Editor: %s" % old, "",
              "The new Editor: %s" % new, ""]
-    return "\n".join(lines + (stopped or _difference_lines(found))) + "\n"
+    if stopped:
+        return "\n".join(lines + stopped) + "\n"
+    refused = ["- %s, under the %s Editor: %s" % (variant, side, why)
+               for side in ("old", "new") for variant, why in skipped.get(side, {}).items()]
+    if refused:
+        lines += ["These variants were skipped, so an attribute that only they show may be "
+                  "reported wrongly, or not at all:", ""] + refused + [""]
+    differences = _difference_lines(found)
+    if refused and not found:
+        differences = ["Nothing else differs."]
+    return "\n".join(lines + differences) + "\n"
 
 
 def _difference_lines(found: list) -> list:

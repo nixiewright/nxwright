@@ -158,16 +158,21 @@ class CatalogRunTest(unittest.TestCase):
     def setUp(self):
         self.output = Path(tempfile.mkdtemp()) / "catalog"
 
-    def run_catalog(self, catalogs: dict) -> tuple:
-        """Runs the comparison, each side's catalog_variants.py writing
-        `catalogs`[side] as its merged.json, or nothing for a side not
-        given. Returns (the report, the sides run, the Editor commands)."""
+    def run_catalog(self, catalogs: dict, skipped: dict = None) -> tuple:
+        """Runs the comparison with a stand-in for each side's
+        catalog_variants.py. For a side in `catalogs`, the stand-in writes
+        `catalogs`[side] as merged.json, and `skipped`[side] as skipped.json,
+        or an empty skipped.json if `skipped` has no entry for that side. For
+        any other side, the stand-in writes nothing and exits with 1.
+        Returns (the report, the sides run, the Editor commands)."""
         sides, commands = [], []
 
         def catalog_variants(command, env, **_):
             side = Path(command[2]).name
             sides.append((side, env["NXWRIGHT_EDITOR_NAME"]))
             if side in catalogs:
+                (Path(command[2]) / "skipped.json").write_text(
+                    json.dumps((skipped or {}).get(side, {})), encoding="utf-8")
                 (Path(command[2]) / "merged.json").write_text(json.dumps(catalogs[side]),
                                                              encoding="utf-8")
             return subprocess.CompletedProcess(command, 0 if side in catalogs else 1)
@@ -184,6 +189,16 @@ class CatalogRunTest(unittest.TestCase):
         self.assertEqual(commands, [("quit",), ("quit",)])
         self.assertIn("- `chart`: type added", text)
         self.assertEqual((self.output / "report.md").read_text(encoding="utf-8"), text)
+
+    def test_a_skipped_variant_is_listed_in_the_report(self):
+        # The two catalogs are the same, but the new Editor's lacks variant 8,
+        # so an attribute that only variant 8 shows would be missing from it.
+        # The report must list the variant, and must not say "Nothing differs."
+        catalogs = {"old": {"text": {}}, "new": {"text": {}}}
+        text, _, _ = self.run_catalog(catalogs, {"new": {"choice 8": "the Editor refused it"}})
+        self.assertIn("- choice 8, under the new Editor: the Editor refused it", text)
+        self.assertNotIn("Nothing differs.", text)
+        self.assertIn("Nothing else differs.", text)
 
     def test_without_the_old_catalog_the_new_editor_is_not_run(self):
         text, sides, _ = self.run_catalog({"new": {"chart": {}}})

@@ -1,26 +1,28 @@
 """Catalogs every attribute the Editor shows, for every component type: the
 every-component project as nxwright builds it, then its variants, each with
 its choice attributes set to one choice. Merges the catalogs, compares them
-with nxwright's component defaults, and writes a report (README.md). Last, it
+with nxwright's component defaults, and writes a report (report.md). Last, it
 checks that none of nxwright's own descriptions of attributes equals an
 Editor's hint, and says which do.
 
     python tools/editor/catalog_variants.py [folder]
 
 Run it with the tool's own Python, from nxwright's folder. It writes the
-projects, the catalogs, `merged.json`, and `report.md` in `folder`, by
-default `tools/editor/build/catalog`, which git ignores: they hold the
-Editor's hints, which are not nxwright's to publish. It deletes nothing. It
-holds the dedicated Editor for its run, as `catalog-variants-<its process
-ID>` (editor.py hold), and stops at once when another holds it.
+projects, the catalogs, `merged.json`, `skipped.json`, and `report.md` to
+`folder`, by default `tools/editor/build/catalog`. git ignores that folder,
+because the files contain the Editor's hints, which are not nxwright's to
+publish. It deletes nothing. For its run, it holds the dedicated Editor as
+`catalog-variants-<its process ID>` (editor.py hold), and stops at once if
+someone else holds it.
 
 The Attribute panel shows only the attributes that apply under the current
 choices, such as `pic` once a text's `sta` is "image". So variant k sets every
 choice attribute of every component to its choice k, where it has one. The
-first catalog is read in full; each variant's is read with `--known`, which
-skips the clicks for hints read already. A variant the Editor refuses to open
-is reported and skipped. A project or catalog already in the folder, left by a run
-that stopped, is used as it is: remove it to make it again.
+first catalog is read in full. Each variant's catalog is read with
+`--known`, which skips the clicks for hints already read. If the Editor
+refuses a variant, the run skips that variant and records the reason in
+`skipped.json`. A project or catalog that a stopped run left in the folder is
+used as it is. Delete one to have the script make it again.
 """
 import json
 import os
@@ -72,7 +74,7 @@ def main(arguments: list) -> int:
         print(held.stderr.strip(), file=sys.stderr)
         return 1
     try:
-        catalogs = _all_catalogs(folder, project)
+        catalogs, skipped = _all_catalogs(folder, project)
     finally:
         released = _editor("release", HOLDER)
         if released.returncode != 0:
@@ -86,6 +88,10 @@ def main(arguments: list) -> int:
     merged = merge(catalogs)
     defaults = tomllib.loads(DEFAULTS_FILE.read_text(encoding="utf-8"))
     comparison = compare(merged, defaults_catalog, defaults)
+    # release_pass.py reads both files once merged.json exists, so
+    # skipped.json is written first.
+    (folder / "skipped.json").write_text(json.dumps(skipped, ensure_ascii=False, indent=2),
+                                         encoding="utf-8")
     (folder / "merged.json").write_text(json.dumps(
         {name: {attribute: vars(seen) for attribute, seen in attributes.items()}
          for name, attributes in merged.items()}, ensure_ascii=False, indent=2),
@@ -100,14 +106,16 @@ def main(arguments: list) -> int:
     return 1 if copied else 0
 
 
-def _all_catalogs(folder: Path, project: Path):
-    """Catalogs the every-component project, then each variant of it, and
-    returns the catalogs, the project's first; None when the project itself
-    could not be catalogued."""
-    defaults_catalog = _catalog(project, folder / "defaults.json", "defaults", None)
-    if defaults_catalog is None:
-        return None
-    catalogs = [defaults_catalog]
+def _all_catalogs(folder: Path, project: Path) -> tuple:
+    """Catalogs the every-component project, then each variant of it.
+    Returns a pair: the catalogs, with the project's own catalog first, and
+    the variants the Editor refused, as {variant: reason}. If the project
+    itself could not be catalogued, the catalogs returned are None."""
+    try:
+        defaults_catalog = _catalog(project, folder / "defaults.json", "defaults", None)
+    except EditorRefused:
+        return None, {}
+    catalogs, skipped = [defaults_catalog], {}
     for choice in range(most_choices(merge(catalogs)) + 1):
         settings = variant_settings(merge([defaults_catalog]), defaults_catalog, choice)
         if not settings:
@@ -121,10 +129,11 @@ def _all_catalogs(folder: Path, project: Path):
         _build(dump, variant)
         known = folder / "known.json"
         known.write_text(json.dumps(_known(catalogs)), encoding="utf-8")
-        catalog = _catalog(variant, folder / ("choice-%d.json" % choice), name, known)
-        if catalog is not None:
-            catalogs.append(catalog)
-    return catalogs
+        try:
+            catalogs.append(_catalog(variant, folder / ("choice-%d.json" % choice), name, known))
+        except EditorRefused as refused:
+            skipped[name] = str(refused)
+    return catalogs, skipped
 
 
 def _build(dump: Path, project: Path):
@@ -161,12 +170,17 @@ def _with_tjc_mark(page: str) -> str:
     return "\n".join(lines)
 
 
-def _catalog(project: Path, file: Path, variant: str, known: Path):
-    """Opens `project` in the dedicated Editor and catalogs it into `file`.
-    Returns the catalog, or None when the Editor refused it, saying why. The
-    two commands run as HOLDER's, whose hold keeps anyone else's from
-    opening another project in between; the catalog must still name the copy
-    opened, or the run stops."""
+class EditorRefused(Exception):
+    """Raised when the Editor refuses to open or catalog a project. Its
+    message gives the reason."""
+
+
+def _catalog(project: Path, file: Path, variant: str, known: Path) -> dict:
+    """Opens `project` in the dedicated Editor, catalogs it into `file`, and
+    returns the catalog. When the Editor refuses the project, prints why and
+    raises EditorRefused. The two commands run under HOLDER's hold, which
+    keeps other holders from opening another project between them. Even so,
+    if the catalog gives a project other than the copy opened, the run stops."""
     if file.exists():
         # Left by an earlier run, which stopped later on.
         print("Reusing %s" % file)
@@ -178,7 +192,7 @@ def _catalog(project: Path, file: Path, variant: str, known: Path):
         done = _editor(*command, "--as", HOLDER)
         if done.returncode != 0:
             print("Skipped %s: %s" % (variant, done.stderr.strip()), file=sys.stderr)
-            return None
+            raise EditorRefused(done.stderr.strip())
         opened = opened or done.stdout.strip().removeprefix("Opened ")
     catalog = json.loads(file.read_text(encoding="utf-8"))
     if catalog["project"] != opened:
