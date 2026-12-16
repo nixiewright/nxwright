@@ -453,6 +453,10 @@ First public release.
 
 ## VS Code extension
 
+### [0.3.23] - 2026-12-16
+
+- The extension now comes with version 7.8.6 of the semver library, which fixes a regular expression denial of service (ReDoS).
+
 ### [0.3.22] - 2026-12-07
 
 - You can now move a project between Nextion and TJC screens, from the Project section or with the command Switch to a screen of the other brand. The extension now needs nxwright 0.6.16 or later.
