@@ -1,0 +1,267 @@
+[page]
+name = "page0"
+type = "page"
+x = 0
+y = 0
+w = 240
+h = 320
+sta = 1
+bco = 65535
+
+[[component]]
+name = "l1"
+type = "text"
+x = 2
+y = 0
+w = 76
+h = 24
+txt = "1"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "h1"
+type = "hotspot"
+x = 15
+y = 32
+w = 50
+h = 60
+
+[[component]]
+name = "l2"
+type = "text"
+x = 82
+y = 0
+w = 76
+h = 24
+txt = "2"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "a2"
+type = "text"
+x = 85
+y = 30
+w = 30
+h = 30
+txt = ""
+pco = 0
+sta = 1
+bco = 63488
+
+[[component]]
+name = "h2"
+type = "hotspot"
+x = 105
+y = 48
+w = 30
+h = 30
+
+[[component]]
+name = "b2"
+type = "text"
+x = 125
+y = 66
+w = 30
+h = 30
+txt = ""
+pco = 0
+sta = 1
+bco = 31
+
+[[component]]
+name = "l3"
+type = "text"
+x = 162
+y = 0
+w = 76
+h = 24
+txt = "3"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "a3"
+type = "text"
+x = 165
+y = 30
+w = 30
+h = 30
+txt = ""
+pco = 0
+sta = 1
+bco = 63488
+
+[[component]]
+name = "h3"
+type = "hotspot"
+x = 185
+y = 48
+w = 30
+h = 30
+
+[[component]]
+name = "b3"
+type = "text"
+x = 205
+y = 66
+w = 30
+h = 30
+txt = ""
+pco = 0
+sta = 1
+bco = 31
+
+[[component]]
+name = "l4"
+type = "text"
+x = 2
+y = 106
+w = 76
+h = 24
+txt = "4"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "c4"
+type = "text"
+x = 5
+y = 136
+w = 40
+h = 40
+txt = ""
+pco = 0
+sta = 1
+bco = 65504
+
+[[component]]
+name = "d4"
+type = "text"
+x = 30
+y = 161
+w = 40
+h = 40
+txt = ""
+pco = 0
+sta = 1
+bco = 2047
+
+[[component]]
+name = "l5"
+type = "text"
+x = 82
+y = 106
+w = 76
+h = 24
+txt = "5"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "c5"
+type = "text"
+x = 85
+y = 136
+w = 40
+h = 40
+txt = ""
+pco = 0
+sta = 1
+bco = 65504
+
+[[component]]
+name = "d5"
+type = "text"
+x = 110
+y = 161
+w = 40
+h = 40
+txt = ""
+pco = 0
+sta = 1
+bco = 2047
+
+[[component]]
+name = "l6"
+type = "text"
+x = 162
+y = 106
+w = 76
+h = 24
+txt = "6"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "r6"
+type = "radio"
+x = 175
+y = 138
+w = 50
+h = 50
+bco = 0
+val = 0
+
+[[component]]
+name = "l7"
+type = "text"
+x = 2
+y = 212
+w = 76
+h = 24
+txt = "7"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "c7"
+type = "text"
+x = 5
+y = 242
+w = 40
+h = 40
+txt = ""
+pco = 0
+sta = 1
+bco = 65504
+
+[[component]]
+name = "d7"
+type = "text"
+x = 30
+y = 267
+w = 40
+h = 40
+txt = ""
+pco = 0
+sta = 1
+bco = 2047
+
+[[component]]
+name = "l8"
+type = "text"
+x = 82
+y = 212
+w = 76
+h = 24
+txt = "8"
+pco = 0
+sta = 1
+bco = 65535
+
+[[component]]
+name = "h8"
+type = "hotspot"
+x = 95
+y = 244
+w = 50
+h = 60

@@ -1801,6 +1801,8 @@ class Simulation:
             # Its `val` places a slider's knob again, even storing the value it
             # had (_slide).
             self._knobs.pop(head, None)
+        # The box is read here, because hiding the component, below, ends its slide.
+        hid = self._hidden_box(name, value, before, machine.values)
         if self.page is not None and name.startswith("vis "):
             # Code hiding or showing a component puts it in its place at
             # once; `vis 255` puts every one. A move does not end its slide.
@@ -1837,6 +1839,13 @@ class Simulation:
                 painted.append(("left", head, left))
             if not painted or painted[-1] != ("redraw", shown):
                 painted.append(("redraw", shown))
+        elif hid is not None:
+            # When code hides a component, the page's background comes back
+            # in its box, the same as where a moved component was.
+            machine.values.setdefault("painted", []).append(("left", name[4:], hid))
+        elif name == "vis 255" and value == 0 and self.page is not None:
+            # Hiding every component draws the page again, alone (assumed).
+            machine.values.setdefault("painted", []).append(("redraw", self.page))
         if name in _TIME_PARTS:
             self._set_time(name, value)
         if name == "recmod":
@@ -2046,6 +2055,32 @@ class Simulation:
             return None
         box[attribute] = before
         return tuple(box[key] for key in _PLACE_KEYS)
+
+    def _hidden_box(self, name: str, value, before, values: dict):
+        """The box (x, y, w, h) of the component that code hid by storing
+        `value` in `name`, so that the drawing can bring the page's
+        background back there. `before` is what `name` held, and `values`
+        are the page's. Real screens and the Nextion Editor's simulator bring
+        the background back (tests/fixtures/drawing-again-by-series/).
+
+        None when the store hid no component, which is the case for:
+          - a `vis` that shows a component, or that applies to every
+            component;
+          - a component that has no place on the page shown;
+          - a component that is already hidden;
+          - a component that slides in, or waits its turn to, because it
+            is drawn where it slides."""
+        if not name.startswith("vis ") or value != 0 or self.page is None:
+            return None
+        component = name[4:]
+        if component == self.page or component not in self.pages[self.page].placed:
+            return None
+        if not (values.get("vis 255", 1) if before is None else before):
+            return None
+        if self._opening.place(component, self.clock) is not None:
+            return None
+        box = tuple(values.get("%s.%s" % (component, key)) for key in _PLACE_KEYS)
+        return box if all(isinstance(side, int) for side in box) else None
 
     def _changed(self, component: str):
         """Has a component the simulation itself changed drawn again."""
@@ -3429,9 +3464,10 @@ _TRIMMED = tuple(LOGGED) + ("waveform",)
 # How many entries of what was painted a page keeps, at most: the oldest
 # painting of a page drawn on more often, without a `cls`, is forgotten.
 _MOST_PAINTED = 5000
-# The entries of "painted" that draw a component again, rather than paint:
-# ("left", component, box) marks the box a component code moved or resized
-# left, which the drawing gives the page's background back.
+# The entries of "painted" that draw a component again, rather than paint.
+# Among them, ("left", component, box) marks the box that a component left
+# when code moved, resized, or hid it. The drawing brings the page's
+# background back in that box.
 _DRAWING_AGAIN = ("redraw", "left", "ref", "ref_stop", "ref_star")
 # A component's place on the page.
 _PLACE_KEYS = ("x", "y", "w", "h")

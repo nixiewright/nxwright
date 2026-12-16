@@ -242,6 +242,9 @@ A component is drawn again over the painting when the code changes it, even to t
 
 When a component is drawn again, it shows on the page's own background, and what drawing commands painted under it disappears. On a page without a background, the component shows over what the screen showed when the page opened. The components it overlaps are drawn again with it, and those they overlap in turn, and so on, in ID order.
 
+Basic, Enhanced, and Discovery screens, and TJC's T0, K0, and T1 screens, draw a component again differently. They draw it alone, over what the screen shows, so the page's background does not come back under it, and what drawing commands painted around it stays. The components it overlaps are not drawn again. A hotspot draws nothing, so a `ref` on a hotspot leaves the screen as it is.
+
+- On every screen, when `vis` hides a component, the page's background comes back where the component was, and the simulator draws the components in that area again, and those they overlap in turn.
 - When your code moves or resizes a component, the page's background comes back where the component was. The simulator draws the components in that area again, and those they overlap in turn. A `move` does the same at each of its steps, about every 16 ms, so the background comes back all along its path.
 - Between `ref_stop` and `ref_star`, a component your code changes keeps showing as it was until `ref_star`. So does a component that `vis` hides. A component that `vis` shows appears at once.
 - When your code changes page between `ref_stop` and `ref_star`, the page before keeps showing. Your code runs on the new page meanwhile, and a touch goes to the new page's components. `ref_star` shows the new page, with what your code painted on it, and starts its [opening effects](#opening-effects).

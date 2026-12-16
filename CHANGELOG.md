@@ -4,6 +4,11 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.32] - 2026-12-16
+
+- On Basic, Enhanced, Discovery, and TJC's T0, K0, and T1 screens, the simulator no longer erases what was painted around a component drawn again.
+- The simulator now brings the page's background back where `vis` hides a component.
+
 ### [0.6.31] - 2026-12-15
 
 - `nxwright upload` no longer warns that uploading to a TJC screen is experimental, because it has now been tested on a real TJC3224T022.

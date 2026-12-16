@@ -341,6 +341,23 @@ its components, as the Editor's simulator drew it after a `fill`
 before it is cut, so the screen as the page found it shows under its
 components, as in that simulator (page35).
 
+The screens of the Intelligent and Edge series draw again as above. On
+the Basic, Enhanced, and Discovery series, a component drawn again is
+drawn alone, over what the screen shows. The page's background does not
+come back under it, and no other component is drawn again, so drawing a
+hotspot again leaves the screen as it is.
+
+On every series, a component that `vis` hides leaves the mark ("left",
+component, box). The page's background comes back in that box, and the
+components linked to the box are drawn again. On the Intelligent and
+Edge series, the background also comes back under the boxes of those
+components, the same as for the box a moved component left. On the
+Basic, Enhanced, and Discovery series, it comes back only in the hidden
+component's box. Code cannot move a component on those series. Real screens
+of the Basic, Discovery, and Intelligent series, and the Nextion
+Editor's simulator on each series, drew both cases this way
+(tests/fixtures/drawing-again-by-series/).
+
 Between `ref_stop` and `ref_star`, a component code changes keeps showing
 as it was, and one `vis` hides keeps showing, until `ref_star`; one `vis`
 shows is drawn at once. A page change meanwhile leaves the page before
@@ -348,8 +365,9 @@ showing until `ref_star`, which draws the new page with what its code
 painted (the simulation's drawing_inputs). The Editor's simulator showed
 it so (tests/fixtures/drawing-assumptions/, page7 and page30). A
 component that is not shown is not drawn again, and what was painted
-where it is stays, as the Editor's simulator showed for a hidden text
-that code set and moved (page37).
+where it is stays, as the Nextion Editor's simulator showed for a text
+that was hidden before drawing commands painted over it, then set and
+moved by code (page37).
 
 What drawing commands paint is drawn pixel by pixel. `fill` fills its
 rectangle, and `draw` outlines one from corner to corner, both included. A
@@ -432,6 +450,10 @@ class DrawingResources:
         always None); raises NxwrightError when the file cannot be read;
       - encoding: the project's character encoding;
       - rotation: the screen's rotation, in degrees;
+      - series: the letter of the screen's series, such as "T", or None
+        for a screen nxwright does not know. The series decides how a
+        component is drawn again (SERIES_DRAWING_AGAIN_ALONE), and a screen
+        nxwright does not know is drawn the same way as an Intelligent one;
       - opaque_pictures: whether the screen stores the folder's pictures
         without alpha, so that their transparent parts show white. The
         Nextion Editor's simulator showed this on an Enhanced screen, while
@@ -443,6 +465,7 @@ class DrawingResources:
     recorded, so nothing is reused."""
     encoding = "iso-8859-1"
     rotation = 0
+    series = None
     opaque_pictures = False
 
     def start_recording(self) -> bool:
@@ -615,6 +638,7 @@ def _paint_commands(drawing: dict, components: list, placed: dict, resources, pa
     painter = ComponentPainter(drawing, page, resources)
     commands = CommandPainter(painter)
     with_background = not _page_without_background(page.values, resources)
+    alone = resources.series in SERIES_DRAWING_AGAIN_ALONE
 
     def redraw(redrawn: list):
         # A component's earlier drawing goes: what lies under it shows, and
@@ -652,15 +676,18 @@ def _paint_commands(drawing: dict, components: list, placed: dict, resources, pa
 
     def uncover(box: dict, marked=None):
         # The page's own background comes back under `box`, and under the
-        # box of each component linked to it by overlaps, then those are
-        # drawn again whole, in ID order: what was painted there goes. On a
-        # page without one, the screen as the page found it comes back
-        # there instead, which the panel keeps.
+        # box of each component linked to `box` by overlaps. Then those
+        # components are drawn again whole, in ID order, so that what was
+        # painted there goes. On a page without a background, a "backdrop"
+        # shape brings back the screen as the page found it instead. On the
+        # series in SERIES_DRAWING_AGAIN_ALONE, the background comes back
+        # under `box` alone, and the linked components are still drawn again.
         met = linked(box, marked)
-        boxes = []
-        for each in [box] + [_place_of(component) for component in met]:
-            if each not in boxes:
-                boxes.append(each)
+        boxes = [box]
+        if not alone:
+            for each in (_place_of(component) for component in met):
+                if each not in boxes:
+                    boxes.append(each)
         for each in boxes:
             shown = part_within(each, painter.box)
             if shown is None:
@@ -679,6 +706,8 @@ def _paint_commands(drawing: dict, components: list, placed: dict, resources, pa
         elif name == page.name:
             # The page drawn again draws every component again.
             redraw(list(placed.values()))
+        elif name in placed and alone:
+            redraw([placed[name]])
         elif name in placed:
             uncover(_place_of(placed[name]), placed[name])
 
@@ -699,6 +728,11 @@ def _paint_commands(drawing: dict, components: list, placed: dict, resources, pa
             waiting = []
         else:
             commands.paint(command, arguments, spacing)
+
+
+# The Basic, Enhanced, and Discovery series. When their screens draw a
+# component again, they draw it alone, over what they show.
+SERIES_DRAWING_AGAIN_ALONE = ("T", "K", "F")
 
 
 def _place_of(component) -> dict:

@@ -2,6 +2,7 @@
 fonts, and the language server's nxwright/pageDrawing request."""
 import base64
 import json
+import math
 import tempfile
 import tomllib
 from pathlib import Path
@@ -577,6 +578,48 @@ class PaintedTest(unittest.TestCase):
                 self.assertEqual({shape["kind"] for shape in shapes[after + 1:]
                                   if shape["component"] == "page"},
                                  {"colour"} if sta else {"backdrop"})
+
+    def test_drawn_again_by_series(self):
+        # The cases follow what real screens drew
+        # (fixtures/drawing-again-by-series/). On the Basic, Enhanced, and
+        # Discovery series, a component drawn again is drawn alone, over what
+        # was painted, and a hotspot draws nothing. On the Intelligent and
+        # Edge series, the page's background comes back under the component
+        # and under those it meets, which are drawn again too.
+        # On every series, a hidden component leaves the page's background in
+        # its box, and the components it meets are drawn again. On the Basic,
+        # Enhanced, and Discovery series, only the hidden component's box gets
+        # the background back.
+        page = Component("page", "page", {"x": 0, "y": 0, "w": 100, "h": 50, "sta": 1,
+                                          "bco": 0xffff})
+        spot = component("m", "hotspot", x=0, y=0, w=20, h=20)
+        a = component("a", "text", x=30, y=0, w=20, h=20, sta=1, bco=0xf800, font=0, txt="")
+        b = component("b", "text", x=40, y=10, w=20, h=20, sta=1, bco=0x001f, font=0, txt="")
+        fill = ("fill", 0, 0, 90, 50, 0x07e0)
+        for series, painted, drawn in (
+                ("T", [fill, ("ref", "1")], []),
+                ("T", [fill, ("ref", "2")], [("a", 30, 0, 20, 20)]),
+                ("T", [fill, ("redraw", "a")], [("a", 30, 0, 20, 20)]),
+                ("T", [fill, ("left", "a", (30, 0, 20, 20))],
+                 [("page", 30, 0, 20, 20), ("b", 40, 10, 20, 20)]),
+                ("K", [fill, ("redraw", "a")], [("a", 30, 0, 20, 20)]),
+                ("F", [fill, ("ref", "1")], []),
+                ("P", [fill, ("ref", "1")], [("page", 0, 0, 20, 20)]),
+                ("P", [fill, ("redraw", "a")],
+                 [("page", 30, 0, 20, 20), ("page", 40, 10, 20, 20), ("a", 30, 0, 20, 20),
+                  ("b", 40, 10, 20, 20)]),
+                ("P", [fill, ("left", "a", (30, 0, 20, 20))],
+                 [("page", 30, 0, 20, 20), ("page", 40, 10, 20, 20), ("b", 40, 10, 20, 20)]),
+                ("E", [fill, ("ref", "1")], [("page", 0, 0, 20, 20)]),
+                (None, [fill, ("ref", "1")], [("page", 0, 0, 20, 20)])):
+            with self.subTest(series=series, painted=painted):
+                resources = Resources()
+                resources.series = series
+                hidden = {"a"} if painted[-1][0] == "left" else ()
+                shapes = draw_page([page, spot, a, b], resources, painted, hidden=hidden)["shapes"]
+                after = next(index for index, shape in enumerate(shapes) if shape["w"] == 90)
+                self.assertEqual([(shape["component"], shape["x"], shape["y"], shape["w"],
+                                   shape["h"]) for shape in shapes[after + 1:]], drawn)
 
 
 class EditorPaintingTest(unittest.TestCase):
@@ -1316,6 +1359,62 @@ class EditorDrawingProbesTest(unittest.TestCase):
                                                          {"x": 0, "y": 0, "w": 800, "h": 480}, 12)
                      if not near_an_edge(x, y)]
         self.assertEqual(differing[:5], [], "%d pixels differ" % len(differing))
+
+
+class DrawnAgainBySeriesTest(unittest.TestCase):
+    """Compares nxwright's drawing of the probe in
+    fixtures/drawing-again-by-series/ with the Nextion Editor's simulator.
+    The probe is one page of eight cases, each in its own cell. It has a
+    source folder for the NX3224T024, of the Basic series, and one for the
+    NX8048P050, of the Intelligent series. The lower part of each cell is
+    painted green, then each case runs its instructions.
+    editor-<model>.png is what the Nextion Editor's simulator showed for
+    each model, cut to the screen. Real screens of the Basic, Discovery, and
+    Intelligent series showed the same cells.
+
+    The cases:
+    1. `ref` of a hotspot alone.
+    2. `ref` of a text that meets a hotspot. The hotspot also meets a
+       second text, which the first text does not meet.
+    3. `ref` of that hotspot.
+    4. `ref` of a text that meets a second text.
+    5. The same text given its `txt`.
+    6. `ref` of a radio, whose disc leaves its box's corners.
+    7. The same text hidden.
+    8. A hotspot hidden, then shown.
+
+    Every pixel is within 12 of the Nextion Editor's in each colour, except
+    on the radio's ring and its smoothed edges, which the test leaves out.
+    On a radio this large, nxwright's ring can differ from the Nextion
+    Editor's by up to a pixel."""
+    FOLDER = Path(__file__).resolve().parent / "fixtures" / "drawing-again-by-series"
+    # The top left corner of each cell's painted part, which is green.
+    CELLS = [(2 + 80 * (cell % 3), 26 + 106 * (cell // 3)) for cell in range(8)]
+    LINES = (["fill %d,%d,76,74,2016" % corner for corner in CELLS]
+             + ["ref h1", "ref a2", "ref h3", "ref c4", 'c5.txt=""', "ref r6", "vis c7,0",
+                "vis h8,0", "vis h8,1"])
+
+    def test_as_the_editor_draws_them(self):
+        for model in ("NX3224T024", "NX8048P050"):
+            with self.subTest(model=model):
+                simulation = Simulation(self.FOLDER / model)
+                for line in self.LINES:
+                    simulation.serial_input(line)
+                drawn = paint_drawing(screen_drawing(simulation))
+                screenshot = read_picture(
+                    (self.FOLDER / ("editor-%s.png" % model)).read_bytes())
+                radio = next(entry.values for entry in simulation.drawing_inputs().components
+                             if entry.name == "r6")
+                radius = radio["w"] / 2
+                centre = (radio["x"] + radius, radio["y"] + radius)
+
+                def on_the_ring(x: int, y: int) -> bool:
+                    away = math.hypot(x + 0.5 - centre[0], y + 0.5 - centre[1])
+                    return radius - 4.5 <= away <= radius + 1.5
+                differing = [(x, y) for x, y in differing_pixels(
+                    drawn, screenshot, {"x": 0, "y": 0, "w": drawn.width, "h": drawn.height}, 12)
+                             if not on_the_ring(x, y)]
+                self.assertEqual(differing[:5], [], "%d pixels differ" % len(differing))
 
 
 class TurnedCardFilesTest(unittest.TestCase):

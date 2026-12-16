@@ -621,14 +621,16 @@ on away.down:
     def test_what_is_painted_and_drawn_again(self):
         simulation = Simulation(self.root)
         simulation.press("paint")
-        # The button pressed is drawn again, then its event paints.
-        self.assertEqual(simulation.painted(), [("redraw", "paint"), ("fill", 0, 0, 50, 50, 63488)])
+        # The pressed button is drawn again. Then its event paints, and
+        # hides `sample`, which leaves the page's background in `sample`'s box.
+        self.assertEqual(simulation.painted(), [("redraw", "paint"), ("fill", 0, 0, 50, 50, 63488),
+                                                ("left", "sample", (0, 0, 100, 50))])
         self.assertEqual(simulation.hidden(), {"sample"})
         simulation.release()
         simulation.press("change")
         # A variable, with no place, is not drawn again; and sample's two
         # changes draw it again once.
-        self.assertEqual(simulation.painted()[2:], [("redraw", "paint"), ("redraw", "change"),
+        self.assertEqual(simulation.painted()[3:], [("redraw", "paint"), ("redraw", "change"),
                                                     ("redraw", "sample")])
         self.assertEqual(simulation.components()[1].values["txt"], "new")
 
@@ -643,11 +645,37 @@ on away.down:
         left = [("left", "sample", (0, 0, 100, 50)), ("left", "sample", (50, 0, 100, 50))]
         self.assertEqual(simulation.painted(), left + [("redraw", "sample")])
         # None for the place it holds, another attribute, or a component
-        # hidden or with no place.
+        # hidden or with no place. Hiding `sample` leaves its box too.
         for line in ("sample.x=50", 'sample.txt="moved"', "count.val=4", "vis sample,0",
                      "sample.x=0"):
             simulation.serial_input(line)
-        self.assertEqual([entry for entry in simulation.painted() if entry[0] == "left"], left)
+        self.assertEqual([entry for entry in simulation.painted() if entry[0] == "left"],
+                         left + [("left", "sample", (50, 40, 100, 50))])
+
+    def test_a_component_hidden_leaves_its_box(self):
+        # Hiding `sample` marks its box, so that the page's background comes
+        # back there. Real screens drew a hidden component that way
+        # (fixtures/drawing-again-by-series/). Hiding `sample` a second time
+        # adds no mark. Hiding every component draws the page again
+        # (assumed), which covers everything painted before, so the record
+        # forgets what was painted.
+        simulation = Simulation(self.root)
+        simulation.serial_input("fill 0,0,50,50,RED")
+        simulation.serial_input("vis sample,0")
+        simulation.serial_input("vis sample,0")
+        self.assertEqual(simulation.painted(), [("fill", 0, 0, 50, 50, 63488),
+                                                ("left", "sample", (0, 0, 100, 50))])
+        simulation.serial_input("vis 255,0")
+        self.assertEqual(simulation.painted(), [])
+        # A component that slides in, or waits its turn to, is drawn where
+        # it slides, so hiding it leaves no box.
+        self.page("second", [placed("slid", "text", 0, 0, effect=1, time=1000),
+                             placed("next", "text", 0, 100, effect=1, time=1000, first=1)])
+        simulation = Simulation(self.root)
+        simulation.serial_input("page second")
+        simulation.serial_input("vis slid,0")
+        simulation.serial_input("vis next,0")
+        self.assertEqual([entry for entry in simulation.painted() if entry[0] == "left"], [])
 
     def test_a_component_sliding_in_leaves_no_place(self):
         # It is drawn where its opening effect slides it, not at its `x`. The
