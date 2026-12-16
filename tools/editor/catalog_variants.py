@@ -28,6 +28,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 # Run as a script, so the folder above tools/ is put first on the import path.
@@ -38,14 +39,19 @@ from nxwright.project.attribute_descriptions import describe  # noqa: E402
 from nxwright.project.component_defaults import DEFAULTS_FILE  # noqa: E402
 from nxwright.project.device_settings import DeviceSettings  # noqa: E402
 from nxwright.project.new_project import write_new_project  # noqa: E402
-from nxwright.project.screen_models import model_named  # noqa: E402
+from nxwright.project.page_header import default_header_21  # noqa: E402
+from nxwright.project.screen_models import TJC, model_named  # noqa: E402
+from tools.editor.editor_brands import TJC_EDITOR, brand_driven  # noqa: E402
 from tools.editor.catalog import (compare, copied_hints, merge, most_choices,  # noqa: E402
                                   report_markdown, variant_settings, with_values)
 
-# The dump of a project holding one newly added component of each type, and
-# the settings tests/test_every_component.py builds it with.
+# The dump of a project with one newly added component of each type, and
+# the settings that tests/test_every_component.py builds it with. For the
+# TJC Editor, _build uses TJC_SETTINGS instead, on the TJC8048X570, the X5
+# model with the same size and diagonal as the NX8048P070.
 FIXTURE = NXWRIGHT_FOLDER / "tests" / "fixtures" / "every-component"
 SETTINGS = DeviceSettings(model_named("NX8048P070"), 180, "iso-8859-1")
+TJC_SETTINGS = DeviceSettings(model_named("TJC8048X570"), 180, "iso-8859-1")
 PAGE_FILE = Path("pages") / "00-page0.txt"
 EDITOR = Path(__file__).resolve().parent / "editor.py"
 # The holder whose hold keeps the dedicated Editor this run's: its own, so
@@ -122,10 +128,37 @@ def _all_catalogs(folder: Path, project: Path):
 
 
 def _build(dump: Path, project: Path):
-    """Builds `project` from a dump, unless an earlier run built it: nxwright
-    writes no project over another."""
-    if not project.exists():
+    """Builds `project` from the dump `dump`, unless an earlier run built
+    it, because nxwright does not write a project over another. The dump
+    comes from the Nextion Editor, so its pages carry the Nextion Editor's
+    mark, and the TJC Editor fails to load such a page. For the TJC Editor,
+    the function therefore builds the project for TJC_SETTINGS, from a copy
+    of the dump whose pages carry the TJC Editor's mark (_with_tjc_mark)."""
+    if project.exists():
+        return
+    if brand_driven() is not TJC_EDITOR:
         write_new_project(dump, SETTINGS, project)
+        return
+    with tempfile.TemporaryDirectory() as name:
+        copy = Path(name) / "dump"
+        shutil.copytree(dump, copy)
+        for page in (copy / "pages").glob("*.txt"):
+            page.write_text(_with_tjc_mark(page.read_text(encoding="utf-8")), encoding="utf-8")
+        write_new_project(copy, TJC_SETTINGS, project)
+
+
+def _with_tjc_mark(page: str) -> str:
+    """Returns `page`, the text of a page file of a dump, with the TJC
+    Editor's mark (page_header.default_header_21) in bytes 21 and 22 of the
+    page's header. The page file's `header_16` line gives the header from
+    byte 16 on."""
+    lines = page.split("\n")
+    for number, line in enumerate(lines):
+        if line.startswith("header_16 = "):
+            header = bytearray.fromhex(line[len("header_16 = "):])
+            header[5:7] = default_header_21(TJC)
+            lines[number] = "header_16 = " + header.hex()
+    return "\n".join(lines)
 
 
 def _catalog(project: Path, file: Path, variant: str, known: Path):

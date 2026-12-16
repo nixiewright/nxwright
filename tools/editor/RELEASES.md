@@ -27,7 +27,9 @@ python tools/editor/release_pass.py models --old <old program> --new <new progra
 python tools/editor/release_pass.py files --old <old folder> --new <new folder> <report.md>
 ```
 
-The round trip, catalog, and models comparisons start their own copies of the Nextion Editor, and leave yours alone. Each copy comes to the front while it runs, so do not use the computer until the comparison ends. Do not minimize the Nextion Editor either, because the Editor tool cannot drive a minimized one. The catalog comparison takes about two hours for each release, so plan ahead for it.
+The same commands compare two releases of the TJC Editor, whose program is `USART HMI.exe`.
+
+The round trip, catalog, and models comparisons start their own copies of the Nextion Editor or the TJC Editor, and leave yours alone. Each copy comes to the front while it runs, so do not use the computer until the comparison ends. Do not minimize those copies either, because the Editor tool cannot drive a minimized one. The catalog comparison takes about two hours for each release, so plan ahead for it.
 
 Each comparison writes a `report.md`, which lists these findings about the new release:
 

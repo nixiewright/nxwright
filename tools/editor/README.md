@@ -325,49 +325,50 @@ python tools/editor/latest_release.py tjc
 - The script exits with 0 when the server offers the tested version, and with 1 when it offers another. If the server rejects the request with an error such as 404 Not Found, or its answer cannot be read, the script exits with 2. It exits with 3 when the server cannot be reached: the connection fails or times out, the answer is cut off before its end, or the server answers with a server error, such as 502 Bad Gateway.
 - A GitHub workflow, `.github/workflows/release-check.yml`, checks both editors every Monday, and fails when either check exits with 1 or 2. A check that exits with 3 passes with a warning, because the server is usually down only for a short while, and next week's run checks again.
 
-The comparisons below show how a new release differs from the one nxwright is tested with. Run them with nxwright's own Python, from nxwright's folder. A run of the Nextion Editor 1.68.2 against itself has no findings in the round trip, catalog, or models report, so anything they find comes from the new release. See [RELEASES.md](RELEASES.md) for the steps to move nxwright to a new release.
+The comparisons below show how a new release of the Nextion Editor or the TJC Editor differs from the release of the same editor that nxwright is tested with. Run them with nxwright's own Python, from nxwright's folder. `release_pass.py` tells the two editors apart by the file names of their programs, and stops if the two programs belong to different editors. A run of the Nextion Editor 1.68.2 against itself has no findings in the round trip, catalog, or models report, so anything they find comes from the new release. See [RELEASES.md](RELEASES.md) for the steps to move nxwright to a new release.
 
 ### The round trip
 
-`tools/editor/release_pass.py round-trip` shows how a new Nextion Editor treats the projects nxwright builds, compared with the Nextion Editor nxwright is tested with:
+`tools/editor/release_pass.py round-trip` shows how a new release of an editor treats the projects nxwright builds, compared with the release nxwright is tested with:
 
 ```
 python tools/editor/release_pass.py round-trip --old <old program> --new <new program> <output folder>
 ```
 
-- The projects are the demo, a fixture of the tests, a project of one component of each type, and one small project for each screen series. `tools/editor/round_trip/` contains their pictures and sound, which nothing else uses.
-- Each Nextion Editor, named `release-old` or `release-new`, opens each project, compiles it in its simulator, and saves it. A step that fails is tried once more, in a fresh Nextion Editor.
+- The projects are the demo, a fixture of the tests, one small project for each screen series, and the every-component project, which has one component of each type. `tools/editor/round_trip/` contains their pictures and sound, which nothing else uses.
+- For the TJC Editor, all the projects are for TJC screens. The demo, the fixture, and the every-component project are made for Nextion screens, so the script moves each of them to the X5 model of the same size and diagonal. The small projects cover each TJC series.
+- Each release, named `release-old` or `release-new`, opens each project, compiles it in its simulator, and saves it. A step that fails is tried once more, in a fresh copy of the editor.
 - The script then extracts each saved project into a new folder, and compares it with the project as nxwright built it, extracted the same way: the folders file by file, and the project files block by block.
-- `report.md` in the output folder lists what the old Nextion Editor's save changes, then the findings: what only the new Nextion Editor changes.
-- The Nextion Editor comes to the front during each `open` and `simulate`, so the run is best left to itself.
+- `report.md` in the output folder lists what the old release's save changes, then the findings: what only the new release changes.
+- The editor comes to the front during each `open` and `simulate`, so the run is best left to itself.
 
-### The catalogs of two Nextion Editors
+### The catalogs of two releases
 
-`tools/editor/release_pass.py catalog` shows how the Attribute panel of a new Nextion Editor differs from the old one's:
+`tools/editor/release_pass.py catalog` shows how the Attribute panel of a new release differs from the old one's:
 
 ```
 python tools/editor/release_pass.py catalog --old <old program> --new <new program> <output folder>
 ```
 
-- The script runs `catalog_variants.py` on each Nextion Editor in turn, named `release-old` and `release-new`. Each run takes about two hours. See [Every attribute of every type](#every-attribute-of-every-type) for what `catalog_variants.py` does.
-- Each Nextion Editor's catalogs, and the log of its run, are written to `old` and `new` in the output folder.
-- `report.md` in the output folder lists the component types and the attributes added or removed. For an attribute both Nextion Editors show, it also lists a changed hint, a changed list of choices, and a name that changed colour.
+- The script runs `catalog_variants.py` on each release in turn, named `release-old` and `release-new`, and each run takes about two hours. See [Every attribute of every type](#every-attribute-of-every-type) for what `catalog_variants.py` does. For the TJC Editor, it builds its project on the TJC8048X570 instead of the NX8048P070.
+- Each release's catalogs, and the log of its run, are written to `old` and `new` in the output folder.
+- `report.md` in the output folder lists the component types and the attributes added or removed. For an attribute both releases show, it also lists a changed hint, a changed list of choices, and a name that changed colour.
 
-### The screen models of two Nextion Editors
+### The screen models of two releases
 
-`tools/editor/release_pass.py models` compares each Nextion Editor's list of screen models with nxwright's table of them, `nxwright/project/screen_models.py`:
+`tools/editor/release_pass.py models` compares each release's list of screen models with nxwright's table of that editor's screen models, in `nxwright/project/screen_models.py`:
 
 ```
 python tools/editor/release_pass.py models --old <old program> --new <new program> <output folder>
 ```
 
-- Each Nextion Editor, named `release-old` or `release-new`, opens a small project, and lists the screen models it offers with the tool's `models` command. The lists are written to `old.json` and `new.json` in the output folder.
-- `report.md` in the output folder lists, for each Nextion Editor, the models missing from nxwright's table, and the table's models that Nextion Editor does not list. If a table's model is missing from a Nextion Editor, and that Nextion Editor lists one other model of the same series and diagonal at another size, the report lists that other model as resized.
-- If one Nextion Editor's list cannot be read, the report gives the error, and the other's list is still compared.
+- Each release, named `release-old` or `release-new`, opens a small project, and lists the screen models it offers with the tool's `models` command. The lists are written to `old.json` and `new.json` in the output folder.
+- `report.md` in the output folder lists, for each release, the models missing from nxwright's table, and the table's models that release does not list. If a table's model is missing from a release, and that release lists one other model of the same series and diagonal at another size, the report lists that other model as resized.
+- If one release's list cannot be read, the report gives the error, and the other's list is still compared.
 
 ### The files of two releases
 
-`tools/editor/release_pass.py files` lists the files that differ between the folders of two releases, each unpacked from its zip:
+`tools/editor/release_pass.py files` lists the files that differ between the folders of two releases, each unpacked from its zip or setup program:
 
 ```
 python tools/editor/release_pass.py files --old <old folder> --new <new folder> <report.md>

@@ -1,13 +1,13 @@
-"""Compares a new release of the Nextion Editor with the old release that
-nxwright is tested with.
+"""Compares a new release of the Nextion Editor or the TJC Editor with the
+old release of the same editor that nxwright is tested with.
 
     python tools/editor/release_pass.py round-trip --old <program> --new <program> <output>
     python tools/editor/release_pass.py catalog --old <program> --new <program> <output>
     python tools/editor/release_pass.py models --old <program> --new <program> <output>
     python tools/editor/release_pass.py files --old <folder> --new <folder> <report.md>
 
-Below, "the old Editor" and "the new Editor" are these two releases. The
-script makes four comparisons:
+Below, "the old Editor" and "the new Editor" are these two releases, and
+each is one side of a comparison. The script makes four comparisons:
 
 - The round trip shows how the new Editor treats the projects that nxwright
   builds, beside how the old Editor treats them.
@@ -16,14 +16,20 @@ script makes four comparisons:
 - The model comparison shows how each Editor's list of screen models
   differs from nxwright's table of screen models.
 - The file comparison shows which files changed between the two releases.
-  It compares the two folders that the releases' zips were unpacked into.
+  It compares the two folders that the releases were unpacked into.
 
-Run the script with nxwright's own Python, from nxwright's folder. Each
-<program> is the program file of a Nextion Editor, such as "Nextion
-Editor.exe" in the folder of its unpacked release zip. In the zips of 1.68.1
-and 1.68.2, the program is "Nextion Editor.exe". In older zips, it is
-NextionEditor.exe. The script drives each Editor through the Editor tool
-(editor.py), which it runs with the tool's own Python. Each side runs under
+Run the script with nxwright's own Python, from nxwright's folder. The two
+<program>s are the program files of two releases of the same editor, each in
+the folder its release was unpacked into. The Nextion Editor's program is
+"Nextion Editor.exe" in the zips of 1.68.1 and 1.68.2, and NextionEditor.exe
+in older zips. The TJC Editor's program is "USART HMI.exe". brand_of_programs
+uses these names to find which editor the two programs belong to, and the
+script stops if they belong to different editors. For the TJC Editor, the
+round trip and the catalog and model comparisons use projects made for TJC
+screens.
+
+The script drives each Editor through the Editor tool (editor.py), which it
+runs with the tool's own Python. Each side runs under
 its own Editor name (EDITOR_NAMES). The round trip and the catalog and model
 comparisons create the folder <output>, write everything into it, and write
 the findings to <output>/report.md. The file comparison writes only its
@@ -65,6 +71,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
 
 # This file runs as a script, so it puts the folder above tools/ first on the import path.
 NXWRIGHT_FOLDER = Path(__file__).resolve().parents[2]
@@ -75,14 +82,17 @@ from nxwright.project.byte_differences import CHANGED, Difference, compare_by_na
 from nxwright.project.container import HmiContainer  # noqa: E402
 from nxwright.project.device_settings import DeviceSettings  # noqa: E402
 from nxwright.project.new_project import write_new_project  # noqa: E402
-from nxwright.project.screen_models import NEXTION, model_named, models_of  # noqa: E402
+from nxwright.project.screen_models import NEXTION, TJC, model_named, models_of  # noqa: E402
 from nxwright.project.truetype import NOTO_SANS  # noqa: E402
+from nxwright.source.device_change import change_device  # noqa: E402
 from nxwright.source.project_files import build, extract  # noqa: E402
 from nxwright.source.report import write_report  # noqa: E402
 from nxwright.source.resource_adding import (add_animation, add_font, add_pictures,  # noqa: E402
                                              add_sound, add_video)
 from nxwright.source.source_folder import new_source_folder  # noqa: E402
 from tools.editor.catalog import choices_of, with_values  # noqa: E402
+from tools.editor.editor_brands import TJC_EDITOR, brand_of_program  # noqa: E402
+from tools.tft.probing import probe_runner  # noqa: E402
 
 # The pictures and the sound that only the round trip uses. They are kept
 # apart, so that the demo and the test fixtures stay free to change.
@@ -101,6 +111,17 @@ EDITOR_NAMES = {"old": "release-old", "new": "release-new"}
 # series. Each series stores pictures in its own form.
 SERIES_MODELS = {"T": "NX4832T035", "K": "NX4832K035", "P": "NX8048P050", "E": "NX4880E043",
                  "F": "NX4832F035"}
+# The same for the TJC Editor, keyed by the names the TJC Editor gives its
+# series, such as
+# T0 and X5. The models are the ones the TFT probes run on.
+TJC_SERIES_MODELS = {model_named(model).brand_series: model
+                     for model in [*probe_runner.TJC_BASE_MODELS.values(),
+                                   *probe_runner.TJC_SERIES_MODELS.values()]}
+# For the TJC Editor, the round trip moves each project made for a Nextion
+# model to the X5 model of the same size and diagonal, with `nxwright
+# device`. The demo and the file browser fixture are made for the
+# NX8048P050, and the every-component project for the NX8048P070.
+TJC_MODEL_OF = {"NX8048P050": "TJC8048X550", "NX8048P070": "TJC8048X570"}
 # The fixture of the file browser tests, and the font that the fixture uses.
 FILES_FIXTURE = NXWRIGHT_FOLDER / "tests" / "fixtures" / "files" / "app"
 FILES_FIXTURE_FONT = NXWRIGHT_FOLDER / "tests" / "fixtures" / "fonts" / "Sans16.zi"
@@ -172,11 +193,12 @@ class Side:
     finished: bool = False
 
 
-def round_trip_projects(work: Path) -> dict:
+def round_trip_projects(work: Path, brand=NEXTION) -> dict:
     """Writes the source folders of the round trip's projects in `work`, and
     returns {name: source folder}. The projects are the demo, the fixture
-    of the file browser tests, the every-component project, and one small
-    project of each series, with one picture."""
+    of the file browser tests, the every-component project, and a small
+    project with one picture for each series. They are made for screens of
+    `brand`, the brand of the two editors compared."""
     projects = {}
     for name, source in (("demo", NXWRIGHT_FOLDER / "examples" / "thermostat" / "app"),
                          ("files", FILES_FIXTURE)):
@@ -187,12 +209,31 @@ def round_trip_projects(work: Path) -> dict:
     (projects["files"] / "fonts").mkdir()
     shutil.copyfile(FILES_FIXTURE_FONT, projects["files"] / "fonts" / FILES_FIXTURE_FONT.name)
     projects["every-component"] = _every_component(work)
-    for series, model in SERIES_MODELS.items():
+    # These three projects are made for Nextion screens, so their pages
+    # carry the Nextion Editor's mark. The TJC Editor loads only pages that
+    # carry its own mark. Moving the projects to a TJC screen with `nxwright
+    # device`, the way a user would move a folder, gives them the TJC
+    # Editor's mark.
+    if brand == TJC:
+        for name in ("demo", "files", "every-component"):
+            _moved_to_tjc(projects[name])
+    for series, model in (TJC_SERIES_MODELS if brand == TJC else SERIES_MODELS).items():
         folder = work / ("series-" + series)
         new_source_folder(folder, DeviceSettings(model_named(model), 0, "iso-8859-1"), "nxlang")
         add_pictures(folder, [RESOURCES / "red.png"])
         projects[folder.name] = folder
     return projects
+
+
+def _moved_to_tjc(folder: Path):
+    """Moves the source folder `folder`, made for a Nextion model, to the
+    TJC model of the same size (TJC_MODEL_OF), with `nxwright device`.
+    Raises NxwrightError if the folder would not build on that model."""
+    screen = tomllib.loads((folder / "app.toml").read_text(encoding="utf-8"))["screen"]
+    change = change_device(folder, screen=TJC_MODEL_OF[screen])
+    if change.refusals:
+        raise NxwrightError("%s cannot move to %s: %s" % (folder.name, TJC_MODEL_OF[screen],
+                                                          "; ".join(change.refusals)))
 
 
 def _every_component(work: Path) -> Path:
@@ -339,23 +380,24 @@ def _without_save_to_save(found: list) -> list:
     return kept
 
 
-def round_trip(old: Path, new: Path, output: Path) -> str:
-    """Runs the round trip of each project with the Editors `old` and `new`.
-    Creates the folder `output` and writes everything in it. Returns the
-    text of the report, and also writes the text to `output`/report.md."""
+def round_trip(old: Path, new: Path, output: Path, brand=NEXTION) -> str:
+    """Runs the round trip with the Editors `old` and `new`, on projects
+    made for screens of `brand`. Creates the folder `output`
+    and writes everything in it. Returns the text of the report, and also
+    writes the text to `output`/report.md."""
     output.mkdir(parents=True)
     work = output / "projects"
     work.mkdir()
     sections = []
-    for name, source in round_trip_projects(work).items():
+    for name, source in round_trip_projects(work, brand).items():
         built = output / name / (name + ".HMI")
         built.parent.mkdir(parents=True)
         try:
             build(source, built)
             # The extract of each side's saved file is compared with this
-            # extract of the built file, so that only the Nextion Editor's
-            # changes show. Both keep the pages' locks, so that a lock the
-            # Nextion Editor adds shows too.
+            # extract of the built file, so that only the editor's changes
+            # show. Both keep the pages' locks, so that a lock the editor
+            # adds shows too.
             baseline = output / name / "built-folder"
             extract(built, baseline, continue_with_unknown=True,
                     keep_locks_without_password=True)
@@ -542,7 +584,7 @@ def catalog_report(old: Path, new: Path, found: list, stopped: list) -> str:
     """Returns the report of the catalog comparison of the Editors `old` and
     `new`. The report lists the ListedDifferences `found`. If a catalog was
     not written, the report has the lines of `stopped` instead."""
-    lines = ["# The catalogs of two Nextion Editors", "", "The old Editor: %s" % old, "",
+    lines = ["# The catalogs of two releases", "", "The old Editor: %s" % old, "",
              "The new Editor: %s" % new, ""]
     return "\n".join(lines + (stopped or _difference_lines(found))) + "\n"
 
@@ -578,8 +620,8 @@ def compare_models(listed: list, table=models_of(NEXTION)) -> list:
     missing = []
     for model in table:
         same = next((each for each in unmatched
-                     if _told_by(each) == (model.series, model.inches, model.width,
-                                           model.height)), None)
+                     if _told_by(each) == (_series_shown(model), round(model.inches, 1),
+                                           model.width, model.height)), None)
         if same is None:
             missing.append(model)
         else:
@@ -587,7 +629,7 @@ def compare_models(listed: list, table=models_of(NEXTION)) -> list:
     found = []
     for model in missing:
         others = [each for each in unmatched
-                  if _told_by(each)[:2] == (model.series, model.inches)]
+                  if _told_by(each)[:2] == (_series_shown(model), round(model.inches, 1))]
         if len(others) == 1:
             unmatched.remove(others[0])
             found.append(ListedDifference(model.name, MODEL_RESIZED,
@@ -600,24 +642,31 @@ def compare_models(listed: list, table=models_of(NEXTION)) -> list:
     return found
 
 
+def _series_shown(model) -> str:
+    """Returns the name of the series of `model`, the way the device
+    settings of the model's editor show it: the brand's own name, such as X5
+    in the TJC Editor, or else the series' letter, such as T."""
+    return model.brand_series or model.series
+
+
 def _told_by(listed: dict) -> tuple:
     """Returns what tells the model `listed` apart from the others: its
     series, its inches rounded to one decimal, its width, and its height."""
     return listed["series"], round(listed["inch"], 1), listed["width"], listed["height"]
 
 
-def models(old: Path, new: Path, output: Path) -> str:
+def models(old: Path, new: Path, output: Path, brand=NEXTION) -> str:
     """Has the Editors `old` and `new` in turn list the screen models of
     their device settings (`editor.py models`), and compares each list with
-    nxwright's table of screen models. Creates the folder `output`. Returns
+    nxwright's screen models of `brand`. Creates the folder `output`. Returns
     the text of the report, and also writes the text to `output`/report.md.
     Each list is compared with the table, not with the other list, so the
     new Editor runs even when the old Editor's run stops."""
     output.mkdir(parents=True)
     # The Editor shows its device settings only while a project is open.
     source = output / "project"
-    new_source_folder(source, DeviceSettings(model_named(SERIES_MODELS["T"]), 0, "iso-8859-1"),
-                      "nxlang")
+    model = TJC_SERIES_MODELS["T0"] if brand == TJC else SERIES_MODELS["T"]
+    new_source_folder(source, DeviceSettings(model_named(model), 0, "iso-8859-1"), "nxlang")
     project = output / "project.HMI"
     build(source, project)
     sections = []
@@ -625,10 +674,11 @@ def models(old: Path, new: Path, output: Path) -> str:
         listed = output / (side + ".json")
         stopped = _listed_by_the_editor(project, listed, _environment(side, program))
         lines = ([stopped] if stopped is not None else _difference_lines(
-            compare_models(json.loads(listed.read_text(encoding="utf-8"))["models"])))
+            compare_models(json.loads(listed.read_text(encoding="utf-8"))["models"],
+                           models_of(brand))))
         sections.append("## The %s Editor: %s\n\n%s\n" % (side, program, "\n".join(lines)))
-    text = ("# The screen models of two Nextion Editors\n\nEach Editor's list of screen "
-            "models, compared with nxwright's table of screen models.\n\n"
+    text = ("# The screen models of two releases\n\nEach Editor's list of "
+            "screen models, compared with nxwright's table of screen models.\n\n"
             + "\n".join(sections))
     (output / "report.md").write_text(text, encoding="utf-8", newline="\n")
     return text
@@ -674,7 +724,7 @@ def _sha256(path: Path) -> bytes:
 def files_report(old: Path, new: Path, found: list) -> str:
     """Returns the report of the file comparison of the release folders
     `old` and `new`. The report lists each Difference in `found`."""
-    lines = ["# The files of two Nextion Editor releases", "", "The old release: %s" % old, "",
+    lines = ["# The files of two releases", "", "The old release: %s" % old, "",
              "The new release: %s" % new, ""]
     lines += ["- `%s`: %s" % (each.where, each.kind) for each in found] or ["Nothing differs."]
     return "\n".join(lines) + "\n"
@@ -685,26 +735,38 @@ def _with_editors(command, help_text: str):
     Editor to the subcommand parser `command`. `help_text` is the help of
     the output argument."""
     command.add_argument("--old", type=Path, required=True,
-                         help="the program file of the old Nextion Editor")
+                         help="the program file of the old release of the Nextion Editor or "
+                         "the TJC Editor")
     command.add_argument("--new", type=Path, required=True,
-                         help="the program file of the new Nextion Editor")
+                         help="the program file of the new release of the same editor")
     command.add_argument("output", type=Path, help=help_text)
+
+
+def brand_of_programs(old: Path, new: Path):
+    """Returns the brand of screens, NEXTION or TJC, of the editor that
+    `old` and `new` are both releases of (editor_brands.brand_of_program).
+    Raises ValueError if either program belongs to neither editor, or if the
+    two belong to different editors."""
+    old_brand, new_brand = brand_of_program(old), brand_of_program(new)
+    if old_brand is not new_brand:
+        raise ValueError("%s and %s are releases of different editors" % (old, new))
+    return TJC if old_brand is TJC_EDITOR else NEXTION
 
 
 def main(arguments: list = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    _with_editors(commands.add_parser("round-trip", help="show how a new Nextion Editor treats "
-                                      "nxwright's projects, compared with the old one"),
+    _with_editors(commands.add_parser("round-trip", help="show how a new release of an editor "
+                                      "treats nxwright's projects, compared with the old one"),
                   "the folder to create for the results; it must not exist yet")
     _with_editors(commands.add_parser("catalog", help="show how the Attribute panel of a new "
-                                      "Nextion Editor differs from the old one"),
+                                      "release of an editor differs from the old one"),
                   "the folder to create for the results; it must not exist yet")
-    _with_editors(commands.add_parser("models", help="compare each Nextion Editor's list of "
-                                      "screen models with nxwright's table of screen models"),
+    _with_editors(commands.add_parser("models", help="compare each release's list of screen "
+                                      "models with nxwright's table of screen models"),
                   "the folder to create for the results; it must not exist yet")
     files = commands.add_parser("files", help="list the files that differ between two releases, "
-                                "given the folders that their zips were unpacked into")
+                                "given the folders that the releases were unpacked into")
     files.add_argument("--old", type=Path, required=True,
                        help="the folder of the old release")
     files.add_argument("--new", type=Path, required=True,
@@ -731,12 +793,17 @@ def main(arguments: list = None) -> int:
               "tools/editor/bootstrap.py. tools/editor/README.md gives the steps."
               % TOOL_PYTHON, file=sys.stderr)
         return 1
+    try:
+        brand = brand_of_programs(options.old, options.new)
+    except ValueError as error:
+        print("%s. Nothing was written." % error, file=sys.stderr)
+        return 1
     if options.command == "catalog":
         catalog(options.old, options.new, options.output)
     elif options.command == "models":
-        models(options.old, options.new, options.output)
+        models(options.old, options.new, options.output, brand)
     else:
-        round_trip(options.old, options.new, options.output)
+        round_trip(options.old, options.new, options.output, brand)
     print("Wrote %s" % (options.output / "report.md"))
     return 0
 

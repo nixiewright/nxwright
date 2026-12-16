@@ -8,11 +8,14 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
 from nxwright.project.byte_differences import ADDED, CHANGED, REMOVED, Difference
-from nxwright.project.screen_models import NEXTION, ScreenModel, models_of
+from nxwright.project.container import HmiContainer
+from nxwright.project.device_settings import read_device_settings
+from nxwright.project.screen_models import NEXTION, TJC, ScreenModel, model_named, models_of
 from tools.editor import release_pass
 
 
@@ -310,6 +313,90 @@ class ReleaseFilesTest(unittest.TestCase):
             self.assertEqual(release_pass.main(["files", "--old", str(self.old), "--new",
                                                 str(self.new), str(report)]), 0)
         self.assertIn("Nothing differs.", report.read_text(encoding="utf-8"))
+
+
+class TjcEditorTest(unittest.TestCase):
+    """Tests that the comparisons tell the TJC Editor from the Nextion
+    Editor, and that for the TJC Editor they run on projects for TJC screens
+    and compare with nxwright's TJC models."""
+
+    def test_the_brand_of_two_programs(self):
+        tjc = (Path(r"C:\TJC\1.68.2\USART HMI.exe"), Path(r"C:\TJC\1.68.3\USART HMI.exe"))
+        nextion = (Path(r"C:\Nextion\1.68.1\Nextion Editor.exe"),
+                   Path(r"C:\Nextion\1.68.2\Nextion Editor.exe"))
+        self.assertEqual(release_pass.brand_of_programs(*tjc), TJC)
+        self.assertEqual(release_pass.brand_of_programs(*nextion), NEXTION)
+        for old, new in ((tjc[0], nextion[1]), (Path("old.exe"), Path("new.exe"))):
+            with self.subTest(old=old, new=new):
+                self.assertRaises(ValueError, release_pass.brand_of_programs, old, new)
+
+    def test_two_editors_programs_are_refused(self):
+        output = Path(tempfile.mkdtemp()) / "pass"
+        with mock.patch("sys.stderr") as errors, \
+                mock.patch.object(release_pass, "round_trip") as round_trip:
+            self.assertEqual(release_pass.main(["round-trip", "--old", r"C:\TJC\USART HMI.exe",
+                                                "--new", r"C:\Nextion\Nextion Editor.exe",
+                                                str(output)]), 1)
+        round_trip.assert_not_called()
+        self.assertIn("releases of different editors", str(errors.write.call_args_list))
+        self.assertFalse(output.exists())
+
+    def test_the_round_trip_s_projects_are_for_tjc_screens(self):
+        with tempfile.TemporaryDirectory() as name:
+            projects = release_pass.round_trip_projects(Path(name), TJC)
+            screens = {project: tomllib.loads((folder / "app.toml").read_text(
+                encoding="utf-8"))["screen"] for project, folder in projects.items()}
+        self.assertEqual(screens, {
+            "demo": "TJC8048X550", "files": "TJC8048X550", "every-component": "TJC8048X570",
+            "series-T0": "TJC4832T035", "series-K0": "TJC4832K035", "series-T1": "TJC4832T135",
+            "series-X5": "TJC8048X550", "series-X2": "TJC8048X250", "series-X3": "TJC8048X350",
+            "series-X7": "TJC8048X750"})
+
+    def test_tjc_models_are_matched_by_the_names_of_tjc_s_series(self):
+        # The TJC Editor's device settings name its series T0, X5, and so on.
+        table = [model_named("TJC4832T035"), model_named("TJC8048X550")]
+        self.assertEqual(release_pass.compare_models(
+            [listed("T0", 3.5, 320, 480), listed("X5", 5.0, 800, 480)], table), [])
+        self.assertEqual([each.where for each in release_pass.compare_models(
+            [listed("T", 3.5, 320, 480)], table)],
+            ["TJC4832T035", "TJC8048X550", "T, 3.5 inches, 320x480"])
+
+    def test_the_catalog_s_project_is_on_the_driven_editor_s_model(self):
+        # The project's pages carry the mark of the editor that the tool
+        # drives: 55 21 for the TJC Editor, and 4f 21 for the Nextion Editor.
+        # The TJC Editor does not load a page without its own mark.
+        from tools.editor import catalog_variants
+        for program, model, mark in ((r"C:\TJC\USART HMI.exe", "TJC8048X570", "5521"),
+                                     (r"C:\Nextion\Nextion Editor.exe", "NX8048P070", "4f21")):
+            project = Path(tempfile.mkdtemp()) / "every-component.HMI"
+            with self.subTest(model=model), \
+                    mock.patch.dict("os.environ", {"NXWRIGHT_EDITOR": program}):
+                catalog_variants._build(catalog_variants.FIXTURE, project)
+                container = HmiContainer.from_file(project)
+                self.assertEqual(read_device_settings(container.blocks["main.HMI"]).model.name,
+                                 model)
+                self.assertEqual(container.blocks["0.pa"][21:23].hex(), mark)
+
+    def test_a_model_of_two_decimals_of_inches(self):
+        # The TJC Editor lists TJC2424T112 at 1.28 inches, and so does
+        # nxwright's table.
+        self.assertEqual(release_pass.compare_models(
+            [listed("T1", 1.28, 240, 240)], [model_named("TJC2424T112")]), [])
+
+    def test_the_models_run_compares_with_tjc_s_table(self):
+        with mock.patch.object(release_pass, "_listed_by_the_editor", return_value=None), \
+                mock.patch.object(release_pass.json, "loads",
+                                  return_value={"models": []}), \
+                mock.patch.object(Path, "read_text", return_value=""), \
+                mock.patch.object(release_pass, "compare_models",
+                                  return_value=[]) as compared, \
+                mock.patch.object(release_pass, "build"), \
+                mock.patch.object(release_pass, "new_source_folder") as made:
+            release_pass.models(Path("old.exe"), Path("new.exe"),
+                                Path(tempfile.mkdtemp()) / "models", TJC)
+        self.assertEqual(made.call_args.args[1].model.name, "TJC4832T035")
+        self.assertEqual([call.args[1] for call in compared.call_args_list],
+                         [models_of(TJC), models_of(TJC)])
 
 
 if __name__ == "__main__":
