@@ -11,6 +11,6 @@ Tests and the simulator are meant to behave the way a real Nextion screen does, 
 
 Finding and fixing these gaps comes first, above all the differences from real screens. If your app behaves differently on a real screen than in nxwright, please open an issue. Contributors may not have a screen like yours, so you may need to try out the fixes yourself.
 
-## Newer versions of the Nextion Editor
+## Newer versions of the Nextion Editor and the TJC Editor
 
-nxwright is tested with one release of the Nextion Editor at a time. When Nextion publishes a new release, nxwright will move to it, to support the component types and attributes it adds and to compile with its firmware. See [tools/editor/RELEASES.md](tools/editor/RELEASES.md) for how nxwright moves to a new release.
+nxwright is tested with one release of the Nextion Editor at a time, and one of the TJC Editor. When Nextion or TJC publishes a new release, nxwright will move to it, to support the component types and attributes it adds and to compile with its firmware. See [tools/editor/RELEASES.md](tools/editor/RELEASES.md) for how nxwright moves to a new release.

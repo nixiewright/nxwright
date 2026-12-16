@@ -26,7 +26,7 @@ Bug reports, fixes, and documentation are welcome. For a larger change, open an 
 - Put support for the `.nx` language in the language server (`nxwright/language_server/`), where the Python tests cover it, rather than in the VS Code extension's TypeScript client in `editors/vscode`. The client has [its own build](#running-the-vs-code-extension-from-source) and [its own tests](#testing-the-vs-code-extension).
 - To change the nxlang examples in `README.md`, edit `nxwright/language/nxlang_samples.py`, then run `python -m tools.readme` to rewrite the README. `tests/test_readme.py` fails until you do. The same file also supplies the examples in the Switch to nxlang panel.
 - nxwright contains none of the files or text from Nextion's vendor. To keep it that way, read the rules in [INDEPENDENCE.md](INDEPENDENCE.md#for-contributors) before you try to work out how the Nextion Editor behaves.
-- `tools/editor/` contains an optional tool that drives the Nextion Editor, for contributors who have it. See its [README](tools/editor/README.md) for how to use it and run its tests. When Nextion publishes a new release of the Nextion Editor, see [tools/editor/RELEASES.md](tools/editor/RELEASES.md) for the steps to move nxwright to it.
+- `tools/editor/` contains an optional tool that drives the Nextion Editor or the TJC Editor, for contributors who have one. See its [README](tools/editor/README.md) for how to use it and run its tests. When Nextion or TJC publishes a new release of its editor, see [tools/editor/RELEASES.md](tools/editor/RELEASES.md) for the steps to move nxwright to it.
 
 ## Where things are
 
