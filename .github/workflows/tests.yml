@@ -25,8 +25,8 @@ jobs:
           - os: macos-latest
             python: "3.11"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: nxwright's dependencies and the packages its tests need, from pyproject.toml
@@ -84,8 +84,8 @@ jobs:
       run:
         working-directory: editors/vscode
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Build the VS Code extension's client
@@ -115,8 +115,8 @@ jobs:
       run:
         working-directory: editors/vscode
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       # The tests run this checkout's nxwright, with `python`, for the
@@ -124,7 +124,7 @@ jobs:
       - name: nxwright's dependencies, from pyproject.toml
         working-directory: .
         run: python -m pip install .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: The VS Code extension's packages
@@ -133,7 +133,7 @@ jobs:
       # downloads VS Code only when the version changes, or the cache was
       # dropped after a week unused.
       - name: The VS Code download, kept from an earlier run
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: editors/vscode/.vscode-test/vscode-*
           key: vscode-${{ runner.os }}-${{ runner.arch }}-${{ env.VSCODE_VERSION }}
@@ -165,14 +165,14 @@ jobs:
   nspanel-easy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: NSPanel-Easy's source and display files
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: edwardtfn/NSPanel-Easy
           path: nspanel-easy
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: nxwright's dependencies, from pyproject.toml
