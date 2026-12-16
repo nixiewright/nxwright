@@ -801,15 +801,15 @@ def main(arguments: list = None) -> int:
             report.write(files_report(options.old, options.new, found))
         print("Wrote %s" % options.output)
         return 0
-    if not TOOL_PYTHON.is_file():
-        print("The Editor tool's Python is missing: %s does not exist. Make it with "
-              "tools/editor/bootstrap.py. tools/editor/README.md gives the steps."
-              % TOOL_PYTHON, file=sys.stderr)
-        return 1
     try:
         brand = brand_of_programs(options.old, options.new)
     except ValueError as error:
         print("%s. Nothing was written." % error, file=sys.stderr)
+        return 1
+    if not TOOL_PYTHON.is_file():
+        print("The Editor tool's Python is missing: %s does not exist. Make it with "
+              "tools/editor/bootstrap.py. tools/editor/README.md gives the steps."
+              % TOOL_PYTHON, file=sys.stderr)
         return 1
     if options.command == "catalog":
         catalog(options.old, options.new, options.output)

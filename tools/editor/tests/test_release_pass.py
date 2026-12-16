@@ -346,8 +346,12 @@ class TjcEditorTest(unittest.TestCase):
                 self.assertRaises(ValueError, release_pass.brand_of_programs, old, new)
 
     def test_two_editors_programs_are_refused(self):
+        # The two programs must be refused even on a computer that does not
+        # have the Editor tool's Python, such as nxwright's CI. So the test
+        # points TOOL_PYTHON at a file that does not exist.
         output = Path(tempfile.mkdtemp()) / "pass"
         with mock.patch("sys.stderr") as errors, \
+                mock.patch.object(release_pass, "TOOL_PYTHON", output / "python.exe"), \
                 mock.patch.object(release_pass, "round_trip") as round_trip:
             self.assertEqual(release_pass.main(["round-trip", "--old", r"C:\TJC\USART HMI.exe",
                                                 "--new", r"C:\Nextion\Nextion Editor.exe",
