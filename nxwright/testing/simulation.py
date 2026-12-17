@@ -73,6 +73,14 @@ instructions of their own when the value goes past their levels. Each of
 these arrives the same way as a typed one (serial_input), so the log shows
 it, and it is sent whichever page shows.
 
+Fills. A test can send a list of points to a waveform's channel in one
+call (fill_waveform). The points go as `add` instructions on the serial line's
+path, the same as a waveform generator's, and the log has one line for the
+whole fill. A fill for a page that is not shown can wait until the page
+opens, and a repeating fill is sent again each time its page opens. The
+simulation keeps at most one waiting or repeating fill for each channel,
+and like the generators, these fills outlive each start.
+
 Touch coordinates. A press at a pixel of the page, as the simulator's panel
 makes one, puts its place in `tch0` and `tch1`, and in `tch2` and `tch3`,
 before its events run, and a move of the press moves them. A release sets
@@ -359,10 +367,31 @@ class _HeldDrawing:
 
 @dataclass(frozen=True)
 class _HeldInstruction:
-    """An instruction `com_stop` holds, and the number of the generator
-    that sent it, or None for one from the serial line."""
+    """An instruction `com_stop` holds, and what sent it: None for the
+    serial line, a waveform generator's number, or a fill's _FilledChannel."""
     text: str
-    generator: int = None
+    sender: object = None
+
+
+@dataclass(frozen=True)
+class _FilledChannel:
+    """A waveform's channel that fill_waveform fills. It is given by the
+    names of its page and its waveform, because names, unlike component
+    IDs, last from one start to the next."""
+    page: str
+    waveform: str
+    channel: int
+
+    def __str__(self):
+        return "channel %d of %s.%s" % (self.channel, self.page, self.waveform)
+
+
+@dataclass(frozen=True)
+class _Fill:
+    """A fill kept until its page opens: its points, and whether it is sent
+    again each time the page opens (fill_waveform)."""
+    points: tuple
+    every_open: bool
 
 
 @dataclass
@@ -538,9 +567,13 @@ class Simulation:
         # given again.
         self._generators = {}
         self._generators_started = 0
-        # The numbers of the waveform generators whose points the log said
-        # are held, since the serial line was last stopped.
+        # The senders whose points the log has reported as held since the
+        # serial line was last stopped. A sender is a waveform generator's
+        # number or a fill's _FilledChannel.
         self._held_told = set()
+        # The fills kept until their page opens, {_FilledChannel: _Fill}.
+        # Like the generators, they outlive each start.
+        self._fills = {}
         self._start = (start_page, values, eeprom)
         self._begin()
 
@@ -684,29 +717,38 @@ class Simulation:
             self._write_log("%s started without a caller: a stand-in text, t0 of %s, a page "
                             "of the simulation's own, takes its place"
                             % (start_page, self.page_names[-1]))
-        if starting.page is None:
-            lines, places = starting.program
-            self._run(None, lines, places, given=values)
-        else:
-            page = starting.page
-            self._enter(page, values)
-            self.loading = True
-            try:
-                returned = self._run_event(page, (page, "load"))
-            finally:
-                self.loading = False
-            if self.page == page:
-                # Drawn once its load event ends, as after a page change.
-                self.globals["painted"] = []
-                self._start_opening(self.fields[page])
-                self._check_picture_files(self.globals)
-            if not returned:
-                self._run_event(page, (page, "loadend"))
-        # Start values, which no code stored, may give `recmod` and `addr`.
-        if self.globals.get("recmod") and not self._line.in_reparse():
-            self._line.start_reparse()
-        if self.globals.get("addr") in ADDRESSES:
-            self._line.set_address(self.globals["addr"])
+        # Whether a page opened since the fills were last sent, and whether
+        # the app is still starting. While it is starting, the fills wait,
+        # and they are sent once it has started (_send_fills_at_opening).
+        self._opened = False
+        self._beginning = True
+        try:
+            if starting.page is None:
+                lines, places = starting.program
+                self._run(None, lines, places, given=values)
+            else:
+                page = starting.page
+                self._enter(page, values)
+                self.loading = True
+                try:
+                    returned = self._run_event(page, (page, "load"))
+                finally:
+                    self.loading = False
+                if self.page == page:
+                    # Drawn once its load event ends, as after a page change.
+                    self.globals["painted"] = []
+                    self._start_opening(self.fields[page])
+                    self._check_picture_files(self.globals)
+                if not returned:
+                    self._run_event(page, (page, "loadend"))
+            # Start values, which no code stored, may give `recmod` and `addr`.
+            if self.globals.get("recmod") and not self._line.in_reparse():
+                self._line.start_reparse()
+            if self.globals.get("addr") in ADDRESSES:
+                self._line.set_address(self.globals["addr"])
+        finally:
+            self._beginning = False
+        self._send_fills_at_opening()
 
     def _read_start(self) -> "_StartingApp":
         """Returns what a start takes from the source folder: the app read
@@ -857,17 +899,17 @@ class Simulation:
         else:
             self._run_serial(text)
 
-    def _hold(self, text: str, generator: int = None):
+    def _hold(self, text: str, sender=None):
         """Holds an instruction while `com_stop` stops the serial line.
-        `generator` is the number of the generator that sent it, or None for
-        one from the serial line."""
+        `sender` is what sent it: None for the serial line, a waveform
+        generator's number, or a fill's _FilledChannel."""
         if self._held and (self._waiting_size() + self._held_size(text) > SERIAL_BUFFER_SIZE):
             # As the vendor says: the overflow loses the instructions held
             # before, and the screen goes on receiving this one.
             self._overflow(sum(self._held_size(held.text) for held in self._held),
                            "held instructions")
             self._held = []
-        self._held.append(_HeldInstruction(text, generator))
+        self._held.append(_HeldInstruction(text, sender))
 
     def _stop_serial(self):
         """Holds the serial line's instructions from now on, as `com_stop`
@@ -889,18 +931,18 @@ class Simulation:
             if self._held is not None:
                 self._held.extend(held[position:])
                 return
-            if instruction.generator is None:
+            if instruction.sender is None:
                 self._write_log("runs %s, held until com_star" % self._received(instruction.text))
-            elif instruction.generator not in told:
-                # A generator's held points are logged once, not one by one.
-                told.add(instruction.generator)
-                self._write_log("waveform generator %d's held points run"
-                                % instruction.generator)
+            elif instruction.sender not in told:
+                # The held points of a generator or a fill get one line in the log.
+                told.add(instruction.sender)
+                self._write_log(_held_points_run(instruction.sender))
             self._run_serial(instruction.text)
 
     def _hold_ended(self):
         """A hold of the serial line ended, by `com_star` or by a start: the
-        log reports again the next time a generator's points are held."""
+        log reports again the next time a generator's or a fill's points are
+        held."""
         self._held_told.clear()
 
     def _resume_when_asked(self):
@@ -2264,8 +2306,13 @@ class Simulation:
     def waveforms(self) -> list:
         """Returns the waveforms a generator can feed, [(WaveformName, its
         number of channels)]: those of every page, in page order."""
-        return [(WaveformName(page, name), self.fields[page].get(name + ".ch", 1))
+        return [(WaveformName(page, name), self._channel_count(page, name))
                 for page in self.pages for name in self._of_kind(page, "waveform")]
+
+    def _channel_count(self, page: str, waveform: str) -> int:
+        """Returns the number of channels of the waveform `waveform` of
+        `page`: the current value of its `ch`."""
+        return self.fields[page].get(waveform + ".ch", 1)
 
     def _running_generator(self, number: int):
         """Returns the run of the generator `number`. Raises NxwrightError
@@ -2289,7 +2336,7 @@ class Simulation:
             if self._kinds[name.page].get(name.waveform) != "waveform":
                 raise NxwrightError("waveform generator: the page %s has no waveform %s"
                                     % (name.page, name.waveform))
-        most = max(self.fields[name.page].get(name.waveform + ".ch", 1)
+        most = max(self._channel_count(name.page, name.waveform)
                    for name in settings.waveforms)
         for channel in settings.channels:
             if channel.channel >= most:
@@ -2344,16 +2391,17 @@ class Simulation:
             if name.page != self.page or self._kinds[self.page].get(name.waveform) != "waveform":
                 continue
             component_id = self._ids(self.page).index(name.waveform)
-            count = self.fields[self.page].get(name.waveform + ".ch", 1)
+            count = self._channel_count(self.page, name.waveform)
             texts += ["add %d,%d,%d" % (component_id, channel, value)
                       for channel, value in points if channel < count]
         if texts:
             self._generated_serial(texts, number)
 
-    def _generated_serial(self, texts: list, number: int):
-        """Takes the points of the waveform generator `number` the same way
-        the serial line takes typed instructions (serial_input). `texts` are
-        the points' `add` instructions. During a transfer, or in protocol
+    def _generated_serial(self, texts: list, sender):
+        """Takes `texts`, the `add` instructions of the points that `sender`
+        sends, the same way the serial line takes typed instructions
+        (serial_input). `sender` is a waveform generator's number or a
+        fill's _FilledChannel. During a transfer, or in protocol
         reparse mode, the points arrive as bytes, and are logged like any
         other bytes from the serial line (serial_received). A transfer may
         then take part of a point as its data. The rest of the point
@@ -2367,14 +2415,85 @@ class Simulation:
         self._overflowed = False
         self._serial_arrived()
         if self._held is not None:
-            if number not in self._held_told:
-                self._held_told.add(number)
-                self._write_log("waveform generator %d's points are held: the serial line "
-                                "is stopped" % number)
+            if sender not in self._held_told:
+                self._held_told.add(sender)
+                self._write_log(_points_held(sender))
             for text in texts:
-                self._hold(text, number)
+                self._hold(text, sender)
             return
         self._run_points(texts)
+
+    def fill_waveform(self, page: str, waveform: str, channel: int, points: tuple, *,
+                      wait_for_page: bool = False, every_open: bool = False):
+        """Sends `points` to channel `channel` of the waveform `waveform` on
+        the page `page`, as `add` instructions (_send_fill). `points` are
+        whole numbers from 0 to 255 (checked_points). If `page` is not shown,
+        the call raises NxwrightError, unless `wait_for_page` or `every_open`
+        is true. The fill is then kept until the page opens. With
+        `every_open`, the fill is kept after it is sent, and is sent again
+        each time the page opens. A call replaces any fill kept for the same
+        channel, so a call without `every_open` stops a repeating fill.
+
+        Raises NxwrightError, and changes nothing, if the app does not have
+        `page`, `page` does not have `waveform`, or `waveform` does not have
+        `channel`. The number of channels is the waveform's `ch` at the time
+        of the call."""
+        if page not in self.pages:
+            raise NxwrightError("the app has no page `%s`" % page)
+        if self._kinds[page].get(waveform) != "waveform":
+            raise NxwrightError("page `%s` has no waveform `%s`" % (page, waveform))
+        count = self._channel_count(page, waveform)
+        if type(channel) is not int or not 0 <= channel < count:
+            raise NxwrightError("waveform `%s` of page `%s` has no channel %s. It has %d "
+                                "channel%s, numbered from 0."
+                                % (waveform, page, channel, count, "" if count == 1 else "s"))
+        shown = page == self.page
+        if not shown and not (wait_for_page or every_open):
+            raise NxwrightError("page `%s` is not shown, so waveform `%s` cannot be filled "
+                                "now. Pass wait_for_page=True to fill it when the page opens."
+                                % (page, waveform))
+        name = _FilledChannel(page, waveform, channel)
+        self._fills.pop(name, None)
+        if every_open or not shown:
+            self._fills[name] = _Fill(points, every_open)
+        if shown:
+            self._send_fill(name, points)
+
+    def _send_fills_at_opening(self):
+        """Sends the fills kept for the page shown, if a page has opened
+        since they were last sent. Its callers run it after the code that
+        opened the page has ended. While the app is starting, it sends
+        nothing, and it runs again once the app has started. A fill that
+        waited for the page is dropped once it is sent, and a repeating
+        fill is kept."""
+        if not self._opened or self._beginning:
+            return
+        self._opened = False
+        for name, fill in list(self._fills.items()):
+            if name.page != self.page:
+                continue
+            if not fill.every_open:
+                del self._fills[name]
+            self._send_fill(name, fill.points)
+
+    def _send_fill(self, name: _FilledChannel, points: tuple):
+        """Sends `points` as `add` instructions to the channel `name` of the
+        page shown, on the serial line's path (_generated_serial), with one
+        line in the log for them all. The waveform's ID is looked up at each
+        send, because each start compiles the pages again. If the app
+        started again and the page no longer has the waveform or the
+        channel, nothing is sent."""
+        if self._kinds[self.page].get(name.waveform) != "waveform" or \
+                name.channel >= self._channel_count(self.page, name.waveform):
+            self._write_log("fill_waveform sends nothing to %s: the app no longer has it" % name)
+            return
+        self._write_log("fill_waveform sends %d point%s to %s"
+                        % (len(points), "" if len(points) == 1 else "s", name))
+        if not points:
+            return
+        component_id = self._ids(self.page).index(name.waveform)
+        self._generated_serial(["add %d,%d,%d" % (component_id, name.channel, point)
+                                for point in points], name)
 
     def pins(self):
         """Returns each GPIO pin as {"mode", "component", "level"}, by pin
@@ -2457,7 +2576,9 @@ class Simulation:
           (_draw_marked);
         - the serial instructions that were held run, if the code ran
           `com_star`;
-        - the moves the code queued start."""
+        - the moves the code queued start;
+        - the fills kept for the page shown are sent, if the code opened it
+          (_send_fills_at_opening)."""
         if self._reset:
             self._start_again_by_rest()
         if answer is not None:
@@ -2465,6 +2586,7 @@ class Simulation:
         self._draw_marked()
         self._resume_when_asked()
         self._start_moves()
+        self._send_fills_at_opening()
 
     def answer_typed_now(self):
         """Sends the success code of the typed instruction now, if `bkcmd`
@@ -2781,6 +2903,7 @@ class Simulation:
         waveform's points. `given` holds the values given to the page the
         simulation starts on. They replace its file's values, so everything
         that starts when the page opens starts from them."""
+        self._opened = True
         left = self.page
         if left is not None:
             global_names = self.pages[left].global_names
@@ -3304,6 +3427,34 @@ def _stand_in_caller(tables: FolderPageTables, starting: "_StartingApp") -> dict
     starting.page_names.append(name)
     # Its text is component 1, after the page itself.
     return {"loadpageid.val": number, "loadcmpid.val": 1}
+
+
+def checked_points(points) -> tuple:
+    """Returns `points` as a tuple. Raises ValueError if a point is not a
+    whole number from 0 to 255, the range of a waveform's point."""
+    points = tuple(points)
+    for point in points:
+        if type(point) is not int or not 0 <= point <= 255:
+            raise ValueError("a waveform's point must be a whole number from 0 to 255, not %r"
+                             % (point,))
+    return points
+
+
+def _points_held(sender) -> str:
+    """Returns the log's line for when `com_stop` holds the points of
+    `sender`, a waveform generator's number or a fill's _FilledChannel."""
+    if isinstance(sender, _FilledChannel):
+        return ("the points that fill_waveform sends to %s are held: the serial line is "
+                "stopped" % sender)
+    return "waveform generator %d's points are held: the serial line is stopped" % sender
+
+
+def _held_points_run(sender) -> str:
+    """Returns the log's line for when the held points of `sender`
+    (_points_held) run."""
+    if isinstance(sender, _FilledChannel):
+        return "the held points that fill_waveform sent to %s run" % sender
+    return "waveform generator %d's held points run" % sender
 
 
 @dataclass

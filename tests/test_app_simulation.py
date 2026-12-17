@@ -15,6 +15,7 @@ from nxwright import NxwrightError, mcu
 from nxwright.testing import AppCodeError, AppSimulation, app_simulation
 from nxwright.testing.app_line import MOST_CALLS_WITHOUT_WAITING
 from tests.test_mcu_names import McuNameTestCase
+from tests.test_simulation import SimulationTestCase, placed, table
 
 DEMO = Path(__file__).resolve().parent.parent / "examples" / "thermostat"
 APP = DEMO / "app"
@@ -475,6 +476,169 @@ class AppCodeErrorTest(unittest.TestCase):
         with self.assertRaises(AppCodeError) as raised:
             app.line.write(b"click modeHeat,0" + mcu.END)
         self.assertEqual(raised.exception.event, "modeHeat.up")
+
+
+class FillWaveformTest(SimulationTestCase):
+    """page0 has `chart`, a waveform of two channels and 10 points wide,
+    and a button `go` to the page `second`. `second` has `other`, a
+    waveform of one channel, and a button `back`. The load event of
+    `second` clears every channel of `other`, so a fill sent before that
+    event runs would be lost."""
+
+    def setUp(self):
+        super().setUp()
+        self.program("page page0\n")
+        self.page("page0", [table("chart", "waveform", x=0, y=0, w=10, h=50, ch=2),
+                            placed("go", "button", 300, 0)], """\
+on go.down:
+  page second
+""")
+        self.page("second", [table("other", "waveform", x=0, y=0, w=10, h=50, ch=1),
+                             placed("back", "button", 300, 0)], """\
+on second.load:
+  cle other.id,255
+
+on back.down:
+  page page0
+""")
+
+    def waves(self, app: AppSimulation) -> dict:
+        """Returns the points of the waveforms on the page shown."""
+        return app._app.look(lambda simulation: simulation.waves())
+
+    def lines(self, app: AppSimulation, after: int = 0) -> list:
+        return [entry["line"] for entry in app.log(after)]
+
+    def test_a_fill_draws_the_same_as_the_points_sent_one_by_one(self):
+        # With fewer points than the chart is wide, and with more, which scroll.
+        for count in (6, 14):
+            with self.subTest(count=count):
+                points = [(point * 37) % 256 for point in range(count)]
+                filled = AppSimulation(self.root)
+                filled.fill_waveform("page0", "chart", 1, points)
+                sent = AppSimulation(self.root)
+                for point in points:
+                    sent.send("add 1,1,%d" % point)
+                self.assertEqual(self.waves(filled), {"chart": {1: points[-10:]}})
+                self.assertEqual(filled.screen()["png"], sent.screen()["png"])
+
+    def test_each_check_raises_and_changes_nothing(self):
+        app = AppSimulation(self.root)
+        lines = len(app.log())
+        for arguments, error, message in (
+                (("nowhere", "chart", 0, [1]), NxwrightError, r"^the app has no page `nowhere`"),
+                (("page0", "go", 0, [1]), NxwrightError, r"^page `page0` has no waveform `go`"),
+                (("page0", "chart", 2, [1]), NxwrightError,
+                 r"^waveform `chart` of page `page0` has no channel 2\. It has 2 channels, "),
+                (("second", "other", 1, [1]), NxwrightError,
+                 r"^waveform `other` of page `second` has no channel 1\. It has 1 channel, "),
+                (("page0", "chart", 0, [1, 256]), ValueError, r"256"),
+                (("page0", "chart", 0, [-1]), ValueError, r"-1"),
+                (("page0", "chart", 0, [1.5]), ValueError, r"1\.5"),
+                (("page0", "chart", 0, ["3"]), ValueError, r"'3'"),
+                (("page0", "chart", 0, [True]), ValueError, r"True")):
+            with self.subTest(arguments=arguments):
+                with self.assertRaisesRegex(error, message):
+                    app.fill_waveform(*arguments)
+                self.assertEqual(self.waves(app), {})
+                self.assertEqual(len(app.log()), lines)
+
+    def test_a_page_not_shown_raises_unless_the_fill_waits(self):
+        app = AppSimulation(self.root)
+        with self.assertRaisesRegex(NxwrightError, r"^page `second` is not shown"):
+            app.fill_waveform("second", "other", 0, [1, 2])
+        # Opened by an event's code.
+        app.fill_waveform("second", "other", 0, [1, 2], wait_for_page=True)
+        app.tap("go")
+        self.assertEqual(self.waves(app), {"other": {0: [1, 2]}})
+        # Opened by a typed instruction. The fill was sent only once, and the
+        # waveform has local scope, so it opens empty.
+        app.tap("back")
+        app.send("page second")
+        self.assertEqual(self.waves(app), {"other": {}})
+        app.send("page page0")
+        app.fill_waveform("second", "other", 0, [3], wait_for_page=True)
+        app.send("page second")
+        self.assertEqual(self.waves(app), {"other": {0: [3]}})
+
+    def test_a_page_opened_by_waking_gets_the_fill(self):
+        app = AppSimulation(self.root)
+        app.send("wup=1")
+        app.send("sleep=1")
+        app.fill_waveform("second", "other", 0, [2, 4], wait_for_page=True)
+        app.send("sleep=0")
+        self.assertEqual(app.page, "second")
+        self.assertEqual(self.waves(app), {"other": {0: [2, 4]}})
+
+    def test_a_fill_waiting_for_the_page_shown_is_sent_now(self):
+        app = AppSimulation(self.root)
+        app.fill_waveform("page0", "chart", 0, [4], wait_for_page=True)
+        self.assertEqual(self.waves(app), {"chart": {0: [4]}})
+        app.tap("go")
+        app.tap("back")
+        self.assertEqual(self.waves(app), {})
+
+    def test_a_repeating_fill_comes_at_each_opening_until_a_later_call(self):
+        app = AppSimulation(self.root)
+        app.fill_waveform("second", "other", 0, [5, 6], every_open=True)
+        for _ in range(2):
+            app.tap("go")
+            self.assertEqual(self.waves(app), {"other": {0: [5, 6]}})
+            app.tap("back")
+        app.tap("go")
+        # A later call on the same channel replaces the repeating fill.
+        app.fill_waveform("second", "other", 0, [7])
+        self.assertEqual(self.waves(app), {"other": {0: [5, 6, 7]}})
+        app.tap("back")
+        app.tap("go")
+        self.assertEqual(self.waves(app), {"other": {}})
+
+    def test_fills_are_kept_when_the_app_starts_again(self):
+        app = AppSimulation(self.root)
+        app.fill_waveform("second", "other", 0, [8], wait_for_page=True)
+        app.start_again()
+        app.tap("go")
+        self.assertEqual(self.waves(app), {"other": {0: [8]}})
+        # Starting again opens page0, which gets its repeating fill.
+        app.fill_waveform("page0", "chart", 0, [9], every_open=True)
+        app.start_again()
+        self.assertEqual(self.waves(app), {"chart": {0: [9]}})
+
+    def test_a_kept_fill_sends_nothing_once_its_waveform_is_gone(self):
+        app = AppSimulation(self.root)
+        app.fill_waveform("second", "other", 0, [8], wait_for_page=True)
+        self.page("second", [placed("back", "button", 300, 0)], """\
+on back.down:
+  page page0
+""")
+        app.start_again()
+        before = len(app.log())
+        app.tap("go")
+        self.assertEqual(self.waves(app), {})
+        self.assertIn("fill_waveform sends nothing to channel 0 of second.other: the app no "
+                      "longer has it", self.lines(app, before))
+
+    def test_the_log_has_one_line_and_the_screen_answers_each_point(self):
+        app = AppSimulation(self.root)
+        app.send("bkcmd=3")
+        before = len(app.log())
+        app.fill_waveform("page0", "chart", 0, [1, 2, 3])
+        self.assertEqual(self.lines(app, before),
+                         ["fill_waveform sends 3 points to channel 0 of page0.chart"]
+                         + ["SIM SEND: 01 ff ff ff"] * 3)
+
+    def test_com_stop_holds_the_points(self):
+        app = AppSimulation(self.root)
+        app.send("com_stop")
+        app.fill_waveform("page0", "chart", 0, [1, 2, 3])
+        self.assertEqual(self.waves(app), {})
+        app.send("com_star")
+        self.assertEqual(self.waves(app), {"chart": {0: [1, 2, 3]}})
+        self.assertEqual([line for line in self.lines(app) if "held" in line],
+                         ["the points that fill_waveform sends to channel 0 of page0.chart are "
+                          "held: the serial line is stopped",
+                          "the held points that fill_waveform sent to channel 0 of page0.chart "
+                          "run"])
 
 
 if __name__ == "__main__":

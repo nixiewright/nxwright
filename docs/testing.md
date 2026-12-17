@@ -158,6 +158,7 @@ self.assertEqual(app.value("t0.txt"), "Hello")
 | `log()` | Returns the lines of the log, the same ones as the simulator's log ([The log](simulator.md#the-log)). |
 | `set_input(pin, level)`, `set_inputs(levels)` | Sets the levels at the GPIO pins. |
 | `start_generator(settings)`, `stop_generator(number)`, `generators()` | Starts, stops, and lists signal generators ([The signal generator](simulator.md#the-signal-generator)). |
+| `fill_waveform(page, waveform, channel, points)` | Sends a list of points to a waveform's channel in one call, as `add` instructions from the serial line. If the page is not shown, the call fails, unless you pass `wait_for_page=True` to send the points when it opens. With `every_open=True`, they are sent again each time the page opens. |
 | `start_again()` | Starts the app again, the way a reset of the screen does. |
 
 - You give a component by the name your page's code uses, such as `b0`, or as a `ScreenObject` of `mcu.screen_objects` ([Pages and components by their IDs](mcu-emulator.md#pages-and-components-by-their-ids)). The call fails for a component that is not on the page shown, that has no place on the screen, or that is hidden.

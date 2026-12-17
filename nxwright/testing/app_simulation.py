@@ -56,7 +56,7 @@ from nxwright.testing.editor_machine import RefusedCode, ValueNotGiven, code_pla
 from nxwright.testing.gpio_pins import checked_level
 from nxwright.testing.preview import Previews
 from nxwright.testing.signal_generators import generator_settings
-from nxwright.testing.simulation import Simulation
+from nxwright.testing.simulation import Simulation, checked_points
 
 # How much of the app's time a read of `line` without a time limit lets
 # pass before it fails, in milliseconds.
@@ -280,6 +280,28 @@ class AppSimulation:
     def stop_generator(self, number: int):
         """Stops the signal generator `number`."""
         self._app.look(lambda simulation: simulation.stop_generator(number))
+
+    def fill_waveform(self, page: str, waveform: str, channel: int, points, *,
+                      wait_for_page: bool = False, every_open: bool = False):
+        """Sends `points` to channel `channel` of the waveform `waveform` on
+        the page `page`, in one call, as `add` instructions from a device.
+
+        If the page is not shown, the call raises NxwrightError, unless
+        `wait_for_page` or `every_open` is true. With `wait_for_page`, the
+        points then wait for the page to open, and are sent once its load
+        events have run. With `every_open`, they are sent now if the page is shown,
+        and again each time it opens. A fill that waits or repeats is kept
+        when the app starts again, and a later call on the same channel
+        replaces it.
+
+        Raises NxwrightError, and changes nothing, if the app does not have
+        `page`, `page` does not have `waveform`, or `waveform` does not have
+        `channel`. Raises ValueError for a point that is not a whole number
+        from 0 to 255."""
+        points = checked_points(points)
+        self._app.act(lambda simulation: simulation.fill_waveform(
+            page, waveform, channel, points, wait_for_page=wait_for_page,
+            every_open=every_open))
 
     def start_again(self):
         """Starts the app again, the way a reset of the screen does."""

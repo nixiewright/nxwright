@@ -4,6 +4,10 @@ The toolchain and the VS Code extension have [separate version numbers](CONTRIBU
 
 ## Toolchain
 
+### [0.6.33] - 2026-12-17
+
+- A test can now use `AppSimulation.fill_waveform` to fill a waveform's channel with a list of points in one call.
+
 ### [0.6.32] - 2026-12-16
 
 - On Basic, Enhanced, Discovery, and TJC's T0, K0, and T1 screens, the simulator no longer erases what was painted around a component drawn again.

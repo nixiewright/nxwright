@@ -137,6 +137,17 @@ class EitherClockTest(FastDemoTestCase):
         self.assertEqual(run(self.real_time_app(app)), on_simulated_clock)
 
 
+class FillWaveformOnRealTimeTest(FastDemoTestCase):
+
+    def test_a_fill_on_the_page_shown(self):
+        app = self.real_time_app(fast_demo(self.folder))
+        app.tap("navDay")
+        app.fill_waveform("day", "chart", 0, [10, 20, 30])
+        # The page draws its own curve when it opens, so the fill comes last.
+        self.assertEqual(app._app.look(lambda simulation: simulation.waves())["chart"][0][-3:],
+                         [10, 20, 30])
+
+
 class RealTimeTest(FastDemoTestCase):
 
     def test_the_apps_timers_run_without_a_call_of_the_test(self):
